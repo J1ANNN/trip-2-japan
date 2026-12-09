@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>東京八日 — 極簡旅程指南 | Trip to Japan</title>
+  <meta
+    name="description"
+    content="專為東京八天七夜自由行設計的極簡質感旅程指南，整合每日行程時間軸、日圓即時換算、預算管理、行前清單與實用旅遊資訊。"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231D1D1F'/%3E%3Ccircle cx='32' cy='32' r='13' fill='%23F5F5F7'/%3E%3C/svg%3E"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Sticky Apple Frosted Glass Navigation -->
+  <header class="navbar">
+    <div class="container navbar-inner">
+      <a href="#overview" class="brand">
+        <span>東京八日</span>
+        <span class="brand-meta">Tokyo · 8 Days</span>
+      </a>
+
+      <nav class="nav-links" aria-label="主要導覽">
+        <a href="#overview" class="nav-link is-active">總覽</a>
+        <a href="#itinerary" class="nav-link">每日行程</a>
+        <a href="#budget" class="nav-link">旅費換算</a>
+        <a href="#checklist" class="nav-link">行前清單</a>
+        <a href="#essentials" class="nav-link">實用資訊</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button
+          id="themeToggleBtn"
+          class="icon-btn"
+          type="button"
+          aria-label="切換深淺色外觀"
+          title="切換深淺色外觀"
+        >
+          <svg id="themeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <button id="openAddStopNavBtn" class="btn btn-primary" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+          <span>新增行程</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero / Trip Overview -->
+    <section id="overview" class="hero">
+      <div class="container">
+        <div class="hero-header">
+          <p class="hero-eyebrow" id="heroDateRange">2026 / 04 / 12 — 04 / 19</p>
+          <h1 class="hero-title" id="heroTitle">東京八日。</h1>
+          <p class="hero-subtitle" id="heroSubtitle">
+            從表參道晨光到河口湖遠景，為這趟八天七夜的東京旅程保留最純粹的步調。
+          </p>
+
+          <div class="hero-metrics">
+            <div class="metric-item">
+              <span class="metric-label">旅程天數</span>
+              <span class="metric-value tabular">8 天 7 夜<span class="metric-sub" id="heroTravelers">2 位旅伴</span></span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">行程進度</span>
+              <span class="metric-value tabular" id="metricProgress">0 / 32</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">預估總支出</span>
+              <span class="metric-value tabular" id="metricTotalSpend">¥0</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-label">行前準備</span>
+              <span class="metric-value tabular" id="metricChecklist">0%</span>
+            </div>
+          </div>
+        </div>
+
+        <figure class="hero-media">
+          <img
+            src="assets/tokyo-hero.jpg"
+            alt="黃昏時分的東京天際線與東京鐵塔"
+            loading="eager"
+          />
+          <figcaption class="hero-caption">Tokyo Twilight · 8-Day Curated Guide</figcaption>
+        </figure>
+
+        <!-- Clean Flight & Accommodation Summary -->
+        <div class="logistics-grid">
+          <article class="logistics-card">
+            <div class="logistics-top">
+              <span class="logistics-kicker">航班資訊</span>
+              <button id="editLogisticsBtn" class="btn btn-ghost" type="button">編輯旅程</button>
+            </div>
+            <div>
+              <p class="logistics-main tabular" id="flightOutbound">TPE 08:50 → NRT 13:10</p>
+              <p class="logistics-main tabular" id="flightInbound" style="font-size: 15px; color: var(--text-secondary); font-weight: 500; margin-top: 2px;">NRT 17:40 → TPE 20:30</p>
+            </div>
+            <p class="logistics-detail" id="flightNote">星宇航空 JX802 / JX803</p>
+          </article>
+
+          <article class="logistics-card">
+            <div class="logistics-top">
+              <span class="logistics-kicker">下榻飯店</span>
+              <a id="hotelMapLink" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer">開啟地圖</a>
+            </div>
+            <p class="logistics-main" id="hotelName">BELLUSTAR TOKYO / 新宿周邊飯店</p>
+            <div class="logistics-detail">
+              <span id="hotelAddress">東京都新宿區歌舞伎町 1-29-1</span>
+              <span id="hotelCheckIn">15:00 入住 · 11:00 退房</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8-Day Itinerary Section -->
+    <section id="itinerary" class="section section-subtle">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <p class="section-kicker">Itinerary</p>
+            <h2 class="section-title">每日行程規劃</h2>
+            <p class="section-desc">點選日期切換每日路線，可直接勾選完成、開啟 Google Maps 或自由增減景點。</p>
+          </div>
+          <button id="addStopSectionBtn" class="btn btn-secondary" type="button">+ 新增本日景點</button>
+        </div>
+
+        <!-- Horizontal 8-Day Selector -->
+        <div class="day-strip-wrap">
+          <div id="dayStrip" class="day-strip" role="tablist" aria-label="選擇行程天數"></div>
+        </div>
+
+        <!-- Active Day Editorial Banner -->
+        <div id="dayBanner" class="day-banner"></div>
+
+        <!-- Category Filter & Search Toolbar -->
+        <div class="toolbar">
+          <div id="categoryFilter" class="filter-pills" role="group" aria-label="依分類篩選">
+            <button class="filter-pill is-active" type="button" data-filter="all">全部</button>
+            <button class="filter-pill" type="button" data-filter="sight">景點</button>
+            <button class="filter-pill" type="button" data-filter="food">餐飲</button>
+            <button class="filter-pill" type="button" data-filter="shop">購物</button>
+            <button class="filter-pill" type="button" data-filter="transit">交通</button>
+            <button class="filter-pill" type="button" data-filter="stay">住宿</button>
+          </div>
+
+          <div class="search-box">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input
+              id="stopSearchInput"
+              class="search-input"
+              type="search"
+              placeholder="搜尋本日景點、美食或交通..."
+              aria-label="搜尋本日行程"
+            />
+          </div>
+        </div>
+
+        <!-- Timeline List -->
+        <div id="timelineList" class="timeline"></div>
+      </div>
+    </section>
+
+    <!-- Budget & Instant JPY ↔ TWD Converter -->
+    <section id="budget" class="section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <p class="section-kicker">Currency & Budget</p>
+            <h2 class="section-title">旅費與即時匯率</h2>
+            <p class="section-desc">購物結帳即時換算日圓與台幣，同步掌握機票住宿與每日行程預算。</p>
+          </div>
+        </div>
+
+        <div class="split-grid">
+          <!-- Instant Converter -->
+          <div class="surface-card">
+            <h3 class="card-title">日圓即時換算</h3>
+            <p class="card-subtitle">雙向輸入即時試算，支援日本 10% 免稅金額換算。</p>
+
+            <div class="converter-field">
+              <div class="converter-label">
+                <span>JPY 日圓</span>
+                <span id="taxStatusLabel">含稅原價</span>
+              </div>
+              <input
+                id="jpyInput"
+                class="converter-input tabular"
+                type="number"
+                inputmode="decimal"
+                value="10000"
+                min="0"
+                aria-label="日圓金額"
+              />
+            </div>
+
+            <div class="converter-field">
+              <div class="converter-label">
+                <span>TWD 新台幣</span>
+                <span id="effectiveJpyHint" class="tabular"></span>
+              </div>
+              <input
+                id="twdInput"
+                class="converter-input tabular"
+                type="number"
+                inputmode="decimal"
+                value="2150"
+                min="0"
+                aria-label="新台幣金額"
+              />
+            </div>
+
+            <div class="quick-chips" id="quickChips">
+              <button class="chip tabular" type="button" data-jpy="1000">¥1,000</button>
+              <button class="chip tabular" type="button" data-jpy="3000">¥3,000</button>
+              <button class="chip tabular" type="button" data-jpy="5500">¥5,500（免稅門檻）</button>
+              <button class="chip tabular" type="button" data-jpy="10000">¥10,000</button>
+            </div>
+
+            <div class="converter-controls">
+              <label class="rate-inline">
+                <span>匯率 1 JPY =</span>
+                <input
+                  id="exchangeRateInput"
+                  class="rate-input tabular"
+                  type="number"
+                  step="0.001"
+                  min="0.01"
+                  value="0.215"
+                  aria-label="日圓匯率"
+                />
+                <span>TWD</span>
+              </label>
+
+              <label class="switch-label">
+                <input id="taxFreeToggle" class="switch-input" type="checkbox" />
+                <span class="switch"></span>
+                <span>10% 免稅試算</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Budget Tracker -->
+          <div class="surface-card">
+            <div class="budget-head">
+              <div>
+                <h3 class="card-title">預算總覽</h3>
+                <p class="card-subtitle" style="margin-bottom: 0;">固定支出加上 8 日行程預估花費</p>
+              </div>
+              <button id="editBudgetCapBtn" class="btn btn-ghost" type="button">調整上限</button>
+            </div>
+
+            <div class="budget-head" style="margin-top: 16px;">
+              <span class="budget-total tabular" id="budgetTotalJpy">¥0</span>
+              <span class="budget-cap tabular" id="budgetCapText">上限 ¥380,000</span>
+            </div>
+            <p class="card-subtitle tabular" id="budgetTotalTwd" style="margin-bottom: 12px;">約 NT$0</p>
+
+            <div class="progress-track">
+              <div id="budgetProgressBar" class="progress-fill" style="width: 0%;"></div>
+            </div>
+
+            <div id="expenseList" class="expense-list"></div>
+
+            <form id="addExpenseForm" class="inline-form">
+              <input
+                id="expenseNameInput"
+                class="input-field"
+                type="text"
+                placeholder="支出項目（如：伴手禮）"
+                required
+              />
+              <select id="expenseCategoryInput" class="input-field" aria-label="支出分類">
+                <option value="機票住宿">機票住宿</option>
+                <option value="交通">交通</option>
+                <option value="餐飲">餐飲</option>
+                <option value="購物" selected>購物</option>
+                <option value="門票體驗">門票體驗</option>
+              </select>
+              <input
+                id="expenseJpyInput"
+                class="input-field tabular"
+                type="number"
+                min="1"
+                placeholder="金額 (¥)"
+                required
+              />
+              <button class="btn btn-primary" type="submit">加入</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Packing & Pre-Trip Checklist -->
+    <section id="checklist" class="section section-subtle">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <p class="section-kicker">Checklist</p>
+            <h2 class="section-title">行前與行李清單</h2>
+            <p class="section-desc">出發前逐項確認，所有勾選狀態自動儲存於你的瀏覽器。</p>
+          </div>
+        </div>
+
+        <div class="checklist-shell">
+          <div class="checklist-top">
+            <div id="checklistTabs" class="segmented" role="tablist" aria-label="清單分類">
+              <button class="segmented-btn is-active" type="button" data-cat="全部">全部</button>
+              <button class="segmented-btn" type="button" data-cat="證件與票券">證件與票券</button>
+              <button class="segmented-btn" type="button" data-cat="衣物穿搭">衣物穿搭</button>
+              <button class="segmented-btn" type="button" data-cat="3C 與網路">3C 與網路</button>
+              <button class="segmented-btn" type="button" data-cat="藥品與日常">藥品與日常</button>
+            </div>
+            <span id="checklistProgressText" class="checklist-progress tabular">已完成 0 / 12 項</span>
+          </div>
+
+          <div id="checklistGrid" class="checklist-grid"></div>
+
+          <form id="addChecklistForm" class="checklist-add">
+            <input
+              id="checklistTextInput"
+              class="input-field"
+              type="text"
+              placeholder="新增待辦或必帶物品..."
+              required
+            />
+            <select id="checklistCategoryInput" class="input-field" style="max-width: 150px;" aria-label="清單分類">
+              <option value="證件與票券">證件與票券</option>
+              <option value="衣物穿搭">衣物穿搭</option>
+              <option value="3C 與網路">3C 與網路</option>
+              <option value="藥品與日常">藥品與日常</option>
+            </select>
+            <button class="btn btn-primary" type="submit">新增</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tokyo Essentials -->
+    <section id="essentials" class="section">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <p class="section-kicker">Essentials</p>
+            <h2 class="section-title">東京實用資訊</h2>
+            <p class="section-desc">交通卡、退稅門檻與常用日語，輕觸日語卡片即可複製或直接出示。</p>
+          </div>
+        </div>
+
+        <div class="essentials-grid">
+          <article class="essential-card">
+            <div>
+              <h3 class="card-title">交通與機場快線</h3>
+              <p class="card-subtitle" style="margin-bottom: 0;">市區移動最省心的組合</p>
+            </div>
+            <ul class="essential-list">
+              <li class="essential-item">
+                <p class="essential-label">Apple Wallet 數位 Suica</p>
+                <p class="essential-desc">直接於 iPhone「錢包」加入 Suica 並設為快速交通卡，免解鎖刷進站，也可隨時用 Apple Pay 儲值。</p>
+              </li>
+              <li class="essential-item">
+                <p class="essential-label">成田機場 → 市區</p>
+                <p class="essential-desc">住新宿／東京推薦 N'EX 成田特快（直達免轉乘）；住上野／淺草則選京成 Skyliner 最快（41 分鐘）。</p>
+              </li>
+              <li class="essential-item">
+                <p class="essential-label">河口湖與鎌倉車票</p>
+                <p class="essential-desc">富士回遊極易客滿，建議出發前 1 個月於 JR-EAST 官網預訂；鎌倉可當日購買江之島周遊券。</p>
+              </li>
+            </ul>
+          </article>
+
+          <article class="essential-card">
+            <div>
+              <h3 class="card-title">實用日語卡</h3>
+              <p class="card-subtitle" style="margin-bottom: 0;">點擊卡片即可複製日文句子</p>
+            </div>
+            <div id="phraseList" class="essential-list"></div>
+          </article>
+
+          <article class="essential-card">
+            <div>
+              <h3 class="card-title">退稅與緊急聯絡</h3>
+              <p class="card-subtitle" style="margin-bottom: 0;">旅途中隨時備查</p>
+            </div>
+            <ul class="essential-list">
+              <li class="essential-item">
+                <p class="essential-label">免稅門檻 ¥5,000（未稅）</p>
+                <p class="essential-desc">同日同店消費滿額即可退稅，結帳務必出示「護照正本」；藥妝等消耗品封袋後出境前不可拆封。</p>
+              </li>
+              <li class="essential-item">
+                <p class="essential-label">日本緊急報案電話</p>
+                <p class="essential-desc tabular">警察 110 · 救護車／火警 119 · 觀光客多語醫療專線 050-3816-2787</p>
+              </li>
+              <li class="essential-item">
+                <p class="essential-label">台北駐日經濟文化代表處</p>
+                <p class="essential-desc tabular">急難救助專線：080-1009-7179（日本境內直撥）</p>
+              </li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Minimal Footer -->
+  <footer class="footer">
+    <div class="container footer-inner">
+      <p>東京八日旅程指南 · 所有修改自動儲存於本機瀏覽器</p>
+      <div class="footer-actions">
+        <button id="exportJsonBtn" class="footer-link" type="button">匯出備份 JSON</button>
+        <button id="importJsonBtn" class="footer-link" type="button">匯入備份</button>
+        <button id="resetDataBtn" class="footer-link" type="button">重設為預設行程</button>
+        <input id="importFileInput" type="file" accept="application/json" hidden />
+      </div>
+    </div>
+  </footer>
+
+  <!-- Modal: Add / Edit Itinerary Stop -->
+  <div id="stopModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="stopModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="stopModalTitle" class="modal-title">新增行程景點</h3>
+        <button class="icon-btn" type="button" data-close-modal="stopModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="stopForm">
+        <div class="modal-body">
+          <input type="hidden" id="stopEditId" />
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="stopDaySelect">所屬天數</label>
+              <select id="stopDaySelect" class="input-field"></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="stopTimeInput">時間</label>
+              <input id="stopTimeInput" class="input-field tabular" type="time" value="10:00" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="stopTitleInput">地點或活動名稱</label>
+            <input id="stopTitleInput" class="input-field" type="text" placeholder="例如：藍瓶咖啡 清澄白河旗艦店" required />
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="stopCategorySelect">分類</label>
+              <select id="stopCategorySelect" class="input-field">
+                <option value="sight">景點</option>
+                <option value="food">餐飲</option>
+                <option value="shop">購物</option>
+                <option value="transit">交通</option>
+                <option value="stay">住宿</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="stopCostInput">預估花費 (¥)</label>
+              <input id="stopCostInput" class="input-field tabular" type="number" min="0" value="0" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="stopTransitInput">交通方式（選填）</label>
+            <input id="stopTransitInput" class="input-field" type="text" placeholder="例如：半藏門線清澄白河站步行 8 分鐘" />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="stopNoteInput">備註與亮點</label>
+            <textarea id="stopNoteInput" class="input-field" placeholder="記錄預約資訊、必點餐點或小提醒..."></textarea>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" type="button" data-close-modal="stopModal">取消</button>
+          <button class="btn btn-primary" type="submit">儲存行程</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Trip Logistics (Dates, Flights, Hotel) -->
+  <div id="logisticsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="logisticsModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="logisticsModalTitle" class="modal-title">編輯旅程與航班飯店</h3>
+        <button class="icon-btn" type="button" data-close-modal="logisticsModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="logisticsForm">
+        <div class="modal-body">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="metaDateRange">出發日期區間</label>
+              <input id="metaDateRange" class="input-field" type="text" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="metaTravelers">同行人數</label>
+              <input id="metaTravelers" class="input-field" type="text" required />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="metaFlightOutbound">去程航班</label>
+              <input id="metaFlightOutbound" class="input-field" type="text" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="metaFlightInbound">回程航班</label>
+              <input id="metaFlightInbound" class="input-field" type="text" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="metaFlightNote">航班備註</label>
+            <input id="metaFlightNote" class="input-field" type="text" />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="metaHotelName">下榻飯店名稱</label>
+            <input id="metaHotelName" class="input-field" type="text" required />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="metaHotelAddress">飯店地址</label>
+            <input id="metaHotelAddress" class="input-field" type="text" />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="metaHotelCheckIn">入住與退房備註</label>
+            <input id="metaHotelCheckIn" class="input-field" type="text" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" type="button" data-close-modal="logisticsModal">取消</button>
+          <button class="btn btn-primary" type="submit">儲存變更</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Feedback -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
