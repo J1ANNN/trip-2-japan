@@ -4496,8 +4496,12 @@ body {
     order: 4;
   }
 
-  .ledger-split {
+  .ledger-f-tags {
     order: 5;
+  }
+
+  .ledger-split {
+    order: 6;
   }
 
   .ledger-cat-filter {
@@ -4558,20 +4562,134 @@ body {
   margin-right: auto;
 }
 
-/* Budget overview: fixed expenses open an edit sheet */
-.expense-edit {
-  flex: 1;
-  min-width: 0;
+/* Budget overview: every row opens its edit sheet */
+.expense-row-btn {
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 12px 8px;
   text-align: left;
-  padding: 4px 8px;
-  margin: -4px -8px;
   border-radius: var(--radius-sm);
   transition: background-color 0.18s var(--ease-apple);
 }
 
-.expense-edit:hover,
-.expense-edit:focus-visible {
+.expense-row-btn:hover,
+.expense-row-btn:focus-visible {
   background: var(--bg-control);
+}
+
+.expense-row-btn:active {
+  background: var(--bg-control-hover);
+}
+
+.expense-row-btn .expense-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.expense-row-btn .expense-amount {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.budget-empty {
+  padding: 12px 0;
+}
+
+.budget-add-btn {
+  width: 100%;
+}
+
+/* Tags (標籤) */
+.ledger-f-tags {
+  grid-column: 1 / -1;
+}
+
+.tag-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tag-chip {
+  font-size: 13px;
+  font-weight: 500;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px dashed var(--border-strong);
+  color: var(--text-secondary);
+  transition: all 0.2s var(--ease-apple);
+}
+
+.tag-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.tag-chip.is-on {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.tag-empty {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.tag-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.tag-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.tag-pill {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.ledger-tag-filter {
+  align-items: center;
+}
+
+.ledger-tag-filter-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  margin-right: 2px;
+}
+
+.stat-group-hint {
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 768px) {
+  .tag-chip {
+    padding: 7px 12px;
+    font-size: 14px;
+  }
 }
 
 @media (max-width: 768px) {

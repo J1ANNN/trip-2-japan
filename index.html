@@ -332,6 +332,18 @@
                     <label class="form-label" for="ledgerNoteInput">備註<span class="form-label-optional">選填</span></label>
                     <input id="ledgerNoteInput" name="note" class="input-field" type="text" maxlength="200" placeholder="店名、品項、退稅單號…" />
                   </div>
+                  <div class="ledger-f-tags">
+                    <div class="tag-field" data-tag-field>
+                      <div class="form-label-row">
+                        <label class="form-label" for="ledgerTagInput">標籤<span class="form-label-optional">選填，可多選</span></label>
+                      </div>
+                      <div class="tag-chips" data-tag-chips role="group" aria-label="標籤"></div>
+                      <div class="tag-add">
+                        <input id="ledgerTagInput" class="input-field" data-tag-input type="text" maxlength="12" enterkeyhint="done" placeholder="新增標籤，例如：伴手禮" />
+                        <button class="btn btn-secondary" type="button" data-tag-add>加入</button>
+                      </div>
+                    </div>
+                  </div>
                   <div class="ledger-split">
                     <div class="form-label-row">
                       <span class="form-label">分攤成員</span>
@@ -365,6 +377,7 @@
                   <select id="ledgerMemberFilter" class="input-field ledger-member-filter" aria-label="依成員篩選"></select>
                 </div>
                 <div id="ledgerCategoryFilter" class="filter-pills ledger-cat-filter" role="group" aria-label="依分類篩選"></div>
+                <div id="ledgerTagFilter" class="filter-pills ledger-cat-filter ledger-tag-filter" role="group" aria-label="依標籤篩選" hidden></div>
                 <p id="ledgerFilterSummary" class="ledger-filter-summary tabular" hidden></p>
               </div>
               <div id="ledgerEntries" class="ledger-entries"></div>
@@ -469,7 +482,7 @@
             <div class="budget-head">
               <div>
                 <h3 class="card-title">預算總覽</h3>
-                <p class="card-subtitle" style="margin-bottom: 0;">固定支出加上 8 日行程預估花費</p>
+                <p class="card-subtitle" style="margin-bottom: 0;">固定支出加上 8 日行程預估花費，點任一項即可編輯</p>
               </div>
               <button id="editBudgetCapBtn" class="btn btn-ghost" type="button">調整上限</button>
             </div>
@@ -486,31 +499,7 @@
 
             <div id="expenseList" class="expense-list"></div>
 
-            <form id="addExpenseForm" class="inline-form">
-              <input
-                id="expenseNameInput"
-                class="input-field"
-                type="text"
-                placeholder="支出項目（如：伴手禮）"
-                required
-              />
-              <select id="expenseCategoryInput" class="input-field" aria-label="支出分類">
-                <option value="機票住宿">機票住宿</option>
-                <option value="交通">交通</option>
-                <option value="餐飲">餐飲</option>
-                <option value="購物" selected>購物</option>
-                <option value="門票體驗">門票體驗</option>
-              </select>
-              <input
-                id="expenseJpyInput"
-                class="input-field tabular"
-                type="number"
-                min="1"
-                placeholder="金額 (¥)"
-                required
-              />
-              <button class="btn btn-primary" type="submit">加入</button>
-            </form>
+            <button id="addExpenseBtn" class="btn btn-secondary budget-add-btn" type="button">＋ 新增固定支出</button>
           </div>
         </div>
       </div>
@@ -858,6 +847,18 @@
               <label class="form-label" for="ledgerEditNote">備註<span class="form-label-optional">選填</span></label>
               <textarea id="ledgerEditNote" name="note" class="input-field" maxlength="200" rows="2" placeholder="店名、品項、退稅單號…"></textarea>
             </div>
+            <div class="sheet-span-2">
+              <div class="tag-field" data-tag-field>
+                <div class="form-label-row">
+                  <label class="form-label" for="ledgerEditTagInput">標籤<span class="form-label-optional">選填，可多選</span></label>
+                </div>
+                <div class="tag-chips" data-tag-chips role="group" aria-label="標籤"></div>
+                <div class="tag-add">
+                  <input id="ledgerEditTagInput" class="input-field" data-tag-input type="text" maxlength="12" enterkeyhint="done" placeholder="新增標籤，例如：伴手禮" />
+                  <button class="btn btn-secondary" type="button" data-tag-add>加入</button>
+                </div>
+              </div>
+            </div>
           </div>
           <p id="ledgerEntryStamp" class="sheet-stamp tabular"></p>
         </div>
@@ -944,33 +945,89 @@
       </div>
       <form id="expenseEditForm" autocomplete="off">
         <div class="modal-body">
-          <div class="form-group">
-            <label class="form-label" for="expenseEditName">支出項目</label>
-            <input id="expenseEditName" class="input-field" type="text" maxlength="80" required />
-          </div>
           <div class="sheet-grid">
+            <div class="form-group sheet-span-2">
+              <label class="form-label" for="expenseEditName">支出項目</label>
+              <input id="expenseEditName" name="title" class="input-field" type="text" maxlength="80" placeholder="例如：星宇來回機票、伴手禮預算" required />
+            </div>
             <div class="form-group">
               <label class="form-label" for="expenseEditCategory">分類</label>
-              <select id="expenseEditCategory" class="input-field">
+              <select id="expenseEditCategory" name="category" class="input-field">
                 <option value="機票住宿">機票住宿</option>
                 <option value="交通">交通</option>
                 <option value="餐飲">餐飲</option>
                 <option value="購物">購物</option>
                 <option value="門票體驗">門票體驗</option>
+                <option value="其他">其他</option>
               </select>
             </div>
             <div class="form-group">
               <div class="form-label-row">
-                <label class="form-label" for="expenseEditJpy">金額 (¥)</label>
-                <span id="expenseEditHint" class="amount-hint tabular"></span>
+                <label class="form-label" for="expenseEditAmount">金額</label>
+                <span class="amount-hint tabular" data-amount-hint></span>
               </div>
-              <input id="expenseEditJpy" class="input-field tabular" type="number" inputmode="numeric" min="1" step="1" required />
+              <div class="amount-field">
+                <select name="currency" class="input-field amount-currency" aria-label="幣別">
+                  <option value="JPY">¥</option>
+                  <option value="TWD">NT$</option>
+                </select>
+                <input id="expenseEditAmount" name="amount" class="input-field tabular" type="number" inputmode="numeric" min="1" step="1" placeholder="0" required />
+              </div>
+            </div>
+            <div class="sheet-span-2">
+              <div class="tag-field" data-tag-field>
+                <div class="form-label-row">
+                  <label class="form-label" for="expenseTagInput">標籤<span class="form-label-optional">選填，可多選</span></label>
+                </div>
+                <div class="tag-chips" data-tag-chips role="group" aria-label="標籤"></div>
+                <div class="tag-add">
+                  <input id="expenseTagInput" class="input-field" data-tag-input type="text" maxlength="12" enterkeyhint="done" placeholder="新增標籤，例如：伴手禮" />
+                  <button class="btn btn-secondary" type="button" data-tag-add>加入</button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
         <div class="modal-footer">
           <button id="expenseDeleteBtn" class="btn btn-danger-ghost modal-footer-start" type="button">刪除</button>
           <button class="btn btn-secondary" type="button" data-close-modal="expenseModal">取消</button>
+          <button class="btn btn-primary" type="submit">儲存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Budget Cap (預算上限) -->
+  <div id="budgetCapModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="budgetCapModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="budgetCapModalTitle" class="modal-title">調整預算上限</h3>
+        <button class="icon-btn" type="button" data-close-modal="budgetCapModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="budgetCapForm" autocomplete="off">
+        <div class="modal-body">
+          <div class="form-group">
+            <div class="form-label-row">
+              <label class="form-label" for="budgetCapAmount">整趟旅程的總預算</label>
+              <span class="amount-hint tabular" data-amount-hint></span>
+            </div>
+            <div class="amount-field">
+              <select name="currency" class="input-field amount-currency" aria-label="幣別">
+                <option value="JPY">¥</option>
+                <option value="TWD">NT$</option>
+              </select>
+              <input id="budgetCapAmount" name="amount" class="input-field tabular" type="number" inputmode="numeric" min="1" step="1" required />
+            </div>
+          </div>
+          <p id="budgetCapHint" class="sheet-lead tabular"></p>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" type="button" data-close-modal="budgetCapModal">取消</button>
           <button class="btn btn-primary" type="submit">儲存</button>
         </div>
       </form>
