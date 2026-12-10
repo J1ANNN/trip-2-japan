@@ -5,7 +5,7 @@
 (function () {
   "use strict";
 
-  const STORAGE_KEY = "trip2japan_state_v1";
+  const STORAGE_KEY = "trip2japan_state_v2";
   const THEME_KEY = "trip2japan_theme_v1";
 
   const CATEGORY_LABELS = {
@@ -157,7 +157,9 @@
     document.getElementById("hotelAddress").textContent = meta.hotel.address;
     document.getElementById("hotelCheckIn").textContent = meta.hotel.checkIn;
     document.getElementById("hotelMapLink").href =
-      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(meta.hotel.name + " " + meta.hotel.address)}`;
+      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+        meta.hotel.mapQuery || `${meta.hotel.name} ${meta.hotel.address}`
+      )}`;
 
     const allStops = state.days.flatMap((d) => d.stops);
     const doneStops = allStops.filter((s) => s.done).length;
@@ -180,6 +182,7 @@
     strip.innerHTML = state.days
       .map((day) => {
         const activeClass = day.id === activeDayId ? " is-active" : "";
+        const dayLabel = day.date ? `DAY ${day.id} · ${escapeHtml(day.date)}` : `DAY ${day.id}`;
         return `
           <button
             class="day-pill${activeClass}"
@@ -188,7 +191,7 @@
             aria-selected="${day.id === activeDayId}"
             data-day-id="${day.id}"
           >
-            <span class="day-pill-num tabular">DAY ${day.id}</span>
+            <span class="day-pill-num tabular">${dayLabel}</span>
             <span class="day-pill-title">${escapeHtml(day.shortTitle)}</span>
           </button>
         `;
@@ -202,13 +205,14 @@
     const dayCost = day.stops.reduce((sum, s) => sum + (Number(s.cost) || 0), 0);
     const doneCount = day.stops.filter((s) => s.done).length;
     const hasPhoto = Boolean(day.photo);
+    const dayLabel = day.date ? `DAY ${day.id} · ${escapeHtml(day.date)}` : `DAY ${day.id}`;
 
     banner.innerHTML = `
       <div class="day-banner-inner${hasPhoto ? " has-photo" : ""}">
         <div class="day-banner-copy">
           <div>
             <div class="day-banner-meta">
-              <span class="tabular">DAY ${day.id}</span>
+              <span class="tabular">${dayLabel}</span>
               <span>·</span>
               <span>${escapeHtml(day.area)}</span>
             </div>
@@ -371,7 +375,7 @@
     const itineraryJpy = getItineraryTotalJpy();
     const fixedJpy = getFixedExpensesJpy();
     const grandTotalJpy = fixedJpy + itineraryJpy;
-    const cap = Number(state.meta.budgetCapJpy) || 260000;
+    const cap = Number(state.meta.budgetCapJpy) || 230000;
     const ratio = Math.min(100, Math.round((grandTotalJpy / cap) * 100));
 
     document.getElementById("exchangeRateInput").value = state.meta.exchangeRate;
@@ -559,10 +563,10 @@
   function populateDaySelect(selectedDayId) {
     const select = document.getElementById("stopDaySelect");
     select.innerHTML = state.days
-      .map(
-        (d) =>
-          `<option value="${d.id}"${d.id === selectedDayId ? " selected" : ""}>Day ${d.id} · ${escapeHtml(d.shortTitle)}</option>`
-      )
+      .map((d) => {
+        const datePart = d.date ? ` (${escapeHtml(d.date)})` : "";
+        return `<option value="${d.id}"${d.id === selectedDayId ? " selected" : ""}>Day ${d.id}${datePart} · ${escapeHtml(d.shortTitle)}</option>`;
+      })
       .join("");
   }
 
