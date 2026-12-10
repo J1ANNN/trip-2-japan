@@ -761,8 +761,11 @@
               </select>
             </div>
             <div class="form-group">
-              <label class="form-label" for="stopCostInput">預估花費 (¥)</label>
-              <input id="stopCostInput" class="input-field tabular" type="number" min="0" value="0" />
+              <div class="form-label-row">
+                <label class="form-label" for="stopCostInput">預估花費 (¥)</label>
+                <span id="stopCostHint" class="amount-hint tabular"></span>
+              </div>
+              <input id="stopCostInput" class="input-field tabular stop-cost-input" type="number" inputmode="numeric" min="0" step="1" value="0" />
             </div>
           </div>
 
