@@ -5,7 +5,7 @@
 (function () {
   "use strict";
 
-  const STORAGE_KEY = "trip2japan_state_v3";
+  const STORAGE_KEY = "trip2japan_state_v4";
   const THEME_KEY = "trip2japan_theme_v1";
 
   const CATEGORY_LABELS = {
@@ -112,10 +112,6 @@
     const metaTheme = document.getElementById("themeColorMeta");
     if (metaTheme) {
       metaTheme.setAttribute("content", theme === "dark" ? "#000000" : "#ffffff");
-    }
-    const label = document.getElementById("themeLabel");
-    if (label) {
-      label.textContent = theme === "dark" ? "淺色" : "深色";
     }
     const icon = document.getElementById("themeIcon");
     if (!icon) return;
@@ -258,7 +254,11 @@
         </div>
         ${
           hasPhoto
-            ? `<div class="day-banner-photo"><img src="${escapeHtml(day.photo)}" alt="${escapeHtml(day.title)}" loading="eager" /></div>`
+            ? `<div class="day-banner-photo"><img src="${escapeHtml(day.photo)}" alt="${escapeHtml(day.title)}" loading="eager" />${
+                day.photoCaption
+                  ? `<span class="day-banner-photo-caption">${escapeHtml(day.photoCaption)}</span>`
+                  : ""
+              }</div>`
             : ""
         }
       </div>

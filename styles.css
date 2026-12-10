@@ -743,7 +743,7 @@ main > section.is-active-view {
 
 .day-banner-photo {
   position: relative;
-  min-height: 220px;
+  min-height: 240px;
   background: var(--bg-subtle);
 }
 
@@ -751,6 +751,21 @@ main > section.is-active-view {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.day-banner-photo-caption {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(16, 16, 18, 0.56);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
 }
 
 /* Filter & Search Toolbar */
