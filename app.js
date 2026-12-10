@@ -128,6 +128,7 @@
     parsed.ledger.entries = parsed.ledger.entries.filter((e) => e && typeof e === "object" && e.id);
     parsed.ledger.entries.forEach((e) => {
       if (!Array.isArray(e.split)) e.split = [];
+      if ("tags" in e && !Array.isArray(e.tags)) delete e.tags;
     });
     return parsed;
   }
@@ -140,6 +141,10 @@
       parsed.meta.title = "東京、八日間。";
     }
     if (!Array.isArray(parsed.expenses)) parsed.expenses = [];
+    parsed.expenses = parsed.expenses.filter((x) => x && typeof x === "object" && x.id);
+    parsed.expenses.forEach((x) => {
+      if ("tags" in x && !Array.isArray(x.tags)) delete x.tags;
+    });
     if (!Array.isArray(parsed.checklist)) parsed.checklist = [];
     migrateAsakusaHotel(parsed);
     ensureLedger(parsed);
@@ -218,7 +223,7 @@
   }
 
   function getFixedExpensesJpy() {
-    return state.expenses.reduce((sum, item) => sum + (Number(item.jpy) || 0), 0);
+    return state.expenses.reduce((sum, item) => sum + entryJpy(item), 0);
   }
 
   // ---------- Theme ----------
@@ -949,53 +954,42 @@
 
     const list = document.getElementById("expenseList");
     const itineraryRow = `
-      <div class="expense-row">
-        <div class="expense-info">
+      <button class="expense-row expense-row-btn" type="button" data-action="go-itinerary">
+        <span class="expense-info">
           <span class="expense-name">8 日行程景點與餐飲預估</span>
-          <span class="expense-cat">自動加總每日時間軸</span>
-        </div>
-        <div class="expense-right">
-          <div class="expense-amount tabular">
-            <span class="expense-jpy">${formatJpy(itineraryJpy)}</span>
-            <span class="expense-twd">${formatTwd(itineraryJpy)}</span>
-          </div>
-        </div>
-      </div>
+          <span class="expense-cat">自動加總每日行程 · 點此到每日行程修改各站花費</span>
+        </span>
+        <span class="expense-amount tabular">
+          <span class="expense-jpy">${formatJpy(itineraryJpy)}</span>
+          <span class="expense-twd">${formatTwd(itineraryJpy)}</span>
+        </span>
+        ${CHEVRON_SVG}
+      </button>
     `;
 
     const customRows = state.expenses
-      .map(
-        (exp) => `
-        <div class="expense-row">
-          <button class="expense-info expense-edit" type="button" data-action="edit-expense" data-expense-id="${escapeHtml(exp.id)}" title="點擊編輯">
+      .map((exp) => {
+        const amount = formatEntryAmount(exp);
+        return `
+        <button class="expense-row expense-row-btn" type="button" data-action="edit-expense" data-expense-id="${escapeHtml(exp.id)}" aria-label="編輯「${escapeHtml(exp.name)}」">
+          <span class="expense-info">
             <span class="expense-name">${escapeHtml(exp.name)}</span>
             <span class="expense-cat">${escapeHtml(exp.category)}</span>
-          </button>
-          <div class="expense-right">
-            <div class="expense-amount tabular">
-              <span class="expense-jpy">${formatJpy(exp.jpy)}</span>
-              <span class="expense-twd">${formatTwd(exp.jpy)}</span>
-            </div>
-            <button
-              class="icon-btn"
-              type="button"
-              data-action="delete-expense"
-              data-expense-id="${escapeHtml(exp.id)}"
-              aria-label="刪除支出"
-              title="刪除"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-                <line x1="18" y1="6" x2="6" y2="18"></line>
-                <line x1="6" y1="6" x2="18" y2="18"></line>
-              </svg>
-            </button>
-          </div>
-        </div>
-      `
-      )
+            ${renderTagPills(exp.tags)}
+          </span>
+          <span class="expense-amount tabular">
+            <span class="expense-jpy">${amount.main}</span>
+            <span class="expense-twd">${amount.sub}</span>
+          </span>
+          ${CHEVRON_SVG}
+        </button>
+      `;
+      })
       .join("");
 
-    list.innerHTML = itineraryRow + customRows;
+    list.innerHTML =
+      itineraryRow +
+      (customRows || `<p class="ledger-muted budget-empty">還沒有固定支出。機票、住宿這類出發前就確定的花費，可以加在這裡。</p>`);
   }
 
   // ---------- Rendering: Travel Ledger (旅途記帳＋分帳) ----------
@@ -1083,6 +1077,112 @@
 
   function getSettleTo(entry) {
     return (entry.split || [])[0];
+  }
+
+  // ---------- Tags (標籤): shared by ledger entries and fixed expenses ----------
+
+  const MAX_TAGS = 8;
+  const formTags = {}; // form id → Set of tags being edited
+
+  function cleanTag(tag) {
+    return String(tag || "")
+      .replace(/^[#＃\s]+/, "")
+      .trim()
+      .slice(0, 12);
+  }
+
+  function normalizeTagList(list) {
+    return [...new Set((Array.isArray(list) ? list : []).map(cleanTag).filter(Boolean))].slice(0, MAX_TAGS);
+  }
+
+  // Every tag in use, most used first, so the usual ones are one tap away.
+  function getAllTags() {
+    const counts = new Map();
+    [...state.ledger.entries, ...state.expenses].forEach((item) => {
+      normalizeTagList(item.tags).forEach((t) => counts.set(t, (counts.get(t) || 0) + 1));
+    });
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-Hant")).map(([t]) => t);
+  }
+
+  function renderTagPills(tags) {
+    const list = normalizeTagList(tags);
+    if (!list.length) return "";
+    return `<span class="tag-pills">${list.map((t) => `<span class="tag-pill">#${escapeHtml(t)}</span>`).join("")}</span>`;
+  }
+
+  function getFormTags(form) {
+    if (!formTags[form.id]) formTags[form.id] = new Set();
+    return formTags[form.id];
+  }
+
+  function setFormTags(form, tags) {
+    formTags[form.id] = new Set(normalizeTagList(tags));
+    const input = form.querySelector("[data-tag-input]");
+    if (input) input.value = "";
+    renderTagField(form);
+  }
+
+  function renderTagField(form) {
+    const chips = form.querySelector("[data-tag-chips]");
+    if (!chips) return;
+    const selected = getFormTags(form);
+    const tags = [...new Set([...getAllTags(), ...selected])];
+    chips.innerHTML = tags.length
+      ? tags
+          .map((t) => {
+            const on = selected.has(t);
+            return `<button type="button" class="tag-chip${on ? " is-on" : ""}" data-tag="${escapeHtml(t)}" aria-pressed="${on}">#${escapeHtml(t)}</button>`;
+          })
+          .join("")
+      : `<span class="tag-empty">還沒有任何標籤，在下面輸入第一個。</span>`;
+  }
+
+  // Commits whatever is typed in the tag box (commas or 、 separate several).
+  function addTagsFromInput(form) {
+    const input = form.querySelector("[data-tag-input]");
+    if (!input) return;
+    const parts = input.value.split(/[,，、;；]+/).map(cleanTag).filter(Boolean);
+    input.value = "";
+    if (!parts.length) return;
+    const selected = getFormTags(form);
+    for (const tag of parts) {
+      if (!selected.has(tag) && selected.size >= MAX_TAGS) {
+        showToast(`每一筆最多 ${MAX_TAGS} 個標籤`);
+        break;
+      }
+      selected.add(tag);
+    }
+    renderTagField(form);
+  }
+
+  function readFormTags(form) {
+    addTagsFromInput(form);
+    return [...getFormTags(form)];
+  }
+
+  function bindTagField(form) {
+    const field = form.querySelector("[data-tag-field]");
+    if (!field) return;
+    field.addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-tag]");
+      if (chip) {
+        const selected = getFormTags(form);
+        const tag = chip.dataset.tag;
+        if (selected.has(tag)) selected.delete(tag);
+        else if (selected.size >= MAX_TAGS) {
+          showToast(`每一筆最多 ${MAX_TAGS} 個標籤`);
+          return;
+        } else selected.add(tag);
+        renderTagField(form);
+        return;
+      }
+      if (e.target.closest("[data-tag-add]")) addTagsFromInput(form);
+    });
+    field.querySelector("[data-tag-input]").addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault(); // Enter adds the tag instead of submitting the form
+      addTagsFromInput(form);
+    });
   }
 
   // Split selection per entry form (add form / edit sheet); null = everyone.
@@ -1179,6 +1279,7 @@
   function renderEntryForm(form) {
     renderMemberSelect(form.elements.paidBy);
     renderSplitChips(form);
+    renderTagField(form);
     if (!form.elements.date.value) form.elements.date.value = todayIso();
     updateAmountHint(form);
   }
@@ -1196,6 +1297,7 @@
       return null;
     }
     const note = form.elements.note.value.trim();
+    const tags = readFormTags(form);
     return {
       date: form.elements.date.value || todayIso(),
       title,
@@ -1205,7 +1307,8 @@
       paidBy: form.elements.paidBy.value,
       method: form.elements.method.value,
       split: [...getSplitSelection(form)],
-      ...(note ? { note } : {})
+      ...(note ? { note } : {}),
+      ...(tags.length ? { tags } : {})
     };
   }
 
@@ -1225,6 +1328,7 @@
     setSelectValue(form.elements.method, entry.method || "現金");
     if (getLedgerMembers().some((m) => m.id === entry.paidBy)) form.elements.paidBy.value = entry.paidBy;
     form.elements.note.value = entry.note || "";
+    setFormTags(form, entry.tags);
     updateAmountHint(form);
     updateSplitHint(form);
   }
@@ -1348,16 +1452,23 @@
           <span class="ledger-row-title">${escapeHtml(entry.title)}</span>
           <span class="ledger-row-meta">${meta}</span>
           ${note}
+          ${renderTagPills(entry.tags)}
         </span>
         ${amountHtml}
         ${CHEVRON_SVG}
       </button>`;
   }
 
-  let ledgerFilter = { query: "", category: "all", member: "all" };
+  const EMPTY_LEDGER_FILTER = { query: "", category: "all", member: "all", tag: "all" };
+  let ledgerFilter = { ...EMPTY_LEDGER_FILTER };
 
   function isLedgerFiltered() {
-    return Boolean(ledgerFilter.query.trim()) || ledgerFilter.category !== "all" || ledgerFilter.member !== "all";
+    return (
+      Boolean(ledgerFilter.query.trim()) ||
+      ledgerFilter.category !== "all" ||
+      ledgerFilter.member !== "all" ||
+      ledgerFilter.tag !== "all"
+    );
   }
 
   function entryMatchesFilter(entry) {
@@ -1366,6 +1477,7 @@
     } else if (ledgerFilter.category !== "all") {
       if (isSettle(entry) || entry.category !== ledgerFilter.category) return false;
     }
+    if (ledgerFilter.tag !== "all" && !normalizeTagList(entry.tags).includes(ledgerFilter.tag)) return false;
     const member = ledgerFilter.member;
     if (member !== "all" && entry.paidBy !== member && !(entry.split || []).includes(member)) return false;
     const q = ledgerFilter.query.trim().toLowerCase();
@@ -1375,6 +1487,7 @@
         entry.note,
         entry.category,
         entry.method,
+        ...normalizeTagList(entry.tags).map((t) => `#${t}`),
         getMemberName(entry.paidBy),
         ...(entry.split || []).map(getMemberName)
       ]
@@ -1423,6 +1536,24 @@
       ...cats.map((c) => pill(c, c, counts.get(c))),
       ...(settleCount ? [pill(SETTLE_FILTER, "還款", settleCount)] : [])
     ].join("");
+
+    const tagCounts = new Map();
+    entries.forEach((e) => normalizeTagList(e.tags).forEach((t) => tagCounts.set(t, (tagCounts.get(t) || 0) + 1)));
+    if (ledgerFilter.tag !== "all" && !tagCounts.has(ledgerFilter.tag)) ledgerFilter.tag = "all";
+    const tagEl = document.getElementById("ledgerTagFilter");
+    tagEl.hidden = tagCounts.size === 0;
+    tagEl.innerHTML = tagCounts.size
+      ? `<span class="ledger-tag-filter-label">標籤</span>` +
+        [...tagCounts.entries()]
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-Hant"))
+          .map(
+            ([t, n]) => `
+          <button type="button" class="filter-pill tag-filter-pill${ledgerFilter.tag === t ? " is-active" : ""}" data-ledger-tag="${escapeHtml(t)}" aria-pressed="${ledgerFilter.tag === t}">
+            #${escapeHtml(t)}<span class="filter-pill-count tabular">${n}</span>
+          </button>`
+          )
+          .join("")
+      : "";
   }
 
   function renderLedgerEntries() {
@@ -1517,6 +1648,7 @@
     const byCat = new Map();
     const byMethod = new Map();
     const byDate = new Map();
+    const byTag = new Map();
     let total = 0;
     let biggest = expenses[0];
     expenses.forEach((e) => {
@@ -1525,6 +1657,7 @@
       byCat.set(e.category || "其他", (byCat.get(e.category || "其他") || 0) + v);
       byMethod.set(e.method || "其他", (byMethod.get(e.method || "其他") || 0) + v);
       byDate.set(e.date, (byDate.get(e.date) || 0) + v);
+      normalizeTagList(e.tags).forEach((t) => byTag.set(t, (byTag.get(t) || 0) + v));
       if (v > entryJpy(biggest)) biggest = e;
     });
     const sortDesc = (map) => [...map.entries()].sort((a, b) => b[1] - a[1]);
@@ -1546,6 +1679,11 @@
       ${renderStatBars(sortDesc(byCat), total)}
       <p class="stat-group-title">依付款方式</p>
       ${renderStatBars(sortDesc(byMethod), total)}
+      ${
+        byTag.size
+          ? `<p class="stat-group-title">依標籤<span class="stat-group-hint">一筆有多個標籤時會分別計入</span></p>${renderStatBars(sortDesc(byTag), total)}`
+          : ""
+      }
     `;
   }
 
@@ -1623,6 +1761,7 @@
     form.elements.amount.value = "";
     form.elements.note.value = "";
     form.elements.currency.value = "JPY";
+    setFormTags(form, []);
     updateAmountHint(form);
     updateSplitHint(form);
   }
@@ -1685,20 +1824,35 @@
     openModal("ledgerSettleModal");
   }
 
+  // id = edit that fixed expense; no id = add a new one
   function openExpenseModal(id) {
-    const exp = state.expenses.find((x) => x.id === id);
-    if (!exp) return;
-    expenseEditingId = id;
-    document.getElementById("expenseEditName").value = exp.name || "";
-    setSelectValue(document.getElementById("expenseEditCategory"), exp.category || "購物");
-    document.getElementById("expenseEditJpy").value = Math.round(Number(exp.jpy) || 0);
-    updateExpenseHint();
+    const form = document.getElementById("expenseEditForm");
+    const exp = id ? state.expenses.find((x) => x.id === id) : null;
+    if (id && !exp) return;
+    expenseEditingId = exp ? exp.id : null;
+    form.elements.title.value = exp ? exp.name || "" : "";
+    setSelectValue(form.elements.category, exp ? exp.category || "其他" : "購物");
+    if (exp) fillAmount(form, exp);
+    else {
+      form.elements.currency.value = "JPY";
+      form.elements.amount.value = "";
+    }
+    setFormTags(form, exp ? exp.tags : []);
+    updateAmountHint(form);
+    document.getElementById("expenseModalTitle").textContent = exp ? "編輯固定支出" : "新增固定支出";
+    document.getElementById("expenseDeleteBtn").hidden = !exp;
     openModal("expenseModal");
   }
 
-  function updateExpenseHint() {
-    const jpy = Number(document.getElementById("expenseEditJpy").value);
-    document.getElementById("expenseEditHint").textContent = jpy > 0 ? `≈ ${formatTwd(jpy)}` : "";
+  function openBudgetCapModal() {
+    const form = document.getElementById("budgetCapForm");
+    form.elements.currency.value = "JPY";
+    form.elements.amount.value = Math.round(Number(state.meta.budgetCapJpy) || 230000);
+    const planned = getFixedExpensesJpy() + getItineraryTotalJpy();
+    document.getElementById("budgetCapHint").textContent =
+      `目前固定支出加行程預估共 ${formatJpy(planned)}（${formatTwd(planned)}）。上限只用來顯示進度條，不會影響其他金額。`;
+    updateAmountHint(form);
+    openModal("budgetCapModal");
   }
 
   // Sheets editing something that disappeared (deleted on another device, reset, import).
@@ -1733,14 +1887,14 @@
       if (/^[=+\-@]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
       return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    const header = ["日期", "類型", "項目", "分類", "金額 (JPY)", "原幣", "原幣金額", "付款人", "分攤成員", "每人分攤 (JPY)", "付款方式", "備註"];
+    const header = ["日期", "類型", "項目", "分類", "金額 (JPY)", "原幣", "原幣金額", "付款人", "分攤成員", "每人分攤 (JPY)", "付款方式", "標籤", "備註"];
     const rows = entries.map((e) => {
       const jpy = Math.round(entryJpy(e));
       const isTwd = e.currency === "TWD" && Number(e.twd) > 0;
       const original = [isTwd ? "TWD" : "JPY", isTwd ? Math.round(e.twd) : jpy];
       if (isSettle(e)) {
         const to = getMemberName(getSettleTo(e));
-        return [e.date, "還款", `${getMemberName(e.paidBy)} → ${to}`, "", jpy, ...original, getMemberName(e.paidBy), to, "", e.method, e.note];
+        return [e.date, "還款", `${getMemberName(e.paidBy)} → ${to}`, "", jpy, ...original, getMemberName(e.paidBy), to, "", e.method, "", e.note];
       }
       const split = (e.split || []).length ? e.split : [e.paidBy];
       return [
@@ -1754,6 +1908,7 @@
         split.map(getMemberName).join("、"),
         Math.round(jpy / split.length),
         e.method,
+        normalizeTagList(e.tags).join("、"),
         e.note
       ];
     });
@@ -1776,9 +1931,11 @@
     loading: "連線中…",
     unavailable: "雲端暫時無法使用",
     "signed-out": "未登入",
-    syncing: "同步中…",
+    connecting: "正在連線雲端…",
+    syncing: "正在上傳修改…",
     synced: "已同步",
-    offline: "離線中，恢復連線後自動同步",
+    stalled: "連不到雲端資料庫",
+    offline: "離線中",
     error: "同步發生錯誤"
   };
 
@@ -1795,7 +1952,7 @@
     const footer = document.getElementById("footerSyncText");
     if (footer) {
       footer.textContent =
-        status === "synced" || status === "syncing" || status === "offline"
+        status === "synced" || status === "syncing" || status === "connecting" || status === "offline"
           ? "東京八日旅程指南 · 已與 Firebase 雲端同步，本機也保留一份"
           : "東京八日旅程指南 · 所有修改自動儲存於本機瀏覽器";
     }
@@ -1814,6 +1971,18 @@
       detail = `<p class="cloud-note">${escapeHtml(cloudInfo.message || "雲端模組無法載入，可能是目前離線。")}修改會先存在本機，恢復連線後重新開啟即可同步。</p>`;
     } else if (status === "signed-out") {
       detail = `<p class="cloud-note">用 Google 帳號登入後，行程、勾選進度、預算、清單與記帳都會同步到你的 Firebase，換手機或電腦也看得到。</p>`;
+    } else if (status === "connecting") {
+      detail = `<p class="cloud-note">已登入，正在向雲端確認最新的資料，通常幾秒內就會變成「已同步」。這段期間照常使用沒關係，修改會先存在這台裝置。</p>`;
+    } else if (status === "syncing") {
+      detail = `<p class="cloud-note">剛才的修改已存在這台裝置，正在上傳到雲端。</p>`;
+    } else if (status === "synced") {
+      detail = `<p class="cloud-note">這台裝置和雲端是同一份資料。在其他手機或電腦用同一個 Google 帳號登入，就會看到一樣的行程與記帳，任一邊修改都會自動更新到另一邊。</p>`;
+    } else if (status === "offline") {
+      detail = `<p class="cloud-note">目前沒有網路。修改會先存在這台裝置，恢復連線後自動上傳。</p>`;
+    } else if (status === "stalled") {
+      detail = `
+        <p class="cloud-note is-error">${escapeHtml(cloudInfo.message || "雲端資料庫一直沒有回應。")}</p>
+        <p class="cloud-note">你的修改都已存在這台裝置，不會遺失；連上之後會自動上傳。可以按「重新連線」再試一次。</p>`;
     } else if (status === "error") {
       detail = `<p class="cloud-note is-error">${escapeHtml(cloudInfo.message || "請稍後再試。")}</p>`;
     }
@@ -1822,7 +1991,7 @@
       <div class="cloud-status-line">
         <span class="cloud-dot" data-status="${escapeHtml(status)}"></span>
         <span class="cloud-status-text">${escapeHtml(text)}</span>
-        ${lastSync && (status === "synced" || status === "offline") ? `<span class="cloud-last tabular">上次同步 ${escapeHtml(lastSync)}</span>` : ""}
+        ${lastSync && user ? `<span class="cloud-last tabular">上次和雲端同步：${escapeHtml(lastSync)}</span>` : ""}
       </div>
       ${
         user
@@ -1843,6 +2012,7 @@
     const canSignIn = status === "signed-out" || (status === "error" && !user);
     signInBtn.hidden = !canSignIn;
     signOutBtn.hidden = !user;
+    document.getElementById("cloudReconnectBtn").hidden = !(user && (status === "stalled" || status === "error"));
   }
 
   // ---------- Rendering: Checklist ----------
@@ -2392,55 +2562,27 @@
     });
 
     // Budget Events
-    document.getElementById("editBudgetCapBtn").addEventListener("click", () => {
-      const next = prompt("請輸入新的總預算上限（日圓 ¥）：", String(state.meta.budgetCapJpy));
-      if (next === null) return;
-      const num = parseInt(next, 10);
-      if (!Number.isNaN(num) && num > 0) {
-        state.meta.budgetCapJpy = num;
-        saveState();
-        renderBudget();
-        showToast("已更新預算上限");
-      }
-    });
+    document.getElementById("editBudgetCapBtn").addEventListener("click", openBudgetCapModal);
+    document.getElementById("addExpenseBtn").addEventListener("click", () => openExpenseModal(null));
 
-    document.getElementById("addExpenseForm").addEventListener("submit", (e) => {
+    document.getElementById("budgetCapForm").addEventListener("submit", (e) => {
       e.preventDefault();
-      const nameEl = document.getElementById("expenseNameInput");
-      const catEl = document.getElementById("expenseCategoryInput");
-      const jpyEl = document.getElementById("expenseJpyInput");
-      const name = nameEl.value.trim();
-      const jpy = Number(jpyEl.value);
-      if (!name || !(jpy > 0)) return;
-
-      state.expenses.push({
-        id: makeId("exp"),
-        name,
-        category: catEl.value,
-        jpy: Math.round(jpy)
-      });
-      nameEl.value = "";
-      jpyEl.value = "";
+      const { currency, amount } = readAmount(e.currentTarget);
+      if (!(amount > 0)) return;
+      state.meta.budgetCapJpy = currency === "TWD" ? Math.round(amount / getRate()) : amount;
       saveState();
-      renderOverview();
+      closeModal("budgetCapModal");
       renderBudget();
-      showToast("已加入支出項目");
+      showToast(`預算上限改為 ${formatJpy(state.meta.budgetCapJpy)}`);
     });
 
     document.getElementById("expenseList").addEventListener("click", (e) => {
-      const edit = e.target.closest('[data-action="edit-expense"]');
-      if (edit) {
-        openExpenseModal(edit.dataset.expenseId);
+      if (e.target.closest('[data-action="go-itinerary"]')) {
+        switchView("itinerary");
         return;
       }
-      const btn = e.target.closest('[data-action="delete-expense"]');
-      if (!btn) return;
-      const id = btn.dataset.expenseId;
-      state.expenses = state.expenses.filter((item) => item.id !== id);
-      saveState();
-      renderOverview();
-      renderBudget();
-      showToast("已刪除支出項目");
+      const edit = e.target.closest('[data-action="edit-expense"]');
+      if (edit) openExpenseModal(edit.dataset.expenseId);
     });
 
     // Checklist Events
@@ -2565,7 +2707,13 @@
       });
     });
 
-    [ledgerForm, ledgerEditForm, ledgerSettleForm].forEach((form) => {
+    [
+      ledgerForm,
+      ledgerEditForm,
+      ledgerSettleForm,
+      document.getElementById("expenseEditForm"),
+      document.getElementById("budgetCapForm")
+    ].forEach((form) => {
       const refresh = () => {
         updateAmountHint(form);
         updateSplitHint(form);
@@ -2723,9 +2871,16 @@
       renderLedgerEntries();
     });
 
+    document.getElementById("ledgerTagFilter").addEventListener("click", (e) => {
+      const pill = e.target.closest("[data-ledger-tag]");
+      if (!pill) return;
+      ledgerFilter.tag = ledgerFilter.tag === pill.dataset.ledgerTag ? "all" : pill.dataset.ledgerTag;
+      renderLedgerEntries();
+    });
+
     document.getElementById("ledgerFilterSummary").addEventListener("click", (e) => {
       if (!e.target.closest('[data-action="clear-ledger-filter"]')) return;
-      ledgerFilter = { query: "", category: "all", member: "all" };
+      ledgerFilter = { ...EMPTY_LEDGER_FILTER };
       document.getElementById("ledgerSearchInput").value = "";
       renderLedgerEntries();
     });
@@ -2777,27 +2932,42 @@
       renderLedger();
     });
 
-    // Fixed budget expenses (預算總覽): edit sheet
-    document.getElementById("expenseEditJpy").addEventListener("input", updateExpenseHint);
-
-    document.getElementById("expenseEditForm").addEventListener("submit", (e) => {
+    // Fixed budget expenses (預算總覽): add / edit sheet
+    const expenseForm = document.getElementById("expenseEditForm");
+    expenseForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      const exp = state.expenses.find((x) => x.id === expenseEditingId);
-      if (!exp) {
-        closeModal("expenseModal");
+      const name = expenseForm.elements.title.value.trim();
+      const { currency, amount } = readAmount(expenseForm);
+      if (!name) {
+        expenseForm.elements.title.focus();
         return;
       }
-      const name = document.getElementById("expenseEditName").value.trim();
-      const jpy = Math.round(Number(document.getElementById("expenseEditJpy").value));
-      if (!name || !(jpy > 0)) return;
-      exp.name = name;
-      exp.category = document.getElementById("expenseEditCategory").value;
-      exp.jpy = jpy;
+      if (!(amount > 0)) {
+        expenseForm.elements.amount.focus();
+        return;
+      }
+      const tags = readFormTags(expenseForm);
+      const fields = {
+        name,
+        category: expenseForm.elements.category.value,
+        jpy: currency === "TWD" ? Math.round(amount / getRate()) : amount,
+        ...(currency === "TWD" ? { currency: "TWD", twd: amount } : {}),
+        ...(tags.length ? { tags } : {})
+      };
+      const idx = expenseEditingId ? state.expenses.findIndex((x) => x.id === expenseEditingId) : -1;
+      if (expenseEditingId && idx < 0) {
+        closeModal("expenseModal");
+        showToast("這個項目已不存在（可能已在其他裝置刪除）");
+        return;
+      }
+      if (idx >= 0) state.expenses[idx] = { id: state.expenses[idx].id, ...fields };
+      else state.expenses.push({ id: makeId("exp"), ...fields });
       saveState();
       closeModal("expenseModal");
       renderOverview();
       renderBudget();
-      showToast("已更新支出項目");
+      renderLedger(); // tag suggestions are shared
+      showToast(idx >= 0 ? "已更新支出項目" : "已新增固定支出");
     });
 
     document.getElementById("expenseDeleteBtn").addEventListener("click", () => {
@@ -2806,14 +2976,17 @@
         closeModal("expenseModal");
         return;
       }
-      if (!confirm(`刪除「${exp.name}」${formatJpy(exp.jpy)}？`)) return;
+      if (!confirm(`刪除「${exp.name}」${formatEntryAmount(exp).main}？`)) return;
       state.expenses = state.expenses.filter((x) => x.id !== exp.id);
       saveState();
       closeModal("expenseModal");
       renderOverview();
       renderBudget();
+      renderLedger(); // tag suggestions are shared
       showToast("已刪除支出項目");
     });
+
+    [ledgerForm, ledgerEditForm, expenseForm].forEach(bindTagField);
 
     // Cloud Sync (Firebase) — the actual work lives in cloud.js
     document.getElementById("cloudBtn").addEventListener("click", () => {
@@ -2826,6 +2999,12 @@
         window.TripCloud.signIn();
       } else {
         showToast("雲端模組尚未就緒");
+      }
+    });
+
+    document.getElementById("cloudReconnectBtn").addEventListener("click", () => {
+      if (window.TripCloud && typeof window.TripCloud.reconnect === "function") {
+        window.TripCloud.reconnect();
       }
     });
 
@@ -2884,7 +3063,7 @@
       state = cloneDefault();
       activeDayId = 1;
       ledgerSplit.ledgerForm = null;
-      ledgerFilter = { query: "", category: "all", member: "all" };
+      ledgerFilter = { ...EMPTY_LEDGER_FILTER };
       document.getElementById("ledgerSearchInput").value = "";
       closeStaleLedgerSheets();
       saveState();
