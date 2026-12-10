@@ -35,6 +35,9 @@
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && parsed.meta && Array.isArray(parsed.days)) {
+          if (parsed.meta.title === "東京八日。") {
+            parsed.meta.title = "東京、八日間。";
+          }
           return parsed;
         }
       }

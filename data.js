@@ -4,7 +4,7 @@
 
 window.DEFAULT_TRIP_DATA = {
   meta: {
-    title: "東京八日。",
+    title: "東京、八日間。",
     subtitle: "從表參道晨光到河口湖遠景，為這趟八天七夜的東京旅程保留最純粹的步調。",
     dateRange: "2026 / 04 / 12 — 04 / 19",
     travelers: "2 位旅伴",
