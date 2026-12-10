@@ -374,8 +374,16 @@
           </div>
           <div class="day-banner-footer">
             <div class="day-stats tabular">
-              <span>已完成 <strong>${doneCount}/${day.stops.length}</strong> 個點</span>
-              <span>當日預估 <strong>${formatJpy(dayCost)}</strong>（${formatTwd(dayCost)}）</span>
+              <div class="day-stat">
+                <span class="day-stat-label">當日預估花費</span>
+                <span class="day-stat-value">${formatJpy(dayCost)}</span>
+                <span class="day-stat-sub">約 ${formatTwd(dayCost)}</span>
+              </div>
+              <div class="day-stat">
+                <span class="day-stat-label">已完成</span>
+                <span class="day-stat-value">${doneCount}<span class="day-stat-of">/${day.stops.length}</span></span>
+                <span class="day-stat-sub">個點</span>
+              </div>
             </div>
           </div>
         </div>
@@ -440,10 +448,15 @@
         const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
           stop.mapQuery || stop.title + " Tokyo"
         )}`;
-        const costText =
-          Number(stop.cost) > 0
-            ? `<span class="tabular">預估 ${formatJpy(stop.cost)} · ${formatTwd(stop.cost)}</span>`
-            : "";
+        const cost = Number(stop.cost) || 0;
+        const costHtml =
+          cost > 0
+            ? `<button type="button" class="stop-cost" data-action="edit-stop-cost" data-stop-id="${escapeHtml(stop.id)}" aria-label="修改預估花費 ${formatJpy(cost)}">
+                <span class="stop-cost-label">預估</span>
+                <span class="stop-cost-jpy tabular">${formatJpy(cost)}</span>
+                <span class="stop-cost-twd tabular">約 ${formatTwd(cost)}</span>
+              </button>`
+            : `<button type="button" class="stop-cost is-empty" data-action="edit-stop-cost" data-stop-id="${escapeHtml(stop.id)}">＋ 填預估花費</button>`;
         const isSelected = stop.id === selectedStopId;
 
         return `
@@ -469,9 +482,9 @@
                 <span class="tag" data-cat="${escapeHtml(stop.category)}">${catLabel}</span>
               </div>
               ${renderStopNotesHtml(stop.note)}
+              ${costHtml}
               <div class="stop-meta">
                 ${stop.transit ? `<span>${escapeHtml(stop.transit)}</span>` : ""}
-                ${costText}
                 <a class="stop-map-link" href="${mapUrl}" target="_blank" rel="noopener noreferrer">
                   Google Maps ↗
                 </a>
@@ -2211,9 +2224,15 @@
     document.getElementById("stopTitleInput").value = "";
     document.getElementById("stopCategorySelect").value = "sight";
     document.getElementById("stopCostInput").value = "0";
+    updateStopCostHint();
     document.getElementById("stopTransitInput").value = "";
     document.getElementById("stopNoteInput").value = "";
     openModal("stopModal");
+  }
+
+  function updateStopCostHint() {
+    const jpy = Number(document.getElementById("stopCostInput").value) || 0;
+    document.getElementById("stopCostHint").textContent = jpy > 0 ? `約 ${formatTwd(jpy)}` : "";
   }
 
   function openEditStopModal(stopId) {
@@ -2227,6 +2246,7 @@
     document.getElementById("stopTitleInput").value = stop.title || "";
     document.getElementById("stopCategorySelect").value = stop.category || "sight";
     document.getElementById("stopCostInput").value = stop.cost || 0;
+    updateStopCostHint();
     document.getElementById("stopTransitInput").value = stop.transit || "";
     document.getElementById("stopNoteInput").value = stop.note || "";
     openModal("stopModal");
@@ -2406,6 +2426,11 @@
           }
         } else if (action === "edit-stop") {
           openEditStopModal(stopId);
+        } else if (action === "edit-stop-cost") {
+          openEditStopModal(stopId);
+          const costInput = document.getElementById("stopCostInput");
+          costInput.focus({ preventScroll: true });
+          costInput.select();
         } else if (action === "delete-stop") {
           day.stops = day.stops.filter((s) => s.id !== stopId);
           saveState();
@@ -2457,6 +2482,8 @@
     // Open Add Stop Modals
     document.getElementById("openAddStopNavBtn").addEventListener("click", openAddStopModal);
     document.getElementById("addStopSectionBtn").addEventListener("click", openAddStopModal);
+
+    document.getElementById("stopCostInput").addEventListener("input", updateStopCostHint);
 
     // Save Stop Form
     document.getElementById("stopForm").addEventListener("submit", (e) => {
