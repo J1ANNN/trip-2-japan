@@ -5,7 +5,7 @@
 (function () {
   "use strict";
 
-  const STORAGE_KEY = "trip2japan_state_v2";
+  const STORAGE_KEY = "trip2japan_state_v3";
   const THEME_KEY = "trip2japan_theme_v1";
 
   const CATEGORY_LABELS = {
@@ -17,6 +17,7 @@
   };
 
   let state = loadState();
+  let activeView = "overview";
   let activeDayId = 1;
   let activeCategory = "all";
   let searchQuery = "";
@@ -112,6 +113,10 @@
     if (metaTheme) {
       metaTheme.setAttribute("content", theme === "dark" ? "#000000" : "#ffffff");
     }
+    const label = document.getElementById("themeLabel");
+    if (label) {
+      label.textContent = theme === "dark" ? "淺色" : "深色";
+    }
     const icon = document.getElementById("themeIcon");
     if (!icon) return;
     if (theme === "dark") {
@@ -173,6 +178,24 @@
     const doneChecks = state.checklist.filter((c) => c.done).length;
     const pct = totalChecks ? Math.round((doneChecks / totalChecks) * 100) : 0;
     document.getElementById("metricChecklist").textContent = `${pct}%`;
+
+    const overviewDaysEl = document.getElementById("overviewDaysList");
+    if (overviewDaysEl) {
+      overviewDaysEl.innerHTML = state.days
+        .map((day) => {
+          const done = day.stops.filter((s) => s.done).length;
+          return `
+            <button type="button" class="overview-day-row" data-jump-day="${day.id}">
+              <span class="overview-day-left">
+                <span class="overview-day-date tabular">${escapeHtml(day.date || `DAY ${day.id}`)}</span>
+                <span class="overview-day-title">${escapeHtml(day.shortTitle)}</span>
+              </span>
+              <span class="overview-day-meta tabular">${done}/${day.stops.length} 項 →</span>
+            </button>
+          `;
+        })
+        .join("");
+    }
   }
 
   // ---------- Rendering: Itinerary ----------
@@ -206,6 +229,12 @@
     const doneCount = day.stops.filter((s) => s.done).length;
     const hasPhoto = Boolean(day.photo);
     const dayLabel = day.date ? `DAY ${day.id} · ${escapeHtml(day.date)}` : `DAY ${day.id}`;
+    const hl = day.highlights || {};
+    const chips = [
+      hl.photo ? `<span class="highlight-chip"><strong>拍照</strong> ${escapeHtml(hl.photo)}</span>` : "",
+      hl.shop ? `<span class="highlight-chip"><strong>購物</strong> ${escapeHtml(hl.shop)}</span>` : "",
+      hl.tip ? `<span class="highlight-chip"><strong>提醒</strong> ${escapeHtml(hl.tip)}</span>` : ""
+    ].filter(Boolean);
 
     banner.innerHTML = `
       <div class="day-banner-inner${hasPhoto ? " has-photo" : ""}">
@@ -218,6 +247,7 @@
             </div>
             <h3 class="day-banner-title">${escapeHtml(day.title)}</h3>
             <p class="day-banner-summary">${escapeHtml(day.summary)}</p>
+            ${chips.length ? `<div class="day-highlights">${chips.join("")}</div>` : ""}
           </div>
           <div class="day-banner-footer">
             <div class="day-stats tabular">
@@ -233,6 +263,16 @@
         }
       </div>
     `;
+  }
+
+  function renderStopNotesHtml(note) {
+    if (!note) return "";
+    const lines = String(note)
+      .split(/\n+/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    if (!lines.length) return "";
+    return `<ul class="stop-bullets">${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>`;
   }
 
   function renderTimeline() {
@@ -290,7 +330,7 @@
                 <h4 class="stop-title">${escapeHtml(stop.title)}</h4>
                 <span class="tag" data-cat="${escapeHtml(stop.category)}">${catLabel}</span>
               </div>
-              ${stop.note ? `<p class="stop-note">${escapeHtml(stop.note)}</p>` : ""}
+              ${renderStopNotesHtml(stop.note)}
               <div class="stop-meta">
                 ${stop.transit ? `<span>${escapeHtml(stop.transit)}</span>` : ""}
                 ${costText}
@@ -509,20 +549,20 @@
       .join("");
   }
 
-  function switchMobileTab(tabId) {
-    const sections = document.querySelectorAll("main > section[id]");
-    sections.forEach((sec) => {
-      sec.classList.toggle("is-mobile-active", sec.id === tabId);
+  function switchView(viewId) {
+    activeView = viewId;
+    document.querySelectorAll("main > section[id]").forEach((sec) => {
+      sec.classList.toggle("is-active-view", sec.id === viewId);
+    });
+    document.querySelectorAll(".nav-link[data-view]").forEach((btn) => {
+      const isActive = btn.dataset.view === viewId;
+      btn.classList.toggle("is-active", isActive);
+      btn.setAttribute("aria-selected", String(isActive));
     });
     document.querySelectorAll("#mobileTabbar .tab-item").forEach((btn) => {
-      btn.classList.toggle("is-active", btn.dataset.tab === tabId);
+      btn.classList.toggle("is-active", btn.dataset.tab === viewId);
     });
-    if (window.innerWidth <= 768) {
-      window.scrollTo({ top: 0, behavior: "instant" });
-    } else {
-      const target = document.getElementById(tabId);
-      if (target) target.scrollIntoView({ behavior: "smooth" });
-    }
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   let activePhraseJp = "";
@@ -615,27 +655,42 @@
   // ---------- Event Binding ----------
 
   function bindEvents() {
-    // Mobile Bottom Tab Bar & Quick Action Shortcuts
+    // Independent View Switching (Desktop Navbar, Mobile Tab Bar & Quick Shortcuts)
+    document.querySelectorAll(".nav-link[data-view]").forEach((btn) => {
+      btn.addEventListener("click", () => switchView(btn.dataset.view));
+    });
+
     const mobileTabbar = document.getElementById("mobileTabbar");
     if (mobileTabbar) {
       mobileTabbar.addEventListener("click", (e) => {
         const btn = e.target.closest("[data-tab]");
         if (!btn) return;
-        switchMobileTab(btn.dataset.tab);
+        switchView(btn.dataset.tab);
       });
     }
 
     document.querySelectorAll("[data-jump-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => switchMobileTab(btn.dataset.jumpTab));
+      btn.addEventListener("click", () => switchView(btn.dataset.jumpTab));
     });
+
+    const overviewDaysList = document.getElementById("overviewDaysList");
+    if (overviewDaysList) {
+      overviewDaysList.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-jump-day]");
+        if (!btn) return;
+        activeDayId = Number(btn.dataset.jumpDay);
+        renderDayStrip();
+        renderDayBanner();
+        renderTimeline();
+        switchView("itinerary");
+      });
+    }
 
     const brandLink = document.querySelector(".brand");
     if (brandLink) {
       brandLink.addEventListener("click", (e) => {
-        if (window.innerWidth <= 768) {
-          e.preventDefault();
-          switchMobileTab("overview");
-        }
+        e.preventDefault();
+        switchView("overview");
       });
     }
 
@@ -751,9 +806,7 @@
       saveState();
       closeModal("stopModal");
       renderAll();
-      if (window.innerWidth <= 768) {
-        switchMobileTab("itinerary");
-      }
+      switchView("itinerary");
       showToast(editId ? "已更新行程" : `已新增至 Day ${targetDay.id}`);
     });
 
@@ -989,23 +1042,6 @@
       showToast("已重設為預設行程");
     });
 
-    // Subtle Scroll Spy for Navbar
-    const sections = Array.from(document.querySelectorAll("main > section[id]"));
-    const navLinks = Array.from(document.querySelectorAll(".nav-link"));
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            const id = entry.target.id;
-            navLinks.forEach((link) => {
-              link.classList.toggle("is-active", link.getAttribute("href") === `#${id}`);
-            });
-          }
-        });
-      },
-      { rootMargin: "-35% 0px -55% 0px" }
-    );
-    sections.forEach((s) => observer.observe(s));
   }
 
   // ---------- Offline PWA Registration ----------
@@ -1019,6 +1055,7 @@
   // ---------- Init ----------
   initTheme();
   renderAll();
+  switchView(activeView);
   bindEvents();
   registerServiceWorker();
 })();

@@ -1,11 +1,11 @@
 /* ==========================================================================
-   Tokyo 8 Days — 2027/01/06–01/13 Personal Trip Data
+   Tokyo 8 Days — 2027/01/06–01/13 Personal Trip Data (Minimalist Bulleted)
    ========================================================================== */
 
 window.DEFAULT_TRIP_DATA = {
   meta: {
     title: "東京、八日間。",
-    subtitle: "黃敦健的首次東京冬日慢旅。帶著 Sony a7C II + Tamron 28-75mm，從新宿、表參道、河口湖富士山日出到淺草與江之島燈飾，chill 漫步不排太滿。",
+    subtitle: "新宿 · 河口湖 · 淺草。黃敦健的首次東京冬日慢旅，帶著 Sony a7C II + Tamron 28-75mm，chill 漫步不排太滿。",
     dateRange: "2027 / 01 / 06 (三) — 01 / 13 (三)",
     travelers: "1/6–9 四人團 · 1/9晚–13 兩人行",
     exchangeRate: 0.215,
@@ -26,19 +26,23 @@ window.DEFAULT_TRIP_DATA = {
     {
       id: 1,
       date: "1/6 (三)",
-      shortTitle: "抵達・新宿",
-      title: "抵達成田與新宿夜色",
+      shortTitle: "抵達新宿",
+      title: "抵達新宿",
       area: "成田 T2 · 新宿（4 人團）",
-      summary: "晚班機抵達成田第 2 航廈，入境領行李後搭 N'EX 直奔新宿放行李，在歌舞伎町霓虹下輕鬆找宵夜、早點休息。",
+      summary: "晚班機抵達成田 T2，搭 N'EX 直達新宿放行李，歌舞伎町輕鬆吃宵夜早休息。",
+      highlights: {
+        photo: "歌舞伎町霓虹",
+        tip: "晚到，不排太多"
+      },
       photo: "",
       stops: [
         {
           id: "d1-1",
           time: "19:00",
-          title: "抵達成田機場第 2 航廈（星宇 JX804）",
+          title: "抵達成田機場 T2（星宇 JX804）",
           category: "transit",
-          note: "15:00 台北桃園 T1 起飛、19:00 抵達成田 T2（日本時間，飛行約 3 小時）。入境、領取行李後前往地下月台搭 N'EX 成田特快，順便確認 eSIM 與 Suica。",
-          transit: "N'EX 成田特快直達新宿（約 90 分鐘）",
+          note: "15:00 台北桃園 T1 起飛 → 19:00 抵達成田 T2（飛行約 3 小時）\n入境領行李後，搭 N'EX 成田特快直達新宿（約 90 分）",
+          transit: "N'EX 成田特快 → 新宿",
           cost: 3250,
           mapQuery: "Narita International Airport Terminal 2",
           done: false
@@ -48,8 +52,8 @@ window.DEFAULT_TRIP_DATA = {
           time: "21:30",
           title: "入住 東京新宿區 NUTS 酒店",
           category: "stay",
-          note: "預估 21:30–22:00 抵達新宿（估計值）。1/6、1/7 兩晚皆入住此間（已確認）。📌 待查證：飯店確切位置，以確認當晚步行宵夜範圍。",
-          transit: "新宿站前往飯店（確切位置待查證）",
+          note: "預估 21:30–22:00 抵達新宿（估計值）\n1/6、1/7 連住兩晚（已確認）；飯店確切位置待查證",
+          transit: "新宿站前往飯店",
           cost: 0,
           mapQuery: "NUTS Hotel Shinjuku Tokyo",
           done: false
@@ -57,10 +61,10 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d1-3",
           time: "22:00",
-          title: "歌舞伎町宵夜與霓虹夜拍",
+          title: "歌舞伎町宵夜・霓虹夜拍",
           category: "food",
-          note: "晚到不排滿，在歌舞伎町一帶輕鬆覓食吃宵夜。📷 拍照點：歌舞伎町霓虹街景（a7C II + 28-75mm），拍完早點回飯店休息。",
-          transit: "歌舞伎町周邊步行",
+          note: "晚到不排滿，在歌舞伎町一帶找宵夜、早點休息\n拍照：歌舞伎町霓虹街景（a7C II + 28-75mm）",
+          transit: "歌舞伎町步行",
           cost: 2000,
           mapQuery: "Kabukicho Shinjuku Tokyo",
           done: false
@@ -70,19 +74,24 @@ window.DEFAULT_TRIP_DATA = {
     {
       id: 2,
       date: "1/7 (四)",
-      shortTitle: "神宮・表參道",
-      title: "明治神宮晨拍與表參道旗艦店巡禮",
+      shortTitle: "明治神宮・表參道",
+      title: "明治神宮・表參道",
       area: "原宿 · 表參道 · 新宿（4 人團）",
-      summary: "上午趁人少拍攝明治神宮參道，午間逛表參道鬼塚虎與 Diptyque 旗艦店、原宿竹下通散步，今天不去澀谷，傍晚回新宿用餐。",
+      summary: "上午趁人少拍明治神宮參道，午間逛表參道鬼塚虎與 Diptyque、竹下通散步，不去澀谷。",
+      highlights: {
+        photo: "明治神宮參道・表參道",
+        shop: "鬼塚虎・Diptyque",
+        tip: "不去澀谷；戰利品需帶去河口湖"
+      },
       photo: "assets/tokyo-shrine.jpg",
       stops: [
         {
           id: "d2-1",
           time: "09:00",
-          title: "明治神宮參拜與參道晨拍",
+          title: "明治神宮參拜",
           category: "sight",
-          note: "📷 拍照點：明治神宮參道早上人潮較少，光影純淨，非常適合用 28-75mm 慢拍杉木林與鳥居。",
-          transit: "新宿搭 JR 山手線至原宿站",
+          note: "上午參道人潮少，適合用 28-75mm 慢拍林蔭參道與鳥居",
+          transit: "新宿搭 JR 山手線 → 原宿站",
           cost: 500,
           mapQuery: "Meiji Jingu Tokyo",
           done: false
@@ -90,10 +99,10 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d2-2",
           time: "12:00",
-          title: "表參道午餐 & 鬼塚虎 Onitsuka Tiger 旗艦店",
+          title: "表參道：鬼塚虎 Onitsuka Tiger 旗艦店",
           category: "shop",
-          note: "地址：神宮前 4-24-14。帶護照正本辦免稅（退稅規定出發前再確認）。⚠️ 注意：今日買的戰利品須自己帶去河口湖（1/8–1/9）。備案：銀座概念店（銀座 5-6-2，Yellow Collection）或新宿全球最大旗艦店（新宿 3-11-26，約 11:00–20:00）。",
-          transit: "原宿步行至表參道（神宮前 4-24-14）",
+          note: "地址：神宮前 4-24-14（帶護照辦免稅，退稅規定出發前確認）\n今日購買戰利品需自己帶去河口湖（1/8–1/9）\n備案：銀座概念店（銀座 5-6-2）／新宿全球最大旗艦店（新宿 3-11-26）",
+          transit: "原宿步行至表參道",
           cost: 3000,
           mapQuery: "Onitsuka Tiger Omotesando Jingumae 4-24-14 Tokyo",
           done: false
@@ -101,10 +110,10 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d2-3",
           time: "14:00",
-          title: "Diptyque 表參道旗艦店與表參道街拍",
+          title: "Diptyque 表參道旗艦店",
           category: "shop",
-          note: "地址：神宮前 5-10-10（營業 11:00–20:00）。📷 順路拍表參道建築與冬日街景。備案：銀座三越 1F（10:00–20:00）、伊勢丹新宿本館 1F。",
-          transit: "表參道步行（神宮前 5-10-10）",
+          note: "地址：神宮前 5-10-10（營業 11:00–20:00）\n順路拍表參道街景；備案：銀座三越 1F、伊勢丹新宿本館 1F",
+          transit: "表參道步行",
           cost: 0,
           mapQuery: "Diptyque Omotesando Jingumae 5-10-10 Tokyo",
           done: false
@@ -114,8 +123,8 @@ window.DEFAULT_TRIP_DATA = {
           time: "15:30",
           title: "原宿竹下通散步",
           category: "sight",
-          note: "輕鬆散步逛原宿竹下通；今天不去澀谷（澀谷留到 1/11），保持 chill 步調。",
-          transit: "表參道步行至原宿竹下通",
+          note: "輕鬆散步逛原宿街區，今天不去澀谷",
+          transit: "表參道步行至竹下通",
           cost: 1500,
           mapQuery: "Takeshita Street Harajuku Tokyo",
           done: false
@@ -123,10 +132,10 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d2-5",
           time: "18:30",
-          title: "回新宿晚餐與整理行李",
+          title: "回新宿晚餐・休息",
           category: "food",
-          note: "回新宿吃晚餐、早點休息（續住 NUTS 酒店第 2 晚），打包隔天一早帶去河口湖的行李與今日購物袋。",
-          transit: "原宿搭 JR 山手線回新宿",
+          note: "續住 NUTS 酒店第 2 晚\n整理隔天一早前往河口湖的行李與今日購物袋",
+          transit: "JR 山手線回新宿",
           cost: 2500,
           mapQuery: "Shinjuku Station Tokyo",
           done: false
@@ -136,10 +145,14 @@ window.DEFAULT_TRIP_DATA = {
     {
       id: 3,
       date: "1/8 (五)",
-      shortTitle: "河口湖",
-      title: "前進河口湖與富士山日落",
+      shortTitle: "出發河口湖",
+      title: "出發河口湖",
       area: "新宿 → 河口湖（4 人團）",
-      summary: "一早從新宿搭高速巴士前往河口湖（不租車），寄放行李後湖畔慢逛，傍晚在北岸拍富士山日落並入住 HAOSTAY。",
+      summary: "一早新宿搭高速巴士到河口湖（不租車），寄放行李後湖邊慢逛，傍晚看富士山日落。",
+      highlights: {
+        photo: "河口湖北岸日落",
+        tip: "不租車；12/8 訂去程巴士"
+      },
       photo: "assets/tokyo-fuji.jpg",
       stops: [
         {
@@ -147,8 +160,8 @@ window.DEFAULT_TRIP_DATA = {
           time: "08:00",
           title: "新宿搭高速巴士前往河口湖",
           category: "transit",
-          note: "河口湖不租車，全程大眾運輸、巴士、必要時計程車。📌 待辦：12/8 開放訂 1/8 新宿→河口湖去程巴士（1/9 回程另訂河口湖直達秋葉原班次）。",
-          transit: "新宿高速巴士總站（Busta 新宿）→ 河口湖（約 2 小時）",
+          note: "車程約 2 小時，全程不租車（巴士／大眾運輸／必要時計程車）\n待辦：12/8 訂去程巴士（1/9 回程另訂直達秋葉原班次）",
+          transit: "Busta 新宿 → 河口湖",
           cost: 2200,
           mapQuery: "Busta Shinjuku Express Bus Terminal",
           done: false
@@ -156,10 +169,10 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d3-2",
           time: "10:30",
-          title: "寄放行李與河口湖周邊慢逛",
+          title: "寄放行李・河口湖周邊慢逛",
           category: "sight",
-          note: "抵達後先寄放行李，悠閒逛河口湖周邊與享用午餐，行程不排滿。",
-          transit: "河口湖周遊巴士、步行或必要時計程車",
+          note: "先寄放行李，湖畔散步與在地午餐，步調放慢",
+          transit: "河口湖周遊巴士／步行",
           cost: 3000,
           mapQuery: "Kawaguchiko Station Japan",
           done: false
@@ -167,10 +180,10 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d3-3",
           time: "16:00",
-          title: "河口湖北岸・富士山日落拍攝",
+          title: "河口湖北岸・富士山日落",
           category: "sight",
-          note: "📷 拍照點：河口湖北岸拍富士山日落，建議使用 Tamron 75mm 端壓縮山體比例。❄️ 零下低溫電池掉電極快，備用電池放外套內袋保暖（日落時間出發前再查證）。",
-          transit: "河口湖北岸一帶（周遊巴士／步行）",
+          note: "拍照：Tamron 75mm 端拍富士山日落（日落時間出發前查證）\n零下電池掉電快，備用電池放外套內袋保暖",
+          transit: "河口湖北岸",
           cost: 0,
           mapQuery: "Oike Park Kawaguchiko",
           done: false
@@ -180,8 +193,8 @@ window.DEFAULT_TRIP_DATA = {
           time: "18:00",
           title: "入住河口湖 HAOSTAY",
           category: "stay",
-          note: "📌 未定案：分館尚未確認，地圖圖釘在大池公園一帶、離湖約 300 公尺（估計值）。晚上好好休息，準備隔天 6:25 出門拍日出。",
-          transit: "大池公園一帶（確切分館待確認）",
+          note: "分館尚未確認，圖釘約在大池公園一帶、離湖約 300 公尺（估計值）\n早點休息，準備隔日 6:25 出門拍日出",
+          transit: "大池公園周邊",
           cost: 0,
           mapQuery: "Oike Park Kawaguchiko",
           done: false
@@ -191,19 +204,23 @@ window.DEFAULT_TRIP_DATA = {
     {
       id: 4,
       date: "1/9 (六)",
-      shortTitle: "日出→淺草",
-      title: "大池公園日出、忍野八海與轉戰淺草",
-      area: "河口湖 · 忍野八海 → 淺草（晚間改 2 人行）",
-      summary: "清晨 6:25 出門拍富士山日出、上午走訪忍野八海；下午與 4 人團分開搭高速巴士直達秋葉原，再轉筑波快線至淺草（免經新宿、免 JR 轉乘），行李自己扛並與朋友會合。",
+      shortTitle: "日出・回東京",
+      title: "日出・回東京",
+      area: "河口湖 · 忍野八海 → 秋葉原 → 淺草（晚間改 2 人行）",
+      summary: "清晨大池公園拍日出、上午忍野八海；下午搭高速巴士直達秋葉原轉筑波快線到淺草（免經新宿、免 JR 轉乘）。",
+      highlights: {
+        photo: "大池公園日出 6:50・忍野八海",
+        tip: "巴士直達秋葉原轉 TX；住 Mi-HOTEL 淺草"
+      },
       photo: "",
       stops: [
         {
           id: "d4-1",
           time: "06:25",
-          title: "大池公園・富士山日出拍攝",
+          title: "大池公園拍富士山日出",
           category: "sight",
-          note: "6:25 出門步行約 5 分鐘至大池公園（日出約 6:50，未查證）。📷 75mm 端拍富士山；零下氣溫務必把備用電池放內袋！💡 未定案：是否改走長崎公園拍日出（步行約 20–30 分，估計值）。",
-          transit: "HAOSTAY 步行約 5 分鐘（估計值）",
+          note: "6:25 出門步行約 5 分（日出約 6:50 未查證）；75mm 端拍攝、備用電池放內袋\n未定案：是否改走長崎公園日出（步行約 20–30 分估計）",
+          transit: "HAOSTAY 步行約 5 分",
           cost: 0,
           mapQuery: "Oike Park Kawaguchiko",
           done: false
@@ -211,10 +228,10 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d4-2",
           time: "08:00",
-          title: "回飯店早餐、退房並寄放行李",
+          title: "回飯店早餐・退房・寄放行李",
           category: "stay",
-          note: "拍完日出回 HAOSTAY 吃早餐暖身、辦理退房並寄放行李。",
-          transit: "大池公園步行返回 HAOSTAY",
+          note: "返回 HAOSTAY 吃早餐暖身、退房並寄放行李",
+          transit: "步行返回 HAOSTAY",
           cost: 0,
           mapQuery: "Oike Park Kawaguchiko",
           done: false
@@ -222,10 +239,10 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d4-3",
           time: "09:30",
-          title: "忍野八海散策與拍攝",
+          title: "忍野八海",
           category: "sight",
-          note: "📷 拍照點：忍野八海湧泉池與富士山構圖。搭路線巴士往返，注意回程班次與取行李時間。",
-          transit: "河口湖站搭路線巴士往返忍野八海",
+          note: "搭路線巴士往返，拍攝湧泉池景與富士山",
+          transit: "河口湖站搭路線巴士",
           cost: 2500,
           mapQuery: "Oshino Hakkai Yamanashi",
           done: false
@@ -233,10 +250,10 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d4-4",
           time: "14:30",
-          title: "搭高速巴士從河口湖直達秋葉原",
+          title: "高速巴士：河口湖直達秋葉原",
           category: "transit",
-          note: "下午搭高速巴士直達秋葉原（約 2 小時 15 分，約 ¥2,200，與 4 人團分開搭）；Fuji Express、VIP Liner 皆有營運，1 月班次需查時刻表與訂票。行李自己扛，不使用宅配。",
-          transit: "河口湖 → 秋葉原高速巴士（約 2 小時 15 分，Fuji Express / VIP Liner）",
+          note: "車程約 2 小時 15 分、約 ¥2,200，與 4 人團分開搭\nFuji Express、VIP Liner 皆有；1 月班次需查時刻表與訂票",
+          transit: "河口湖 → 秋葉原直達巴士",
           cost: 2200,
           mapQuery: "Kawaguchiko Station Japan",
           done: false
@@ -246,8 +263,8 @@ window.DEFAULT_TRIP_DATA = {
           time: "17:00",
           title: "秋葉原轉筑波快線（TX）至淺草",
           category: "transit",
-          note: "不用經新宿、不用 JR 轉乘！抵達秋葉原後直接轉搭筑波快線到淺草（TX 月台在地下深處，扛行李預留移動時間）；行李自己扛，不使用宅配。",
-          transit: "筑波快線（TX）秋葉原 → 淺草",
+          note: "不用經新宿、不用 JR 轉乘，直接轉搭筑波快線到淺草\n行李自己扛，不使用宅配",
+          transit: "TX 筑波快線 秋葉原 → 淺草",
           cost: 210,
           mapQuery: "Tsukuba Express Asakusa Station Tokyo",
           done: false
@@ -255,10 +272,10 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d4-6",
           time: "18:30",
-          title: "入住 Mi-HOTEL ASAKUSA 浅草・與朋友會合",
+          title: "入住 Mi-HOTEL ASAKUSA 浅草",
           category: "stay",
-          note: "1/9–1/13 連住 4 晚（訂單已確認，TWD 9,735；已取代先前 LA・PACE ASAKUSA）。今晚起到 1/13 為 2 人行！📌 待查證：地址、入住時間與最近車站。",
-          transit: "淺草站周邊（確切地址與最近車站待查證）",
+          note: "1/9–1/13 連住 4 晚（已確認 NT$9,735，取代 LA・PACE）；與朋友會合改 2 人行\n待查證：確切地址、入住時間與最近車站",
+          transit: "淺草站周邊",
           cost: 0,
           mapQuery: "Mi-HOTEL ASAKUSA Tokyo",
           done: false
@@ -269,18 +286,23 @@ window.DEFAULT_TRIP_DATA = {
       id: 5,
       date: "1/10 (日)",
       shortTitle: "淺草・上野",
-      title: "淺草寺晨景、上野公園與阿美橫丁（已定案）",
+      title: "淺草・上野（已定案）",
       area: "淺草 · 上野（2 人行）",
-      summary: "早晨趁人少拍雷門與仲見世通，中午悠閒吃飯，午後散步上野公園，傍晚逛阿美橫丁順便採買藥妝。",
+      summary: "早晨趁人少拍雷門與仲見世通，中午慢慢吃，午後上野公園散步，傍晚阿美橫丁採買藥妝。",
+      highlights: {
+        photo: "雷門・上野公園",
+        shop: "阿美橫丁藥妝",
+        tip: "已定案"
+      },
       photo: "",
       stops: [
         {
           id: "d5-1",
           time: "08:30",
-          title: "淺草寺・雷門與仲見世通",
+          title: "淺草寺・仲見世通",
           category: "sight",
-          note: "📷 拍照點：早上雷門人少好拍，順著仲見世通散步進本堂參拜。",
-          transit: "Mi-HOTEL 步行前往淺草寺",
+          note: "早上雷門人少好拍，沿仲見世通散步參拜",
+          transit: "淺草步行前往",
           cost: 1000,
           mapQuery: "Kaminarimon Senso-ji Tokyo",
           done: false
@@ -288,9 +310,9 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d5-2",
           time: "12:00",
-          title: "淺草慢慢吃午餐",
+          title: "慢慢吃午餐",
           category: "food",
-          note: "不趕行程，在淺草周邊輕鬆享用午餐。",
+          note: "淺草周邊悠閒午餐，不趕行程",
           transit: "淺草周邊步行",
           cost: 2000,
           mapQuery: "Asakusa Tokyo",
@@ -301,8 +323,8 @@ window.DEFAULT_TRIP_DATA = {
           time: "14:00",
           title: "上野公園散步",
           category: "sight",
-          note: "📷 拍照點：上野恩賜公園冬日街景與園區散策。",
-          transit: "東京 Metro 銀座線 淺草 → 上野（約 5 分鐘）",
+          note: "拍照：冬日上野公園街景與園區散策",
+          transit: "銀座線 淺草 → 上野（約 5 分）",
           cost: 500,
           mapQuery: "Ueno Park Tokyo",
           done: false
@@ -310,10 +332,10 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d5-4",
           time: "17:00",
-          title: "阿美橫丁逛街與藥妝採買",
+          title: "阿美橫丁・藥妝採買",
           category: "shop",
-          note: "藥妝統一在阿美橫丁採買，帶護照辦免稅（退稅規定出發前再確認；消耗品封袋出境前勿拆），順便吃晚餐。",
-          transit: "上野公園步行約 5 分鐘至阿美橫丁",
+          note: "集中逛藥妝並吃晚餐，帶護照辦免稅（消耗品封袋出境前勿拆）",
+          transit: "上野公園步行 5 分",
           cost: 8000,
           mapQuery: "Ameyoko Shopping District Ueno Tokyo",
           done: false
@@ -324,9 +346,14 @@ window.DEFAULT_TRIP_DATA = {
       id: 6,
       date: "1/11 (一)",
       shortTitle: "築地・澀谷",
-      title: "築地早午餐、Oakley 與澀谷 Sky 日落（已定案）",
+      title: "築地・澀谷（已定案）",
       area: "築地 · 澀谷（2 人行 · 成人之日）",
-      summary: "當天是日本「成人之日」國定假日，澀谷人潮比平常多，行程放慢。上午築地吃早午餐，下午逛 Oakley 旗艦店，傍晚登澀谷 Sky 看日落。",
+      summary: "成人之日澀谷人潮較多、行程放慢。上午築地早午餐，下午逛 Oakley 旗艦店，傍晚澀谷 Sky 看日落。",
+      highlights: {
+        photo: "澀谷 Sky 日落",
+        shop: "Oakley 旗艦店",
+        tip: "成人之日人多；Sky 禁腳架與包包"
+      },
       photo: "",
       stops: [
         {
@@ -334,8 +361,8 @@ window.DEFAULT_TRIP_DATA = {
           time: "09:30",
           title: "築地場外市場早午餐",
           category: "food",
-          note: "上午逛築地場外市場吃早午餐，中午慢慢吃不趕行程，建議備少量日圓現金。",
-          transit: "淺草搭都營淺草線至東銀座，步行或轉日比谷線至築地",
+          note: "上午吃早午餐、中午慢慢吃，建議備少量日圓現金",
+          transit: "都營淺草線至東銀座轉日比谷線",
           cost: 3500,
           mapQuery: "Tsukiji Outer Market Tokyo",
           done: false
@@ -343,10 +370,10 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d6-2",
           time: "14:00",
-          title: "Oakley Store Shibuya 日本旗艦店",
+          title: "澀谷 Oakley Store Shibuya",
           category: "shop",
-          note: "地址：道玄坂 2-29-22（營業 11:00–20:00）。日本旗艦店可客製刺繡！當天為成人之日（成人の日），澀谷人潮較多，行程放慢；記得帶護照辦免稅。",
-          transit: "日比谷線／銀座線至澀谷站，步行至道玄坂 2-29-22",
+          note: "地址：道玄坂 2-29-22（11:00–20:00），日本旗艦店可客製刺繡\n當天為成人之日（成人の日），人潮較多步調放慢；帶護照辦免稅",
+          transit: "澀谷站步行至道玄坂",
           cost: 0,
           mapQuery: "Oakley Store Shibuya Dogenzaka 2-29-22 Tokyo",
           done: false
@@ -354,10 +381,10 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d6-3",
           time: "16:15",
-          title: "SHIBUYA SKY 日落展望台",
+          title: "澀谷 Sky 日落",
           category: "sight",
-          note: "📷 拍照點：澀谷 Sky 日落。⚠️ 禁帶三腳架與包包，Oakley 購物袋與隨身包須先寄置物櫃！📌 搶票提醒：12/28 0:00 JST（台灣 12/27 23:00，以 14 天前計算，出發前請至官網確認）。",
-          transit: "澀谷 Scramble Square 14F 入場",
+          note: "需搶票：12/28 0:00 JST（台灣 12/27 23:00，出發前確認官網）\n禁帶三腳架與包包，Oakley 購物袋須先寄置物櫃",
+          transit: "澀谷 Scramble Square 14F",
           cost: 2500,
           mapQuery: "SHIBUYA SKY Tokyo",
           done: false
@@ -365,10 +392,10 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d6-4",
           time: "18:30",
-          title: "澀谷晚餐後返回淺草",
+          title: "澀谷晚餐・返回淺草",
           category: "food",
-          note: "成人之日人潮較多，輕鬆吃晚餐錯開離場尖峰，再搭銀座線直達回淺草。",
-          transit: "東京 Metro 銀座線 澀谷 → 淺草（直達約 33 分鐘）",
+          note: "輕鬆用餐錯開尖峰，搭銀座線直達回淺草",
+          transit: "銀座線 澀谷 → 淺草（直達約 33 分）",
           cost: 2500,
           mapQuery: "Shibuya Station Tokyo",
           done: false
@@ -379,9 +406,13 @@ window.DEFAULT_TRIP_DATA = {
       id: 7,
       date: "1/12 (二)",
       shortTitle: "江之島",
-      title: "江之島海岸神社與湘南の宝石點燈（已定案）",
+      title: "江之島（已定案）",
       area: "湘南 · 江之島（2 人行）",
-      summary: "整天留給江之島的海岸、神社與海風，傍晚拍日落，17:00–20:00 欣賞期間限定「湘南の宝石」冬季燈飾夜景。",
+      summary: "整天留給江之島海岸與神社，傍晚看日落，17:00–20:00 欣賞湘南の宝石冬季燈飾。",
+      highlights: {
+        photo: "江之島日落＋湘南の宝石",
+        tip: "已定案；燈飾 17:00–20:00（約 ¥500）"
+      },
       photo: "",
       stops: [
         {
@@ -389,8 +420,8 @@ window.DEFAULT_TRIP_DATA = {
           time: "09:30",
           title: "出發前往江之島",
           category: "transit",
-          note: "悠閒出門搭電車前往江之島，各交通周遊券與票價出發前再確認一次。",
-          transit: "淺草 → 新宿轉小田急線至片瀨江之島（或經藤澤轉江之電）",
+          note: "輕鬆出門搭電車前往，交通票券與景點票價出發前再確認",
+          transit: "淺草 → 新宿轉小田急至片瀨江之島",
           cost: 1800,
           mapQuery: "Katase-Enoshima Station Kanagawa",
           done: false
@@ -398,9 +429,9 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d7-2",
           time: "11:30",
-          title: "江之島海岸・江島神社與老街慢遊",
+          title: "江之島海岸・江島神社散步",
           category: "sight",
-          note: "走過弁天橋逛仲見世通、吃海味午餐，參拜江島神社並沿著海岸線悠閒散步拍照。",
+          note: "白天江之島慢遊：老街海鮮午餐、參拜神社、海岸取景",
           transit: "片瀨江之島站步行登島",
           cost: 3000,
           mapQuery: "Enoshima Shrine Kanagawa",
@@ -408,11 +439,11 @@ window.DEFAULT_TRIP_DATA = {
         },
         {
           id: "d7-3",
-          time: "16:30",
-          title: "江之島日落＋湘南の宝石冬季燈飾",
+          time: "17:00",
+          title: "湘南の宝石冬季燈飾",
           category: "sight",
-          note: "📷 拍照點：江之島日落＋湘南の宝石燈飾夜景！活動期間 2026/12/1–2027/2/28，點燈 17:00–20:00，入場約 ¥500（出發前請再確認票價與時間）。海邊夜間風大注意保暖。",
-          transit: "江之島 Samuel Cocking 苑 / Sea Candle 展望燈塔",
+          note: "期間 2026/12/1–2027/2/28，點燈 17:00–20:00，入場約 ¥500\n傍晚先拍江之島日落，接續拍攝燈飾夜景（海邊風大注意保暖）",
+          transit: "Samuel Cocking 苑 / Sea Candle",
           cost: 500,
           mapQuery: "Enoshima Samuel Cocking Garden Kanagawa",
           done: false
@@ -420,10 +451,10 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d7-4",
           time: "20:00",
-          title: "返回淺草整理行李",
+          title: "返回淺草",
           category: "transit",
-          note: "賞燈結束後搭車返回淺草 Mi-HOTEL，整理返台行李與免稅戰利品。",
-          transit: "片瀨江之島 → 市區轉車返回淺草",
+          note: "搭車返回 Mi-HOTEL，整理最後一晚行李與免稅戰利品",
+          transit: "片瀨江之島 → 市區轉車回淺草",
           cost: 1800,
           mapQuery: "Asakusa Station Tokyo",
           done: false
@@ -433,19 +464,22 @@ window.DEFAULT_TRIP_DATA = {
     {
       id: 8,
       date: "1/13 (三)",
-      shortTitle: "淺草→返台",
-      title: "都營淺草線直達成田與平安返台",
+      shortTitle: "回台灣",
+      title: "回台灣",
       area: "淺草 → 成田 T2 → 台北桃園 T1",
-      summary: "約 9:30 從淺草搭都營淺草線直達成田第 2 航廈，預留充裕報到時間，搭乘星宇 JX801 返回台北。",
+      summary: "約 9:30 從淺草搭都營淺草線直達成田 T2，預留報到時間，搭星宇 JX801 返家。",
+      highlights: {
+        tip: "9:30 淺草出發直達成田 T2；JX801 13:45 起飛"
+      },
       photo: "",
       stops: [
         {
           id: "d8-1",
           time: "09:00",
-          title: "Mi-HOTEL 退房與行李檢查",
+          title: "Mi-HOTEL 退房・檢查行李",
           category: "stay",
-          note: "確認護照、免稅消耗品封袋未拆、Sony a7C II 與相機鋰電池／行動電源隨身登機。",
-          transit: "Mi-HOTEL ASAKUSA 辦理退房",
+          note: "確認護照、免稅消耗品未拆封\nSony a7C II、相機鋰電池與行動電源隨身登機",
+          transit: "Mi-HOTEL ASAKUSA",
           cost: 0,
           mapQuery: "Asakusa Station Toei Asakusa Line",
           done: false
@@ -455,8 +489,8 @@ window.DEFAULT_TRIP_DATA = {
           time: "09:30",
           title: "淺草搭都營淺草線直達成田 T2",
           category: "transit",
-          note: "約 9:30 從淺草出發，搭都營淺草線直通班次前往成田第 2 航廈（約 1 小時），出發前確認當日直達車班次時刻。",
-          transit: "都營淺草線直達成田機場第 2 航廈（約 60 分鐘）",
+          note: "直達車程約 1 小時，出發前再確認當日直達車班次時刻",
+          transit: "都營淺草線直達成田 T2",
           cost: 1380,
           mapQuery: "Narita International Airport Terminal 2",
           done: false
@@ -464,10 +498,10 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d8-3",
           time: "11:00",
-          title: "成田 T2 報到、託運與機場最後逛逛",
+          title: "成田 T2 報到・託運",
           category: "transit",
-          note: "預留充裕時間辦理星宇航空報到、過安檢與機場免稅伴手禮採買。",
-          transit: "成田國際機場第 2 航廈",
+          note: "預留充裕時間報到、過安檢與機場免稅伴手禮採買",
+          transit: "成田機場第 2 航廈",
           cost: 3000,
           mapQuery: "Narita International Airport Terminal 2",
           done: false
@@ -475,10 +509,10 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d8-4",
           time: "13:45",
-          title: "搭乘星宇 JX801 返回台北",
+          title: "星宇 JX801 起飛返台",
           category: "transit",
-          note: "13:45 成田 T2 起飛 → 16:50 抵達台北桃園 T1（台灣時間，飛行約 4 小時 5 分），平安返家！",
-          transit: "星宇航空 JX801 經濟艙（已確認機位）",
+          note: "13:45 成田 T2 起飛 → 16:50 抵達台北桃園 T1（約 4 小時 5 分）",
+          transit: "星宇航空 JX801（已確認機位）",
           cost: 0,
           mapQuery: "Taoyuan International Airport Terminal 1",
           done: false

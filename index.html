@@ -36,25 +36,26 @@
         <span class="brand-meta">Tokyo · 8 Days</span>
       </a>
 
-      <nav class="nav-links" aria-label="主要導覽">
-        <a href="#overview" class="nav-link is-active">總覽</a>
-        <a href="#itinerary" class="nav-link">每日行程</a>
-        <a href="#budget" class="nav-link">旅費換算</a>
-        <a href="#checklist" class="nav-link">行前清單</a>
-        <a href="#essentials" class="nav-link">實用資訊</a>
+      <nav class="nav-links" aria-label="主要導覽" role="tablist">
+        <button type="button" class="nav-link is-active" data-view="overview" role="tab" aria-selected="true">總覽</button>
+        <button type="button" class="nav-link" data-view="itinerary" role="tab" aria-selected="false">每日行程</button>
+        <button type="button" class="nav-link" data-view="budget" role="tab" aria-selected="false">旅費換算</button>
+        <button type="button" class="nav-link" data-view="checklist" role="tab" aria-selected="false">行前清單</button>
+        <button type="button" class="nav-link" data-view="essentials" role="tab" aria-selected="false">實用資訊</button>
       </nav>
 
       <div class="nav-actions">
         <button
           id="themeToggleBtn"
-          class="icon-btn"
+          class="btn btn-secondary theme-toggle-btn"
           type="button"
           aria-label="切換深淺色外觀"
-          title="切換深淺色外觀"
+          title="切換黑白深淺色外觀"
         >
-          <svg id="themeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <svg id="themeIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
           </svg>
+          <span id="themeLabel">深色</span>
         </button>
         <button id="openAddStopNavBtn" class="btn btn-primary" type="button">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -69,13 +70,13 @@
 
   <main>
     <!-- Hero / Trip Overview -->
-    <section id="overview" class="hero is-mobile-active">
+    <section id="overview" class="hero is-active-view">
       <div class="container">
         <div class="hero-header">
           <p class="hero-eyebrow" id="heroDateRange">2027 / 01 / 06 (三) — 01 / 13 (三)</p>
           <h1 class="hero-title" id="heroTitle" lang="ja">東京、八日間。</h1>
           <p class="hero-subtitle" id="heroSubtitle">
-            黃敦健的首次東京冬日慢旅。帶著 Sony a7C II + Tamron 28-75mm，從新宿、表參道、河口湖富士山日出到淺草與江之島燈飾，chill 漫步不排太滿。
+            新宿 · 河口湖 · 淺草。黃敦健的首次東京冬日慢旅，帶著 Sony a7C II + Tamron 28-75mm，chill 漫步不排太滿。
           </p>
 
           <div class="hero-metrics">
@@ -148,6 +149,15 @@
               <span id="hotelCheckIn">1/9–13 Mi-HOTEL ASAKUSA 浅草（已確認 4 晚 NT$9,735，取代 LA・PACE）· 地址待查證</span>
             </div>
           </article>
+        </div>
+
+        <!-- 8-Day Quick Overview List (Inspired by Slide 2) -->
+        <div class="overview-days-card">
+          <div class="logistics-top">
+            <span class="logistics-kicker">八日行程一覽（點擊切換至當日詳情）</span>
+            <button type="button" class="btn btn-ghost" data-jump-tab="itinerary">展開每日行程 →</button>
+          </div>
+          <div id="overviewDaysList" class="overview-days-grid"></div>
         </div>
       </div>
     </section>
