@@ -45,6 +45,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "N'EX 成田特快 → 新宿",
           cost: 3250,
           mapQuery: "Narita International Airport Terminal 2",
+          lat: 35.772,
+          lng: 140.3863,
           done: false
         },
         {
@@ -56,6 +58,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "新宿站前往飯店",
           cost: 0,
           mapQuery: "NUTS Hotel Shinjuku Tokyo",
+          lat: 35.6915,
+          lng: 139.7082,
           done: false
         },
         {
@@ -67,6 +71,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "歌舞伎町步行",
           cost: 2000,
           mapQuery: "Kabukicho Shinjuku Tokyo",
+          lat: 35.6948,
+          lng: 139.703,
           done: false
         }
       ]
@@ -94,6 +100,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "新宿搭 JR 山手線 → 原宿站",
           cost: 500,
           mapQuery: "Meiji Jingu Tokyo",
+          lat: 35.6764,
+          lng: 139.6993,
           done: false
         },
         {
@@ -105,6 +113,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "原宿步行至表參道",
           cost: 3000,
           mapQuery: "Onitsuka Tiger Omotesando Jingumae 4-24-14 Tokyo",
+          lat: 35.6677,
+          lng: 139.7082,
           done: false
         },
         {
@@ -116,6 +126,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "表參道步行",
           cost: 0,
           mapQuery: "Diptyque Omotesando Jingumae 5-10-10 Tokyo",
+          lat: 35.6669,
+          lng: 139.7069,
           done: false
         },
         {
@@ -127,6 +139,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "表參道步行至竹下通",
           cost: 1500,
           mapQuery: "Takeshita Street Harajuku Tokyo",
+          lat: 35.6716,
+          lng: 139.7031,
           done: false
         },
         {
@@ -138,6 +152,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "JR 山手線回新宿",
           cost: 2500,
           mapQuery: "Shinjuku Station Tokyo",
+          lat: 35.6896,
+          lng: 139.7006,
           done: false
         }
       ]
@@ -164,6 +180,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "Busta 新宿 → 河口湖",
           cost: 2200,
           mapQuery: "Busta Shinjuku Express Bus Terminal",
+          lat: 35.6884,
+          lng: 139.7006,
           done: false
         },
         {
@@ -175,6 +193,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "河口湖周遊巴士／步行",
           cost: 3000,
           mapQuery: "Kawaguchiko Station Japan",
+          lat: 35.4983,
+          lng: 138.7689,
           done: false
         },
         {
@@ -186,6 +206,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "河口湖北岸",
           cost: 0,
           mapQuery: "Oike Park Kawaguchiko",
+          lat: 35.5138,
+          lng: 138.7565,
           done: false
         },
         {
@@ -197,6 +219,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "大池公園周邊",
           cost: 0,
           mapQuery: "Oike Park Kawaguchiko",
+          lat: 35.5112,
+          lng: 138.7545,
           done: false
         }
       ]
@@ -223,6 +247,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "HAOSTAY 步行約 5 分",
           cost: 0,
           mapQuery: "Oike Park Kawaguchiko",
+          lat: 35.5136,
+          lng: 138.7564,
           done: false
         },
         {
@@ -234,6 +260,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "步行返回 HAOSTAY",
           cost: 0,
           mapQuery: "Oike Park Kawaguchiko",
+          lat: 35.5112,
+          lng: 138.7545,
           done: false
         },
         {
@@ -245,6 +273,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "河口湖站搭路線巴士",
           cost: 2500,
           mapQuery: "Oshino Hakkai Yamanashi",
+          lat: 35.46,
+          lng: 138.8327,
           done: false
         },
         {
@@ -256,6 +286,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "河口湖 → 秋葉原直達巴士",
           cost: 2200,
           mapQuery: "Kawaguchiko Station Japan",
+          lat: 35.4983,
+          lng: 138.7689,
           done: false
         },
         {
@@ -267,6 +299,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "TX 筑波快線 秋葉原 → 淺草",
           cost: 210,
           mapQuery: "Tsukuba Express Asakusa Station Tokyo",
+          lat: 35.6984,
+          lng: 139.7731,
           done: false
         },
         {
@@ -278,6 +312,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "淺草站周邊",
           cost: 0,
           mapQuery: "Mi-HOTEL ASAKUSA Tokyo",
+          lat: 35.7148,
+          lng: 139.7932,
           done: false
         }
       ]
@@ -305,6 +341,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "淺草步行前往",
           cost: 1000,
           mapQuery: "Kaminarimon Senso-ji Tokyo",
+          lat: 35.7148,
+          lng: 139.7967,
           done: false
         },
         {
@@ -316,6 +354,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "淺草周邊步行",
           cost: 2000,
           mapQuery: "Asakusa Tokyo",
+          lat: 35.7124,
+          lng: 139.7952,
           done: false
         },
         {
@@ -327,6 +367,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "銀座線 淺草 → 上野（約 5 分）",
           cost: 500,
           mapQuery: "Ueno Park Tokyo",
+          lat: 35.7156,
+          lng: 139.7745,
           done: false
         },
         {
@@ -338,6 +380,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "上野公園步行 5 分",
           cost: 8000,
           mapQuery: "Ameyoko Shopping District Ueno Tokyo",
+          lat: 35.7101,
+          lng: 139.7745,
           done: false
         }
       ]
@@ -365,6 +409,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "都營淺草線至東銀座轉日比谷線",
           cost: 3500,
           mapQuery: "Tsukiji Outer Market Tokyo",
+          lat: 35.6655,
+          lng: 139.7707,
           done: false
         },
         {
@@ -376,6 +422,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "澀谷站步行至道玄坂",
           cost: 0,
           mapQuery: "Oakley Store Shibuya Dogenzaka 2-29-22 Tokyo",
+          lat: 35.6584,
+          lng: 139.6966,
           done: false
         },
         {
@@ -387,6 +435,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "澀谷 Scramble Square 14F",
           cost: 2500,
           mapQuery: "SHIBUYA SKY Tokyo",
+          lat: 35.6585,
+          lng: 139.7022,
           done: false
         },
         {
@@ -398,6 +448,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "銀座線 澀谷 → 淺草（直達約 33 分）",
           cost: 2500,
           mapQuery: "Shibuya Station Tokyo",
+          lat: 35.658,
+          lng: 139.7016,
           done: false
         }
       ]
@@ -424,6 +476,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "淺草 → 新宿轉小田急至片瀨江之島",
           cost: 1800,
           mapQuery: "Katase-Enoshima Station Kanagawa",
+          lat: 35.3089,
+          lng: 139.4815,
           done: false
         },
         {
@@ -435,6 +489,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "片瀨江之島站步行登島",
           cost: 3000,
           mapQuery: "Enoshima Shrine Kanagawa",
+          lat: 35.2999,
+          lng: 139.48,
           done: false
         },
         {
@@ -446,6 +502,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "Samuel Cocking 苑 / Sea Candle",
           cost: 500,
           mapQuery: "Enoshima Samuel Cocking Garden Kanagawa",
+          lat: 35.2998,
+          lng: 139.4787,
           done: false
         },
         {
@@ -457,6 +515,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "片瀨江之島 → 市區轉車回淺草",
           cost: 1800,
           mapQuery: "Asakusa Station Tokyo",
+          lat: 35.712,
+          lng: 139.7982,
           done: false
         }
       ]
@@ -482,6 +542,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "Mi-HOTEL ASAKUSA",
           cost: 0,
           mapQuery: "Asakusa Station Toei Asakusa Line",
+          lat: 35.7148,
+          lng: 139.7932,
           done: false
         },
         {
@@ -493,6 +555,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "都營淺草線直達成田 T2",
           cost: 1380,
           mapQuery: "Narita International Airport Terminal 2",
+          lat: 35.7119,
+          lng: 139.7976,
           done: false
         },
         {
@@ -504,6 +568,8 @@ window.DEFAULT_TRIP_DATA = {
           transit: "成田機場第 2 航廈",
           cost: 3000,
           mapQuery: "Narita International Airport Terminal 2",
+          lat: 35.772,
+          lng: 140.3863,
           done: false
         },
         {

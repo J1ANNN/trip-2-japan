@@ -5,7 +5,7 @@
 (function () {
   "use strict";
 
-  const STORAGE_KEY = "trip2japan_state_v5";
+  const STORAGE_KEY = "trip2japan_state_v6";
   const THEME_KEY = "trip2japan_theme_v1";
 
   const CATEGORY_LABELS = {
@@ -24,10 +24,39 @@
   let activeChecklistTab = "全部";
   let toastTimer = null;
 
+  // Daily Map State
+  let selectedStopId = null;
+  let mapMode = "real"; // "real" (Leaflet) | "virtual" (SVG schematic)
+  let leafletMap = null;
+  let leafletLayerGroup = null;
+  let leafletMarkersById = new Map();
+  let lastRenderedMapDayKey = "";
+
   // ---------- Helpers ----------
 
   function cloneDefault() {
     return JSON.parse(JSON.stringify(window.DEFAULT_TRIP_DATA));
+  }
+
+  function hydrateCoordinates(parsed) {
+    const defaultCoords = new Map();
+    (window.DEFAULT_TRIP_DATA.days || []).forEach((d) => {
+      (d.stops || []).forEach((s) => {
+        if (typeof s.lat === "number" && typeof s.lng === "number") {
+          defaultCoords.set(s.id, { lat: s.lat, lng: s.lng });
+        }
+      });
+    });
+    (parsed.days || []).forEach((d) => {
+      (d.stops || []).forEach((s) => {
+        if ((typeof s.lat !== "number" || typeof s.lng !== "number") && defaultCoords.has(s.id)) {
+          const c = defaultCoords.get(s.id);
+          s.lat = c.lat;
+          s.lng = c.lng;
+        }
+      });
+    });
+    return parsed;
   }
 
   function loadState() {
@@ -39,7 +68,7 @@
           if (parsed.meta.title === "東京八日。") {
             parsed.meta.title = "東京、八日間。";
           }
-          return parsed;
+          return hydrateCoordinates(parsed);
         }
       }
     } catch (err) {
@@ -275,12 +304,10 @@
     return `<ul class="stop-bullets">${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>`;
   }
 
-  function renderTimeline() {
+  function getFilteredStops() {
     const day = getActiveDay();
-    const list = document.getElementById("timelineList");
     const query = searchQuery.trim().toLowerCase();
-
-    const filtered = [...day.stops]
+    return [...day.stops]
       .sort((a, b) => (a.time || "").localeCompare(b.time || ""))
       .filter((stop) => {
         if (activeCategory !== "all" && stop.category !== activeCategory) {
@@ -292,14 +319,25 @@
         }
         return true;
       });
+  }
+
+  function renderTimeline() {
+    const list = document.getElementById("timelineList");
+    const filtered = getFilteredStops();
 
     if (!filtered.length) {
       list.innerHTML = `<div class="empty-state">找不到符合條件的行程，你可以切換分類或新增景點。</div>`;
+      renderDayMap([]);
       return;
     }
 
+    if (!filtered.some((s) => s.id === selectedStopId)) {
+      const firstPlotted = filtered.find((s) => typeof s.lat === "number" && typeof s.lng === "number");
+      selectedStopId = (firstPlotted || filtered[0]).id;
+    }
+
     list.innerHTML = filtered
-      .map((stop) => {
+      .map((stop, idx) => {
         const catLabel = CATEGORY_LABELS[stop.category] || "景點";
         const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
           stop.mapQuery || stop.title + " Tokyo"
@@ -308,9 +346,10 @@
           Number(stop.cost) > 0
             ? `<span class="tabular">預估 ${formatJpy(stop.cost)} · ${formatTwd(stop.cost)}</span>`
             : "";
+        const isSelected = stop.id === selectedStopId;
 
         return `
-          <article class="timeline-item${stop.done ? " is-done" : ""}" data-stop-id="${escapeHtml(stop.id)}">
+          <article class="timeline-item${stop.done ? " is-done" : ""}${isSelected ? " is-selected" : ""}" data-stop-id="${escapeHtml(stop.id)}">
             <button
               class="check-circle${stop.done ? " is-checked" : ""}"
               type="button"
@@ -327,6 +366,7 @@
 
             <div class="stop-body">
               <div class="stop-head">
+                <span class="stop-pin-badge" title="地圖編號 ${idx + 1}">${idx + 1}</span>
                 <h4 class="stop-title">${escapeHtml(stop.title)}</h4>
                 <span class="tag" data-cat="${escapeHtml(stop.category)}">${catLabel}</span>
               </div>
@@ -374,6 +414,311 @@
         `;
       })
       .join("");
+
+    renderDayMap(filtered);
+  }
+
+  // ---------- Rendering: Daily Interactive Map & Virtual Route Map ----------
+
+  function buildDayRouteUrl(plottedStops) {
+    const distinct = [];
+    plottedStops.forEach((item) => {
+      const key = `${item.stop.lat.toFixed(4)},${item.stop.lng.toFixed(4)}`;
+      if (!distinct.length || distinct[distinct.length - 1].key !== key) {
+        distinct.push({ key, lat: item.stop.lat, lng: item.stop.lng });
+      }
+    });
+    if (!distinct.length) {
+      return "https://www.google.com/maps/search/?api=1&query=Tokyo+Japan";
+    }
+    if (distinct.length === 1) {
+      return `https://www.google.com/maps/search/?api=1&query=${distinct[0].lat},${distinct[0].lng}`;
+    }
+    const origin = `${distinct[0].lat},${distinct[0].lng}`;
+    const destination = `${distinct[distinct.length - 1].lat},${distinct[distinct.length - 1].lng}`;
+    const waypoints = distinct
+      .slice(1, -1)
+      .map((p) => `${p.lat},${p.lng}`)
+      .join("|");
+    return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}${waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : ""}&travelmode=transit`;
+  }
+
+  function renderDayMapFocus(filtered) {
+    const focusEl = document.getElementById("dayMapFocus");
+    if (!focusEl) return;
+    const idx = filtered.findIndex((s) => s.id === selectedStopId);
+    const stop = idx >= 0 ? filtered[idx] : filtered[0];
+    if (!stop) {
+      focusEl.innerHTML = `<div class="day-map-focus-info"><div class="day-map-focus-sub">目前沒有可顯示的行程點</div></div>`;
+      return;
+    }
+    const num = idx >= 0 ? idx + 1 : 1;
+    const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      stop.mapQuery || stop.title + " Tokyo"
+    )}`;
+    focusEl.innerHTML = `
+      <div class="day-map-focus-info">
+        <div class="day-map-focus-title">#${num} ${escapeHtml(stop.time)} · ${escapeHtml(stop.title)}</div>
+        <div class="day-map-focus-sub">${escapeHtml(stop.transit || "點擊地圖標記或左側行程可切換焦點")}</div>
+      </div>
+      <a class="day-map-focus-link" href="${mapUrl}" target="_blank" rel="noopener noreferrer">導航 ↗</a>
+    `;
+  }
+
+  function renderVirtualMap(plottedStops) {
+    const container = document.getElementById("dayVirtualMap");
+    if (!container) return;
+
+    if (!plottedStops.length) {
+      container.innerHTML = `<div class="vmap-empty">此篩選條件下無座標點可顯示</div>`;
+      return;
+    }
+
+    const W = 380;
+    const H = 300;
+    const padX = 54;
+    const padY = 48;
+
+    const lats = plottedStops.map((p) => p.stop.lat);
+    const lngs = plottedStops.map((p) => p.stop.lng);
+    const minLat = Math.min(...lats);
+    const maxLat = Math.max(...lats);
+    const minLng = Math.min(...lngs);
+    const maxLng = Math.max(...lngs);
+    const spanLat = Math.max(maxLat - minLat, 0.006);
+    const spanLng = Math.max(maxLng - minLng, 0.006);
+
+    const points = plottedStops.map((item, i) => {
+      let x =
+        plottedStops.length === 1
+          ? W / 2
+          : padX + ((item.stop.lng - minLng) / spanLng) * (W - padX * 2);
+      let y =
+        plottedStops.length === 1
+          ? H / 2
+          : H - padY - ((item.stop.lat - minLat) / spanLat) * (H - padY * 2);
+
+      // Gentle radial spread if two stops sit very close together on the schematic
+      for (let j = 0; j < i; j++) {
+        const dx = x - plottedStops[j]._vx;
+        const dy = y - plottedStops[j]._vy;
+        if (Math.hypot(dx, dy) < 28) {
+          const angle = ((i % 6) * Math.PI) / 3 + 0.4;
+          x = Math.min(W - 34, Math.max(34, x + Math.cos(angle) * 28));
+          y = Math.min(H - 30, Math.max(30, y + Math.sin(angle) * 24));
+        }
+      }
+      item._vx = x;
+      item._vy = y;
+      return { ...item, x, y };
+    });
+
+    const pathD = points
+      .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+      .join(" ");
+
+    const gridLines = [60, 120, 180, 240]
+      .map((y) => `<line x1="16" y1="${y}" x2="${W - 16}" y2="${y}" stroke="currentColor" stroke-opacity="0.06" stroke-width="1" />`)
+      .join("") +
+      [76, 152, 228, 304]
+        .map((x) => `<line x1="${x}" y1="16" x2="${x}" y2="${H - 16}" stroke="currentColor" stroke-opacity="0.06" stroke-width="1" />`)
+        .join("");
+
+    const nodesHtml = points
+      .map((p) => {
+        const isSel = p.stop.id === selectedStopId;
+        const label = p.stop.title.length > 9 ? p.stop.title.slice(0, 9) + "…" : p.stop.title;
+        const labelY = p.y < 52 ? p.y + 24 : p.y - 18;
+        const anchor = p.x < 80 ? "start" : p.x > W - 80 ? "end" : "middle";
+        const labelX = anchor === "start" ? p.x - 6 : anchor === "end" ? p.x + 6 : p.x;
+        return `
+          <g class="vmap-node" data-stop-id="${escapeHtml(p.stop.id)}" role="button" tabindex="0" aria-label="${escapeHtml(p.stop.title)}">
+            ${isSel ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="18" fill="var(--accent)" fill-opacity="0.18" />` : ""}
+            <circle
+              cx="${p.x.toFixed(1)}"
+              cy="${p.y.toFixed(1)}"
+              r="${isSel ? 13 : 11}"
+              fill="${isSel ? "var(--accent)" : "var(--text-primary)"}"
+              stroke="var(--bg-elevated)"
+              stroke-width="2.5"
+              opacity="${p.stop.done ? "0.55" : "1"}"
+            />
+            <text
+              x="${p.x.toFixed(1)}"
+              y="${(p.y + 4).toFixed(1)}"
+              text-anchor="middle"
+              font-size="10.5"
+              font-weight="700"
+              fill="${isSel ? "#ffffff" : "var(--bg-page)"}"
+            >${p.num}</text>
+            <text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="${anchor}" class="vmap-label">${escapeHtml(label)}</text>
+          </g>
+        `;
+      })
+      .join("");
+
+    container.innerHTML = `
+      <svg class="virtual-map-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="本日虛擬路線圖">
+        ${gridLines}
+        <text x="${W - 24}" y="28" text-anchor="end" font-size="10" font-weight="600" fill="var(--text-tertiary)" letter-spacing="0.08em">N ↑</text>
+        ${points.length > 1 ? `<path d="${pathD}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-dasharray="5 5" stroke-opacity="0.65" stroke-linecap="round" stroke-linejoin="round" />` : ""}
+        ${nodesHtml}
+      </svg>
+    `;
+  }
+
+  function ensureLeafletMap() {
+    if (typeof window.L === "undefined") return false;
+    const mapEl = document.getElementById("dayLeafletMap");
+    if (!mapEl) return false;
+    if (!leafletMap) {
+      leafletMap = window.L.map(mapEl, {
+        zoomControl: true,
+        scrollWheelZoom: false,
+        attributionControl: true
+      }).setView([35.6812, 139.7671], 12);
+
+      window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap contributors",
+        maxZoom: 19
+      }).addTo(leafletMap);
+
+      leafletLayerGroup = window.L.layerGroup().addTo(leafletMap);
+    }
+    return true;
+  }
+
+  function renderLeafletMap(plottedStops, refit) {
+    if (!ensureLeafletMap()) return false;
+
+    leafletLayerGroup.clearLayers();
+    leafletMarkersById.clear();
+
+    if (!plottedStops.length) return true;
+
+    const coords = [];
+    const seenCoordCounts = new Map();
+
+    plottedStops.forEach((item) => {
+      const baseKey = `${item.stop.lat.toFixed(4)},${item.stop.lng.toFixed(4)}`;
+      const dupCount = seenCoordCounts.get(baseKey) || 0;
+      seenCoordCounts.set(baseKey, dupCount + 1);
+
+      const offsetLat = dupCount > 0 ? dupCount * 0.00055 : 0;
+      const offsetLng = dupCount > 0 ? dupCount * 0.00065 : 0;
+      const latlng = [item.stop.lat + offsetLat, item.stop.lng + offsetLng];
+      coords.push(latlng);
+
+      const isSel = item.stop.id === selectedStopId;
+      const icon = window.L.divIcon({
+        className: "",
+        html: `<div class="map-pin-marker${isSel ? " is-selected" : ""}${item.stop.done ? " is-done" : ""}">${item.num}</div>`,
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
+        popupAnchor: [0, -14]
+      });
+
+      const marker = window.L.marker(latlng, { icon, zIndexOffset: isSel ? 400 : 0 });
+      marker.bindPopup(
+        `<div class="map-popup-time">#${item.num} · ${escapeHtml(item.stop.time)}</div>
+         <div class="map-popup-title">${escapeHtml(item.stop.title)}</div>
+         ${item.stop.transit ? `<div class="map-popup-transit">${escapeHtml(item.stop.transit)}</div>` : ""}`,
+        { closeButton: false, offset: [0, -2] }
+      );
+      marker.on("click", () => {
+        selectStop(item.stop.id, { scrollToTimeline: true, panMap: false });
+      });
+      marker.addTo(leafletLayerGroup);
+      leafletMarkersById.set(item.stop.id, marker);
+    });
+
+    if (coords.length > 1) {
+      window.L.polyline(coords, {
+        color: "#0071e3",
+        weight: 3,
+        opacity: 0.72,
+        dashArray: "6 6",
+        lineJoin: "round"
+      }).addTo(leafletLayerGroup);
+    }
+
+    const dayKey = `${activeDayId}|${activeCategory}|${searchQuery}|${plottedStops.length}`;
+    if (refit || dayKey !== lastRenderedMapDayKey) {
+      lastRenderedMapDayKey = dayKey;
+      if (coords.length === 1) {
+        leafletMap.setView(coords[0], 14, { animate: false });
+      } else {
+        leafletMap.fitBounds(window.L.latLngBounds(coords), { padding: [34, 34], maxZoom: 15, animate: false });
+      }
+    }
+
+    return true;
+  }
+
+  function renderDayMap(filteredStops, options = {}) {
+    const day = getActiveDay();
+    const titleEl = document.getElementById("dayMapTitle");
+    const routeBtn = document.getElementById("dayRouteGmapsBtn");
+    const leafletEl = document.getElementById("dayLeafletMap");
+    const virtualEl = document.getElementById("dayVirtualMap");
+    if (!leafletEl || !virtualEl) return;
+
+    const plottedStops = [];
+    filteredStops.forEach((stop, idx) => {
+      if (typeof stop.lat === "number" && typeof stop.lng === "number") {
+        plottedStops.push({ stop, num: idx + 1 });
+      }
+    });
+
+    if (titleEl) {
+      titleEl.textContent = `Day ${day.id} · ${day.shortTitle}（${plottedStops.length} 處）`;
+    }
+    if (routeBtn) {
+      routeBtn.href = buildDayRouteUrl(plottedStops);
+    }
+
+    renderDayMapFocus(filteredStops);
+
+    const canUseLeaflet = typeof window.L !== "undefined";
+    const effectiveMode = mapMode === "real" && canUseLeaflet ? "real" : "virtual";
+
+    document.querySelectorAll(".map-mode-btn").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.mapMode === effectiveMode);
+    });
+
+    if (effectiveMode === "real") {
+      leafletEl.hidden = false;
+      virtualEl.hidden = true;
+      renderLeafletMap(plottedStops, Boolean(options.refit));
+    } else {
+      leafletEl.hidden = true;
+      virtualEl.hidden = false;
+      renderVirtualMap(plottedStops);
+    }
+  }
+
+  function selectStop(stopId, options = {}) {
+    selectedStopId = stopId;
+    const filtered = getFilteredStops();
+
+    document.querySelectorAll("#timelineList .timeline-item").forEach((el) => {
+      el.classList.toggle("is-selected", el.dataset.stopId === stopId);
+    });
+
+    renderDayMap(filtered, { refit: false });
+
+    if (options.panMap && mapMode === "real" && leafletMap && leafletMarkersById.has(stopId)) {
+      const marker = leafletMarkersById.get(stopId);
+      leafletMap.panTo(marker.getLatLng(), { animate: true, duration: 0.35 });
+      marker.openPopup();
+    }
+
+    if (options.scrollToTimeline) {
+      const target = document.querySelector(`#timelineList .timeline-item[data-stop-id="${CSS.escape(stopId)}"]`);
+      if (target) {
+        target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
   }
 
   // ---------- Rendering: Budget & Converter ----------
@@ -563,6 +908,16 @@
       btn.classList.toggle("is-active", btn.dataset.tab === viewId);
     });
     window.scrollTo({ top: 0, behavior: "instant" });
+    if (viewId === "itinerary") {
+      requestAnimationFrame(() => {
+        if (leafletMap && mapMode === "real") {
+          leafletMap.invalidateSize();
+          renderDayMap(getFilteredStops(), { refit: true });
+        } else {
+          renderDayMap(getFilteredStops(), { refit: true });
+        }
+      });
+    }
   }
 
   let activePhraseJp = "";
@@ -734,35 +1089,72 @@
       renderTimeline();
     });
 
-    // Timeline Actions (Toggle, Edit, Delete)
+    // Timeline Actions (Toggle, Edit, Delete, and Select on Map)
     document.getElementById("timelineList").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-action]");
-      if (!btn) return;
-      const action = btn.dataset.action;
-      const stopId = btn.dataset.stopId;
-      const day = getActiveDay();
+      if (btn) {
+        const action = btn.dataset.action;
+        const stopId = btn.dataset.stopId;
+        const day = getActiveDay();
 
-      if (action === "toggle-stop") {
-        const stop = day.stops.find((s) => s.id === stopId);
-        if (stop) {
-          stop.done = !stop.done;
+        if (action === "toggle-stop") {
+          const stop = day.stops.find((s) => s.id === stopId);
+          if (stop) {
+            stop.done = !stop.done;
+            saveState();
+            renderOverview();
+            renderDayBanner();
+            renderTimeline();
+          }
+        } else if (action === "edit-stop") {
+          openEditStopModal(stopId);
+        } else if (action === "delete-stop") {
+          day.stops = day.stops.filter((s) => s.id !== stopId);
           saveState();
           renderOverview();
           renderDayBanner();
           renderTimeline();
+          renderBudget();
+          showToast("已移除該行程");
         }
-      } else if (action === "edit-stop") {
-        openEditStopModal(stopId);
-      } else if (action === "delete-stop") {
-        day.stops = day.stops.filter((s) => s.id !== stopId);
-        saveState();
-        renderOverview();
-        renderDayBanner();
-        renderTimeline();
-        renderBudget();
-        showToast("已移除該行程");
+        return;
+      }
+
+      if (e.target.closest("a, button, input")) return;
+      const item = e.target.closest(".timeline-item[data-stop-id]");
+      if (item) {
+        selectStop(item.dataset.stopId, { panMap: true, scrollToTimeline: false });
       }
     });
+
+    // Map Mode Toggle (Real Leaflet Map vs Virtual Schematic Route Map)
+    const mapPanel = document.getElementById("dayMapPanel");
+    if (mapPanel) {
+      mapPanel.addEventListener("click", (e) => {
+        const modeBtn = e.target.closest(".map-mode-btn[data-map-mode]");
+        if (modeBtn) {
+          const nextMode = modeBtn.dataset.mapMode;
+          if (nextMode === "real" && typeof window.L === "undefined") {
+            showToast("離線模式或地圖元件尚未載入，已維持虛擬路線圖");
+            return;
+          }
+          mapMode = nextMode;
+          renderDayMap(getFilteredStops(), { refit: true });
+          if (mapMode === "real" && leafletMap) {
+            requestAnimationFrame(() => {
+              leafletMap.invalidateSize();
+              renderDayMap(getFilteredStops(), { refit: true });
+            });
+          }
+          return;
+        }
+
+        const vNode = e.target.closest(".vmap-node[data-stop-id]");
+        if (vNode) {
+          selectStop(vNode.dataset.stopId, { scrollToTimeline: true, panMap: false });
+        }
+      });
+    }
 
     // Open Add Stop Modals
     document.getElementById("openAddStopNavBtn").addEventListener("click", openAddStopModal);

@@ -25,6 +25,12 @@
     type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231D1D1F'/%3E%3Ccircle cx='32' cy='32' r='13' fill='%23F5F5F7'/%3E%3C/svg%3E"
   />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -206,8 +212,37 @@
           </div>
         </div>
 
-        <!-- Timeline List -->
-        <div id="timelineList" class="timeline"></div>
+        <!-- Timeline + Interactive Virtual Route Map -->
+        <div class="itinerary-workspace">
+          <div id="timelineList" class="timeline"></div>
+
+          <aside id="dayMapPanel" class="day-map-card" aria-label="每日路線地圖">
+            <div class="day-map-head">
+              <div class="day-map-title-wrap">
+                <span class="day-map-kicker">Route Map</span>
+                <h3 id="dayMapTitle" class="day-map-title">本日路線地圖</h3>
+              </div>
+              <div class="day-map-mode" role="group" aria-label="地圖檢視模式">
+                <button type="button" class="map-mode-btn is-active" data-map-mode="real">地圖</button>
+                <button type="button" class="map-mode-btn" data-map-mode="virtual">路線圖</button>
+              </div>
+            </div>
+
+            <div class="day-map-stage">
+              <div id="dayLeafletMap" class="day-leaflet-map"></div>
+              <div id="dayVirtualMap" class="day-virtual-map" hidden></div>
+            </div>
+
+            <div id="dayMapFocus" class="day-map-focus"></div>
+
+            <div class="day-map-foot">
+              <span id="dayMapMeta" class="day-map-meta">座標為約略位置 · 點擊編號連動行程</span>
+              <a id="dayRouteGmapsBtn" class="day-route-link" href="#" target="_blank" rel="noopener noreferrer">
+                Google Maps 完整路線 ↗
+              </a>
+            </div>
+          </aside>
+        </div>
       </div>
     </section>
 
@@ -730,6 +765,11 @@
   <!-- Toast Feedback -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
   <script src="data.js"></script>
   <script src="app.js"></script>
 </body>
