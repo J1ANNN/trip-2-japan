@@ -29,6 +29,9 @@
   let mapMode = "real"; // "real" (Leaflet) | "virtual" (SVG schematic)
   let leafletMap = null;
   let leafletLayerGroup = null;
+  let leafletBaseLayers = null;
+  let leafletBaseTheme = null;
+  let leafletVectorLayer = null;
   let leafletMarkersById = new Map();
   let lastRenderedMapDayKey = "";
 
@@ -138,6 +141,7 @@
 
   function applyTheme(theme) {
     document.documentElement.setAttribute("data-theme", theme);
+    syncLeafletBasemap();
     const metaTheme = document.getElementById("themeColorMeta");
     if (metaTheme) {
       metaTheme.setAttribute("content", theme === "dark" ? "#000000" : "#ffffff");
@@ -583,17 +587,96 @@
         attributionControl: true
       }).setView([35.6812, 139.7671], 12);
 
-      // CARTO basemap (OSM data): unlike tile.openstreetmap.org it does not
-      // require a Referer header, so it also works when opened via file://.
-      window.L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-        subdomains: "abcd",
-        maxZoom: 20
-      }).addTo(leafletMap);
+      syncLeafletBasemap();
 
       leafletLayerGroup = window.L.layerGroup().addTo(leafletMap);
     }
     return true;
+  }
+
+  // Basemap: OpenFreeMap vector tiles (Positron / Dark) rendered with
+  // MapLibre GL inside Leaflet. Keyless, no Referer requirement, and themed
+  // per light/dark mode. tile.openstreetmap.org blocks Referer-less requests
+  // and CARTO now requires an API key, so neither is usable here.
+  const OFM_STYLES = {
+    light: "https://tiles.openfreemap.org/styles/positron",
+    dark: "https://tiles.openfreemap.org/styles/dark"
+  };
+  const OFM_ATTRIBUTION =
+    '<a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>';
+  // Road-number shields and one-way arrows add clutter without helping a
+  // walking itinerary, so they are hidden.
+  const OFM_HIDDEN_LAYERS = /shield|highway_name_motorway|oneway/;
+
+  // Fallback when WebGL / MapLibre is unavailable: Esri Light / Dark Gray
+  // Canvas raster tiles (also keyless), base + label layers.
+  const ESRI_CANVAS = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/";
+  const ESRI_ATTRIBUTION = "&copy; Esri, HERE, Garmin, OpenStreetMap";
+
+  function canUseVectorBasemap() {
+    if (typeof window.maplibregl === "undefined" || typeof window.L.maplibreGL !== "function") {
+      return false;
+    }
+    try {
+      const canvas = document.createElement("canvas");
+      return Boolean(canvas.getContext("webgl2") || canvas.getContext("webgl"));
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function hideBasemapClutter(glMap) {
+    const style = glMap.getStyle();
+    if (!style || !style.layers) return;
+    style.layers.forEach((layer) => {
+      if (OFM_HIDDEN_LAYERS.test(layer.id) && glMap.getLayoutProperty(layer.id, "visibility") !== "none") {
+        glMap.setLayoutProperty(layer.id, "visibility", "none");
+      }
+    });
+  }
+
+  function createEsriCanvasLayers(variant) {
+    const opts = { attribution: ESRI_ATTRIBUTION, maxNativeZoom: 16, maxZoom: 19 };
+    return [
+      window.L.tileLayer(`${ESRI_CANVAS}World_${variant}_Gray_Base/MapServer/tile/{z}/{y}/{x}`, opts),
+      window.L.tileLayer(`${ESRI_CANVAS}World_${variant}_Gray_Reference/MapServer/tile/{z}/{y}/{x}`, {
+        ...opts,
+        attribution: ""
+      })
+    ];
+  }
+
+  function syncLeafletBasemap() {
+    if (!leafletMap) return;
+    const theme = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+    if (theme === leafletBaseTheme) return;
+
+    if (leafletVectorLayer || (!leafletBaseLayers && canUseVectorBasemap())) {
+      if (!leafletVectorLayer) {
+        leafletVectorLayer = window.L.maplibreGL({
+          style: OFM_STYLES[theme],
+          attribution: OFM_ATTRIBUTION
+        }).addTo(leafletMap);
+        const glMap = leafletVectorLayer.getMaplibreMap();
+        glMap.on("styledata", () => hideBasemapClutter(glMap));
+      } else {
+        leafletVectorLayer.getMaplibreMap().setStyle(OFM_STYLES[theme]);
+      }
+      leafletBaseTheme = theme;
+      return;
+    }
+
+    if (!leafletBaseLayers) {
+      leafletBaseLayers = {
+        light: createEsriCanvasLayers("Light"),
+        dark: createEsriCanvasLayers("Dark")
+      };
+    }
+    if (leafletBaseTheme) {
+      leafletBaseLayers[leafletBaseTheme].forEach((layer) => leafletMap.removeLayer(layer));
+    }
+    leafletBaseLayers[theme].forEach((layer) => layer.addTo(leafletMap));
+    leafletBaseTheme = theme;
   }
 
   function renderLeafletMap(plottedStops, refit) {

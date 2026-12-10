@@ -437,6 +437,10 @@ main > section.is-active-view {
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.01em;
+  max-width: calc(100% - 40px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Flight & Hotel Summary Bar (2 clean cards) */
@@ -2449,13 +2453,45 @@ textarea.input-field {
   z-index: 1;
 }
 
-/* Clean minimalist OSM tile styling (light & dark) */
-.day-leaflet-map .leaflet-tile-pane {
-  filter: saturate(0.75) contrast(0.98) brightness(1.02);
+/* Basemap tiles (Esri Light/Dark Gray Canvas) are already minimal and
+   themed per mode, so no CSS filter is applied to the tile pane. */
+
+/* Leaflet controls follow the site theme instead of staying white */
+.day-leaflet-map .leaflet-bar {
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
 }
 
-[data-theme="dark"] .day-leaflet-map .leaflet-tile-pane {
-  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.92) saturate(0.65);
+.day-leaflet-map .leaflet-bar a {
+  background: var(--bg-glass);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: var(--text-primary);
+  border-bottom-color: var(--border-hairline);
+}
+
+.day-leaflet-map .leaflet-bar a:hover {
+  background: var(--bg-elevated);
+}
+
+.day-leaflet-map .leaflet-bar a.leaflet-disabled {
+  background: var(--bg-glass);
+  color: var(--text-tertiary);
+}
+
+.day-leaflet-map .leaflet-control-attribution {
+  background: var(--bg-glass);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: var(--text-tertiary);
+  border-top-left-radius: 8px;
+  font-size: 10px;
+}
+
+.day-leaflet-map .leaflet-control-attribution a {
+  color: var(--text-secondary);
 }
 
 .leaflet-container {
