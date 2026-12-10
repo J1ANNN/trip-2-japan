@@ -275,7 +275,7 @@
           <div class="ledger-head">
             <div>
               <h3 class="card-title">旅途記帳與分帳</h3>
-              <p class="card-subtitle">記下每筆實際花費、誰付的、幾人分攤，自動算出誰該給誰多少。點一筆可編輯。</p>
+              <p class="card-subtitle">記下每筆實際花費、誰付的、幾人分攤，自動算出誰該給誰多少。點明細中的任一筆即可編輯或刪除。</p>
             </div>
             <div class="ledger-totals">
               <div class="ledger-total-item">
@@ -297,63 +297,92 @@
                 <div class="ledger-form-grid">
                   <div class="form-group ledger-f-title">
                     <label class="form-label" for="ledgerTitleInput">項目</label>
-                    <input id="ledgerTitleInput" class="input-field" type="text" maxlength="60" placeholder="例如：一蘭拉麵、Suica 儲值" required />
+                    <input id="ledgerTitleInput" name="title" class="input-field" type="text" maxlength="60" placeholder="例如：一蘭拉麵、Suica 儲值" required />
                   </div>
                   <div class="form-group ledger-f-amount">
-                    <label class="form-label" for="ledgerAmountInput">金額 (¥)</label>
-                    <input id="ledgerAmountInput" class="input-field tabular" type="number" inputmode="numeric" min="1" step="1" placeholder="0" required />
+                    <div class="form-label-row">
+                      <label class="form-label" for="ledgerAmountInput">金額</label>
+                      <span class="amount-hint tabular" data-amount-hint></span>
+                    </div>
+                    <div class="amount-field">
+                      <select name="currency" class="input-field amount-currency" aria-label="幣別">
+                        <option value="JPY">¥</option>
+                        <option value="TWD">NT$</option>
+                      </select>
+                      <input id="ledgerAmountInput" name="amount" class="input-field tabular" type="number" inputmode="numeric" min="1" step="1" placeholder="0" required />
+                    </div>
                   </div>
                   <div class="form-group ledger-f-date">
                     <label class="form-label" for="ledgerDateInput">日期</label>
-                    <input id="ledgerDateInput" class="input-field tabular" type="date" />
+                    <input id="ledgerDateInput" name="date" class="input-field tabular" type="date" />
                   </div>
                   <div class="form-group ledger-f-cat">
                     <label class="form-label" for="ledgerCategoryInput">分類</label>
-                    <select id="ledgerCategoryInput" class="input-field">
-                      <option value="餐飲">餐飲</option>
-                      <option value="交通">交通</option>
-                      <option value="購物">購物</option>
-                      <option value="門票體驗">門票體驗</option>
-                      <option value="住宿">住宿</option>
-                      <option value="其他">其他</option>
-                    </select>
+                    <select id="ledgerCategoryInput" name="category" class="input-field" data-ledger-categories></select>
                   </div>
-                  <div class="form-group">
+                  <div class="form-group ledger-f-paid">
                     <label class="form-label" for="ledgerPaidByInput">誰付的</label>
-                    <select id="ledgerPaidByInput" class="input-field"></select>
+                    <select id="ledgerPaidByInput" name="paidBy" class="input-field"></select>
                   </div>
-                  <div class="form-group">
+                  <div class="form-group ledger-f-method">
                     <label class="form-label" for="ledgerMethodInput">付款方式</label>
-                    <select id="ledgerMethodInput" class="input-field">
-                      <option value="現金">現金</option>
-                      <option value="信用卡">信用卡</option>
-                      <option value="Suica">Suica</option>
-                      <option value="PayPay">PayPay</option>
-                      <option value="其他">其他</option>
-                    </select>
+                    <select id="ledgerMethodInput" name="method" class="input-field" data-ledger-methods></select>
+                  </div>
+                  <div class="form-group ledger-f-note">
+                    <label class="form-label" for="ledgerNoteInput">備註<span class="form-label-optional">選填</span></label>
+                    <input id="ledgerNoteInput" name="note" class="input-field" type="text" maxlength="200" placeholder="店名、品項、退稅單號…" />
                   </div>
                   <div class="ledger-split">
-                    <span class="form-label">分攤成員</span>
-                    <div id="ledgerSplitChips" class="ledger-chips" role="group" aria-label="分攤成員"></div>
+                    <div class="form-label-row">
+                      <span class="form-label">分攤成員</span>
+                      <span class="ledger-split-quick">
+                        <button type="button" data-split-preset="all">全員</button>
+                        <button type="button" data-split-preset="payer">只有付款人</button>
+                      </span>
+                    </div>
+                    <div class="ledger-chips" data-split-chips role="group" aria-label="分攤成員"></div>
+                    <p class="ledger-split-hint tabular" data-split-hint></p>
                   </div>
                 </div>
                 <div class="ledger-form-actions">
-                  <button id="ledgerCancelEditBtn" class="btn btn-secondary" type="button" hidden>取消編輯</button>
                   <button id="ledgerSubmitBtn" class="btn btn-primary" type="submit">記一筆</button>
                 </div>
               </form>
 
+              <div class="ledger-list-head">
+                <h4 class="ledger-block-title">明細</h4>
+                <button id="ledgerExportCsvBtn" class="btn btn-ghost" type="button" hidden>匯出 CSV</button>
+              </div>
+              <div id="ledgerListTools" class="ledger-list-tools" hidden>
+                <div class="ledger-toolbar">
+                  <div class="search-box ledger-search">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                      <circle cx="11" cy="11" r="7"></circle>
+                      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <input id="ledgerSearchInput" class="search-input" type="search" placeholder="搜尋項目或備註" aria-label="搜尋記帳" />
+                  </div>
+                  <select id="ledgerMemberFilter" class="input-field ledger-member-filter" aria-label="依成員篩選"></select>
+                </div>
+                <div id="ledgerCategoryFilter" class="filter-pills ledger-cat-filter" role="group" aria-label="依分類篩選"></div>
+                <p id="ledgerFilterSummary" class="ledger-filter-summary tabular" hidden></p>
+              </div>
               <div id="ledgerEntries" class="ledger-entries"></div>
             </div>
 
             <aside class="ledger-side" aria-label="分帳結算">
               <div class="ledger-block">
-                <h4 class="ledger-block-title">結算建議</h4>
+                <h4 class="ledger-block-title">結算建議<span class="ledger-block-hint">還錢後點「已還」</span></h4>
                 <div id="ledgerSettlement"></div>
+                <button id="ledgerAddSettleBtn" class="btn btn-ghost ledger-add-settle" type="button">＋ 記錄一筆還款</button>
               </div>
               <div class="ledger-block">
                 <h4 class="ledger-block-title">每人收支</h4>
                 <div id="ledgerBalances"></div>
+              </div>
+              <div class="ledger-block">
+                <h4 class="ledger-block-title">花費分析</h4>
+                <div id="ledgerStats"></div>
               </div>
               <div class="ledger-block">
                 <h4 class="ledger-block-title">成員<span class="ledger-block-hint">點名字可改名</span></h4>
@@ -761,6 +790,188 @@
         <div class="modal-footer">
           <button class="btn btn-secondary" type="button" data-close-modal="stopModal">取消</button>
           <button class="btn btn-primary" type="submit">儲存行程</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Ledger Entry (旅途記帳) -->
+  <div id="ledgerEntryModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ledgerEntryModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="ledgerEntryModalTitle" class="modal-title">編輯記帳</h3>
+        <button class="icon-btn" type="button" data-close-modal="ledgerEntryModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="ledgerEditForm" autocomplete="off">
+        <div class="modal-body">
+          <div class="sheet-grid">
+            <div class="form-group sheet-span-2">
+              <label class="form-label" for="ledgerEditTitle">項目</label>
+              <input id="ledgerEditTitle" name="title" class="input-field" type="text" maxlength="60" required />
+            </div>
+              <div class="form-group">
+                <div class="form-label-row">
+                  <label class="form-label" for="ledgerEditAmount">金額</label>
+                  <span class="amount-hint tabular" data-amount-hint></span>
+                </div>
+                <div class="amount-field">
+                  <select name="currency" class="input-field amount-currency" aria-label="幣別">
+                    <option value="JPY">¥</option>
+                    <option value="TWD">NT$</option>
+                  </select>
+                  <input id="ledgerEditAmount" name="amount" class="input-field tabular" type="number" inputmode="numeric" min="1" step="1" placeholder="0" required />
+                </div>
+              </div>
+            <div class="form-group">
+              <label class="form-label" for="ledgerEditDate">日期</label>
+              <input id="ledgerEditDate" name="date" class="input-field tabular" type="date" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="ledgerEditCategory">分類</label>
+              <select id="ledgerEditCategory" name="category" class="input-field" data-ledger-categories></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="ledgerEditMethod">付款方式</label>
+              <select id="ledgerEditMethod" name="method" class="input-field" data-ledger-methods></select>
+            </div>
+            <div class="form-group sheet-span-2">
+              <label class="form-label" for="ledgerEditPaidBy">誰付的</label>
+              <select id="ledgerEditPaidBy" name="paidBy" class="input-field"></select>
+            </div>
+            <div class="ledger-split sheet-span-2">
+              <div class="form-label-row">
+                <span class="form-label">分攤成員</span>
+                <span class="ledger-split-quick">
+                  <button type="button" data-split-preset="all">全員</button>
+                  <button type="button" data-split-preset="payer">只有付款人</button>
+                </span>
+              </div>
+              <div class="ledger-chips" data-split-chips role="group" aria-label="分攤成員"></div>
+              <p class="ledger-split-hint tabular" data-split-hint></p>
+            </div>
+            <div class="form-group sheet-span-2">
+              <label class="form-label" for="ledgerEditNote">備註<span class="form-label-optional">選填</span></label>
+              <textarea id="ledgerEditNote" name="note" class="input-field" maxlength="200" rows="2" placeholder="店名、品項、退稅單號…"></textarea>
+            </div>
+          </div>
+          <p id="ledgerEntryStamp" class="sheet-stamp tabular"></p>
+        </div>
+        <div class="modal-footer">
+          <button id="ledgerEntryDeleteBtn" class="btn btn-danger-ghost modal-footer-start" type="button">刪除</button>
+          <button id="ledgerEntryDuplicateBtn" class="btn btn-secondary" type="button">複製一筆</button>
+          <button class="btn btn-primary" type="submit">儲存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Record / Edit a Repayment (還款) -->
+  <div id="ledgerSettleModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ledgerSettleModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="ledgerSettleModalTitle" class="modal-title">記錄還款</h3>
+        <button class="icon-btn" type="button" data-close-modal="ledgerSettleModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="ledgerSettleForm" autocomplete="off">
+        <div class="modal-body">
+          <p class="sheet-lead">誰把錢還給了誰。記下來之後，結算建議與每人收支會自動扣掉這筆。</p>
+          <div class="sheet-grid">
+            <div class="form-group">
+              <label class="form-label" for="ledgerSettleFrom">誰還錢</label>
+              <select id="ledgerSettleFrom" name="paidBy" class="input-field"></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="ledgerSettleTo">還給誰</label>
+              <select id="ledgerSettleTo" name="to" class="input-field"></select>
+            </div>
+              <div class="form-group">
+                <div class="form-label-row">
+                  <label class="form-label" for="ledgerSettleAmount">金額</label>
+                  <span class="amount-hint tabular" data-amount-hint></span>
+                </div>
+                <div class="amount-field">
+                  <select name="currency" class="input-field amount-currency" aria-label="幣別">
+                    <option value="JPY">¥</option>
+                    <option value="TWD">NT$</option>
+                  </select>
+                  <input id="ledgerSettleAmount" name="amount" class="input-field tabular" type="number" inputmode="numeric" min="1" step="1" placeholder="0" required />
+                </div>
+              </div>
+            <div class="form-group">
+              <label class="form-label" for="ledgerSettleDate">日期</label>
+              <input id="ledgerSettleDate" name="date" class="input-field tabular" type="date" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="ledgerSettleMethod">方式</label>
+              <select id="ledgerSettleMethod" name="method" class="input-field" data-settle-methods></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="ledgerSettleNote">備註<span class="form-label-optional">選填</span></label>
+              <input id="ledgerSettleNote" name="note" class="input-field" type="text" maxlength="200" />
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="ledgerSettleDeleteBtn" class="btn btn-danger-ghost modal-footer-start" type="button" hidden>刪除</button>
+          <button class="btn btn-secondary" type="button" data-close-modal="ledgerSettleModal">取消</button>
+          <button class="btn btn-primary" type="submit">儲存還款</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Fixed Budget Expense (預算總覽) -->
+  <div id="expenseModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="expenseModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="expenseModalTitle" class="modal-title">編輯固定支出</h3>
+        <button class="icon-btn" type="button" data-close-modal="expenseModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="expenseEditForm" autocomplete="off">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label" for="expenseEditName">支出項目</label>
+            <input id="expenseEditName" class="input-field" type="text" maxlength="80" required />
+          </div>
+          <div class="sheet-grid">
+            <div class="form-group">
+              <label class="form-label" for="expenseEditCategory">分類</label>
+              <select id="expenseEditCategory" class="input-field">
+                <option value="機票住宿">機票住宿</option>
+                <option value="交通">交通</option>
+                <option value="餐飲">餐飲</option>
+                <option value="購物">購物</option>
+                <option value="門票體驗">門票體驗</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <div class="form-label-row">
+                <label class="form-label" for="expenseEditJpy">金額 (¥)</label>
+                <span id="expenseEditHint" class="amount-hint tabular"></span>
+              </div>
+              <input id="expenseEditJpy" class="input-field tabular" type="number" inputmode="numeric" min="1" step="1" required />
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="expenseDeleteBtn" class="btn btn-danger-ghost modal-footer-start" type="button">刪除</button>
+          <button class="btn btn-secondary" type="button" data-close-modal="expenseModal">取消</button>
+          <button class="btn btn-primary" type="submit">儲存</button>
         </div>
       </form>
     </div>

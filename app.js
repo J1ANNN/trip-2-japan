@@ -24,10 +24,6 @@
   let activeChecklistTab = "全部";
   let toastTimer = null;
 
-  // Ledger (旅途記帳) UI state
-  let ledgerSplitSelection = null; // Set of member ids, null = everyone
-  let ledgerEditingId = null;
-
   // Cloud sync status, reported by cloud.js through window.TripApp
   let cloudInfo = { status: "local" };
 
@@ -129,6 +125,10 @@
     if (!Array.isArray(parsed.ledger.entries)) {
       parsed.ledger.entries = [];
     }
+    parsed.ledger.entries = parsed.ledger.entries.filter((e) => e && typeof e === "object" && e.id);
+    parsed.ledger.entries.forEach((e) => {
+      if (!Array.isArray(e.split)) e.split = [];
+    });
     return parsed;
   }
 
@@ -967,10 +967,10 @@
       .map(
         (exp) => `
         <div class="expense-row">
-          <div class="expense-info">
+          <button class="expense-info expense-edit" type="button" data-action="edit-expense" data-expense-id="${escapeHtml(exp.id)}" title="點擊編輯">
             <span class="expense-name">${escapeHtml(exp.name)}</span>
             <span class="expense-cat">${escapeHtml(exp.category)}</span>
-          </div>
+          </button>
           <div class="expense-right">
             <div class="expense-amount tabular">
               <span class="expense-jpy">${formatJpy(exp.jpy)}</span>
@@ -1001,6 +1001,10 @@
   // ---------- Rendering: Travel Ledger (旅途記帳＋分帳) ----------
 
   const WEEKDAYS_ZH = ["日", "一", "二", "三", "四", "五", "六"];
+  const LEDGER_CATEGORIES = ["餐飲", "交通", "購物", "門票體驗", "住宿", "其他"];
+  const LEDGER_METHODS = ["現金", "信用卡", "Suica", "PayPay", "其他"];
+  const SETTLE_METHODS = ["現金", "銀行轉帳", "LINE Pay", "街口支付", "其他"];
+  const SETTLE_FILTER = "__settle";
 
   function todayIso() {
     const d = new Date();
@@ -1015,6 +1019,59 @@
     return `${d.getMonth() + 1}/${d.getDate()} (${WEEKDAYS_ZH[d.getDay()]})`;
   }
 
+  function formatStamp(ts) {
+    if (!ts) return "";
+    return new Date(ts).toLocaleString("zh-TW", {
+      hour12: false,
+      month: "numeric",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  }
+
+  function getRate() {
+    return Number(state.meta.exchangeRate) || 0.215;
+  }
+
+  function formatTwdAmount(twd) {
+    return `NT$${Math.round(Number(twd) || 0).toLocaleString("en-US")}`;
+  }
+
+  function isSettle(entry) {
+    return entry.kind === "settle";
+  }
+
+  // An entry paid in NT$ keeps the amount actually paid; its yen value follows
+  // the current exchange rate. `jpy` is still stored for older app versions.
+  function entryJpy(entry) {
+    if (entry.currency === "TWD" && Number(entry.twd) > 0) return Number(entry.twd) / getRate();
+    return Number(entry.jpy) || 0;
+  }
+
+  function formatEntryAmount(entry) {
+    if (entry.currency === "TWD" && Number(entry.twd) > 0) {
+      return { main: formatTwdAmount(entry.twd), sub: `≈ ${formatJpy(entryJpy(entry))}` };
+    }
+    return { main: formatJpy(entry.jpy), sub: formatTwd(entry.jpy) };
+  }
+
+  // "2027-01-08" → Day 3 of the itinerary (matched on the day's "1/8 (五)" label).
+  function getTripDayForDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+    if (!m) return null;
+    const tripYear = /(\d{4})/.exec(state.meta.dateRange || "");
+    if (tripYear && tripYear[1] !== m[1]) return null;
+    const month = Number(m[2]);
+    const day = Number(m[3]);
+    return (
+      state.days.find((d) => {
+        const dm = /^(\d{1,2})\/(\d{1,2})/.exec(String(d.date || ""));
+        return dm && Number(dm[1]) === month && Number(dm[2]) === day;
+      }) || null
+    );
+  }
+
   function getLedgerMembers() {
     return state.ledger.members;
   }
@@ -1024,26 +1081,180 @@
     return m ? m.name : "（已移除）";
   }
 
-  function getSplitSelection() {
+  function getSettleTo(entry) {
+    return (entry.split || [])[0];
+  }
+
+  // Split selection per entry form (add form / edit sheet); null = everyone.
+  const ledgerSplit = { ledgerForm: null, ledgerEditForm: null };
+
+  function getSplitSelection(form) {
     const ids = getLedgerMembers().map((m) => m.id);
-    if (!ledgerSplitSelection) return new Set(ids);
-    const kept = new Set([...ledgerSplitSelection].filter((id) => ids.includes(id)));
+    const selection = ledgerSplit[form.id];
+    if (!selection) return new Set(ids);
+    const kept = new Set([...selection].filter((id) => ids.includes(id)));
     return kept.size ? kept : new Set(ids);
   }
 
+  function setSelectValue(select, value) {
+    if (!value) return;
+    if (![...select.options].some((o) => o.value === value)) {
+      select.insertAdjacentHTML("beforeend", `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`);
+    }
+    select.value = value;
+  }
+
+  function renderMemberSelect(select, fallbackId) {
+    const members = getLedgerMembers();
+    const prev = select.value;
+    select.innerHTML = members
+      .map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}</option>`)
+      .join("");
+    if (members.some((m) => m.id === prev)) select.value = prev;
+    else if (members.some((m) => m.id === fallbackId)) select.value = fallbackId;
+    else select.value = members[0].id;
+  }
+
+  function initLedgerSelects() {
+    const fill = (selector, values) =>
+      document.querySelectorAll(selector).forEach((select) => {
+        select.innerHTML = values
+          .map((v) => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`)
+          .join("");
+      });
+    fill("[data-ledger-categories]", LEDGER_CATEGORIES);
+    fill("[data-ledger-methods]", LEDGER_METHODS);
+    fill("[data-settle-methods]", SETTLE_METHODS);
+  }
+
+  function readAmount(form) {
+    return {
+      currency: form.elements.currency.value === "TWD" ? "TWD" : "JPY",
+      amount: Math.round(Number(form.elements.amount.value))
+    };
+  }
+
+  function updateAmountHint(form) {
+    const hint = form.querySelector("[data-amount-hint]");
+    if (!hint) return;
+    const { currency, amount } = readAmount(form);
+    if (!(amount > 0)) {
+      hint.textContent = "";
+      return;
+    }
+    hint.textContent = currency === "TWD" ? `≈ ${formatJpy(amount / getRate())}` : `≈ ${formatTwd(amount)}`;
+  }
+
+  function updateSplitHint(form) {
+    const hint = form.querySelector("[data-split-hint]");
+    if (!hint) return;
+    const selection = getSplitSelection(form);
+    const { currency, amount } = readAmount(form);
+    if (selection.size === 1) {
+      hint.textContent = `只算在 ${getMemberName([...selection][0])} 身上`;
+    } else if (amount > 0) {
+      const each = amount / selection.size;
+      hint.textContent = `${selection.size} 人均分，每人約 ${currency === "TWD" ? formatTwdAmount(each) : formatJpy(each)}`;
+    } else {
+      hint.textContent = `${selection.size} 人均分`;
+    }
+  }
+
+  function renderSplitChips(form) {
+    const selection = getSplitSelection(form);
+    form.querySelector("[data-split-chips]").innerHTML = getLedgerMembers()
+      .map(
+        (m) => `
+        <button
+          type="button"
+          class="ledger-chip${selection.has(m.id) ? " is-on" : ""}"
+          data-split-member="${escapeHtml(m.id)}"
+          aria-pressed="${selection.has(m.id)}"
+        >${escapeHtml(m.name)}</button>`
+      )
+      .join("");
+    updateSplitHint(form);
+  }
+
+  function renderEntryForm(form) {
+    renderMemberSelect(form.elements.paidBy);
+    renderSplitChips(form);
+    if (!form.elements.date.value) form.elements.date.value = todayIso();
+    updateAmountHint(form);
+  }
+
+  // Reads an add/edit form into entry fields; null (and focus) when invalid.
+  function readEntryForm(form) {
+    const title = form.elements.title.value.trim();
+    const { currency, amount } = readAmount(form);
+    if (!title) {
+      form.elements.title.focus();
+      return null;
+    }
+    if (!(amount > 0)) {
+      form.elements.amount.focus();
+      return null;
+    }
+    const note = form.elements.note.value.trim();
+    return {
+      date: form.elements.date.value || todayIso(),
+      title,
+      jpy: currency === "TWD" ? Math.round(amount / getRate()) : amount,
+      ...(currency === "TWD" ? { currency: "TWD", twd: amount } : {}),
+      category: form.elements.category.value,
+      paidBy: form.elements.paidBy.value,
+      method: form.elements.method.value,
+      split: [...getSplitSelection(form)],
+      ...(note ? { note } : {})
+    };
+  }
+
+  function fillAmount(form, entry) {
+    const isTwd = entry.currency === "TWD" && Number(entry.twd) > 0;
+    form.elements.currency.value = isTwd ? "TWD" : "JPY";
+    form.elements.amount.value = isTwd ? Math.round(entry.twd) : Math.round(Number(entry.jpy) || 0);
+  }
+
+  function fillEntryForm(form, entry) {
+    ledgerSplit[form.id] = new Set(entry.split && entry.split.length ? entry.split : [entry.paidBy]);
+    form.elements.date.value = entry.date || todayIso();
+    renderEntryForm(form);
+    form.elements.title.value = entry.title || "";
+    fillAmount(form, entry);
+    setSelectValue(form.elements.category, entry.category || "其他");
+    setSelectValue(form.elements.method, entry.method || "現金");
+    if (getLedgerMembers().some((m) => m.id === entry.paidBy)) form.elements.paidBy.value = entry.paidBy;
+    form.elements.note.value = entry.note || "";
+    updateAmountHint(form);
+    updateSplitHint(form);
+  }
+
   // Who paid what, who owes what, and the fewest transfers that settle it.
+  // Repayments ("settle" entries) move money between members but are not spending.
   function computeLedger() {
     const members = getLedgerMembers();
     const paid = {};
     const share = {};
+    const sent = {};
+    const received = {};
     members.forEach((m) => {
       paid[m.id] = 0;
       share[m.id] = 0;
+      sent[m.id] = 0;
+      received[m.id] = 0;
     });
 
     let total = 0;
     state.ledger.entries.forEach((entry) => {
-      const amount = Number(entry.jpy) || 0;
+      const amount = entryJpy(entry);
+      if (isSettle(entry)) {
+        const to = getSettleTo(entry);
+        if (entry.paidBy in sent && to in received && to !== entry.paidBy) {
+          sent[entry.paidBy] += amount;
+          received[to] += amount;
+        }
+        return;
+      }
       total += amount;
       if (entry.paidBy in paid) paid[entry.paidBy] += amount;
       const parts = (entry.split || []).filter((id) => id in share);
@@ -1060,7 +1271,9 @@
       name: m.name,
       paid: paid[m.id],
       share: share[m.id],
-      net: paid[m.id] - share[m.id]
+      sent: sent[m.id],
+      received: received[m.id],
+      net: paid[m.id] - share[m.id] + sent[m.id] - received[m.id]
     }));
 
     const debtors = balances.filter((b) => b.net < -0.5).map((b) => ({ ...b, left: -b.net }));
@@ -1074,7 +1287,13 @@
     while (i < debtors.length && j < creditors.length) {
       const amount = Math.min(debtors[i].left, creditors[j].left);
       if (amount >= 1) {
-        transfers.push({ from: debtors[i].name, to: creditors[j].name, jpy: amount });
+        transfers.push({
+          fromId: debtors[i].id,
+          toId: creditors[j].id,
+          from: debtors[i].name,
+          to: creditors[j].name,
+          jpy: amount
+        });
       }
       debtors[i].left -= amount;
       creditors[j].left -= amount;
@@ -1085,38 +1304,254 @@
     return { total, balances, transfers };
   }
 
-  function renderLedgerForm() {
+  function describeSplit(entry) {
     const members = getLedgerMembers();
-    const paidSelect = document.getElementById("ledgerPaidByInput");
-    const prevPaid = paidSelect.value;
-    paidSelect.innerHTML = members
-      .map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}</option>`)
+    const split = (entry.split || []).filter((id) => members.some((m) => m.id === id));
+    if (!split.length || (split.length === 1 && split[0] === entry.paidBy)) return "個人";
+    if (split.length === 1) return `${getMemberName(split[0])} 負擔`;
+    if (split.length === members.length) return `全員 ${split.length} 人分攤`;
+    return `${split.map(getMemberName).join("、")} 分攤`;
+  }
+
+  const CHEVRON_SVG = `<svg class="ledger-row-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"></polyline></svg>`;
+
+  function renderLedgerRow(entry) {
+    const amount = formatEntryAmount(entry);
+    const note = entry.note ? `<span class="ledger-row-note">${escapeHtml(entry.note)}</span>` : "";
+    const amountHtml = `
+      <span class="ledger-row-amount tabular">
+        <span class="expense-jpy">${amount.main}</span>
+        <span class="expense-twd">${amount.sub}</span>
+      </span>`;
+
+    if (isSettle(entry)) {
+      const meta = ["還款", entry.method].filter(Boolean).map(escapeHtml).join(" · ");
+      return `
+        <button type="button" class="ledger-row is-settle" data-ledger-id="${escapeHtml(entry.id)}" aria-label="編輯還款紀錄">
+          <span class="ledger-row-main">
+            <span class="ledger-row-title">${escapeHtml(getMemberName(entry.paidBy))}<span class="settle-arrow" aria-hidden="true">→</span>${escapeHtml(getMemberName(getSettleTo(entry)))}</span>
+            <span class="ledger-row-meta">${meta}</span>
+            ${note}
+          </span>
+          ${amountHtml}
+          ${CHEVRON_SVG}
+        </button>`;
+    }
+
+    const meta = [entry.category, `${getMemberName(entry.paidBy)}付`, describeSplit(entry), entry.method]
+      .filter(Boolean)
+      .map(escapeHtml)
+      .join(" · ");
+    return `
+      <button type="button" class="ledger-row" data-ledger-id="${escapeHtml(entry.id)}" aria-label="編輯「${escapeHtml(entry.title)}」">
+        <span class="ledger-row-main">
+          <span class="ledger-row-title">${escapeHtml(entry.title)}</span>
+          <span class="ledger-row-meta">${meta}</span>
+          ${note}
+        </span>
+        ${amountHtml}
+        ${CHEVRON_SVG}
+      </button>`;
+  }
+
+  let ledgerFilter = { query: "", category: "all", member: "all" };
+
+  function isLedgerFiltered() {
+    return Boolean(ledgerFilter.query.trim()) || ledgerFilter.category !== "all" || ledgerFilter.member !== "all";
+  }
+
+  function entryMatchesFilter(entry) {
+    if (ledgerFilter.category === SETTLE_FILTER) {
+      if (!isSettle(entry)) return false;
+    } else if (ledgerFilter.category !== "all") {
+      if (isSettle(entry) || entry.category !== ledgerFilter.category) return false;
+    }
+    const member = ledgerFilter.member;
+    if (member !== "all" && entry.paidBy !== member && !(entry.split || []).includes(member)) return false;
+    const q = ledgerFilter.query.trim().toLowerCase();
+    if (q) {
+      const haystack = [
+        entry.title,
+        entry.note,
+        entry.category,
+        entry.method,
+        getMemberName(entry.paidBy),
+        ...(entry.split || []).map(getMemberName)
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (!haystack.includes(q)) return false;
+    }
+    return true;
+  }
+
+  function renderLedgerFilters() {
+    const entries = state.ledger.entries;
+    const hasEntries = entries.length > 0;
+    document.getElementById("ledgerListTools").hidden = !hasEntries;
+    document.getElementById("ledgerExportCsvBtn").hidden = !hasEntries;
+
+    const members = getLedgerMembers();
+    if (ledgerFilter.member !== "all" && !members.some((m) => m.id === ledgerFilter.member)) {
+      ledgerFilter.member = "all";
+    }
+    const memberSelect = document.getElementById("ledgerMemberFilter");
+    memberSelect.innerHTML =
+      `<option value="all">全部成員</option>` +
+      members.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)} 相關</option>`).join("");
+    memberSelect.value = ledgerFilter.member;
+
+    const counts = new Map();
+    let settleCount = 0;
+    entries.forEach((e) => {
+      if (isSettle(e)) settleCount += 1;
+      else counts.set(e.category, (counts.get(e.category) || 0) + 1);
+    });
+    const cats = [
+      ...LEDGER_CATEGORIES.filter((c) => counts.has(c)),
+      ...[...counts.keys()].filter((c) => !LEDGER_CATEGORIES.includes(c))
+    ];
+    const valid = ["all", ...cats, ...(settleCount ? [SETTLE_FILTER] : [])];
+    if (!valid.includes(ledgerFilter.category)) ledgerFilter.category = "all";
+
+    const pill = (value, label, count) => `
+      <button type="button" class="filter-pill${ledgerFilter.category === value ? " is-active" : ""}" data-ledger-cat="${escapeHtml(value)}">
+        ${escapeHtml(label)}${count !== undefined ? `<span class="filter-pill-count tabular">${count}</span>` : ""}
+      </button>`;
+    document.getElementById("ledgerCategoryFilter").innerHTML = [
+      pill("all", "全部"),
+      ...cats.map((c) => pill(c, c, counts.get(c))),
+      ...(settleCount ? [pill(SETTLE_FILTER, "還款", settleCount)] : [])
+    ].join("");
+  }
+
+  function renderLedgerEntries() {
+    renderLedgerFilters();
+    const entriesEl = document.getElementById("ledgerEntries");
+    const summaryEl = document.getElementById("ledgerFilterSummary");
+    const all = state.ledger.entries;
+
+    if (!all.length) {
+      summaryEl.hidden = true;
+      entriesEl.innerHTML = `<div class="ledger-empty">還沒有任何記帳。旅途中每次付款後記一筆，系統會自動算出分帳；記錯了點一下那筆就能修改。</div>`;
+      return;
+    }
+
+    const entries = all
+      .filter(entryMatchesFilter)
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.createdAt || 0) - (a.createdAt || 0));
+
+    if (isLedgerFiltered()) {
+      const spend = entries.filter((e) => !isSettle(e));
+      const sum = spend.reduce((s, e) => s + entryJpy(e), 0);
+      let text = `符合 ${entries.length} 筆`;
+      if (ledgerFilter.category === SETTLE_FILTER) {
+        text += ` · 還款合計 ${formatJpy(entries.reduce((s, e) => s + entryJpy(e), 0))}`;
+      } else {
+        text += ` · 支出合計 ${formatJpy(sum)}`;
+      }
+      if (ledgerFilter.member !== "all" && ledgerFilter.category !== SETTLE_FILTER) {
+        const mine = spend.reduce((s, e) => {
+          const parts = (e.split || []).length ? e.split : [e.paidBy];
+          return parts.includes(ledgerFilter.member) ? s + entryJpy(e) / parts.length : s;
+        }, 0);
+        text += ` · ${getMemberName(ledgerFilter.member)} 的分攤 ${formatJpy(mine)}`;
+      }
+      summaryEl.innerHTML = `<span>${escapeHtml(text)}</span><button type="button" class="btn btn-ghost" data-action="clear-ledger-filter">清除篩選</button>`;
+      summaryEl.hidden = false;
+    } else {
+      summaryEl.hidden = true;
+    }
+
+    if (!entries.length) {
+      entriesEl.innerHTML = `<div class="ledger-empty">沒有符合條件的記帳。</div>`;
+      return;
+    }
+
+    const groups = new Map();
+    entries.forEach((e) => {
+      if (!groups.has(e.date)) groups.set(e.date, []);
+      groups.get(e.date).push(e);
+    });
+    entriesEl.innerHTML = [...groups.entries()]
+      .map(([date, list]) => {
+        const dayTotal = list.filter((e) => !isSettle(e)).reduce((sum, e) => sum + entryJpy(e), 0);
+        const tripDay = getTripDayForDate(date);
+        return `
+          <div class="ledger-day">
+            <div class="ledger-day-head">
+              <span class="ledger-day-date tabular">${escapeHtml(formatLedgerDate(date))}${tripDay ? `<span class="ledger-day-tag">DAY ${tripDay.id}</span>` : ""}</span>
+              <span class="ledger-day-total tabular">${dayTotal > 0 ? formatJpy(dayTotal) : ""}</span>
+            </div>
+            ${list.map(renderLedgerRow).join("")}
+          </div>`;
+      })
       .join("");
-    paidSelect.value = members.some((m) => m.id === prevPaid) ? prevPaid : members[0].id;
+  }
 
-    const selection = getSplitSelection();
-    document.getElementById("ledgerSplitChips").innerHTML = members
-      .map(
-        (m) => `
-        <button
-          type="button"
-          class="ledger-chip${selection.has(m.id) ? " is-on" : ""}"
-          data-split-member="${escapeHtml(m.id)}"
-          aria-pressed="${selection.has(m.id)}"
-        >${escapeHtml(m.name)}</button>`
-      )
-      .join("");
+  function renderStatBars(rows, total) {
+    return `<div class="stat-bars">${rows
+      .map(([label, value]) => {
+        const pct = total > 0 ? (value / total) * 100 : 0;
+        const pctText = pct >= 1 || pct === 0 ? `${Math.round(pct)}%` : "<1%";
+        return `
+          <div class="stat-bar-row" title="${escapeHtml(label)} ${formatJpy(value)}（${pctText}）">
+            <div class="stat-bar-label">
+              <span class="stat-bar-name">${escapeHtml(label)}</span>
+              <span class="stat-bar-value tabular">${formatJpy(value)}<span class="stat-bar-pct">${pctText}</span></span>
+            </div>
+            <div class="stat-bar-track"><div class="stat-bar-fill" style="width: ${pct.toFixed(1)}%"></div></div>
+          </div>`;
+      })
+      .join("")}</div>`;
+  }
 
-    const dateEl = document.getElementById("ledgerDateInput");
-    if (!dateEl.value) dateEl.value = todayIso();
+  function renderLedgerStats() {
+    const el = document.getElementById("ledgerStats");
+    const expenses = state.ledger.entries.filter((e) => !isSettle(e));
+    if (!expenses.length) {
+      el.innerHTML = `<p class="ledger-muted">記帳後會在這裡看到日均花費，以及各分類、付款方式的比例。</p>`;
+      return;
+    }
 
-    document.getElementById("ledgerSubmitBtn").textContent = ledgerEditingId ? "更新這筆" : "記一筆";
-    document.getElementById("ledgerCancelEditBtn").hidden = !ledgerEditingId;
+    const byCat = new Map();
+    const byMethod = new Map();
+    const byDate = new Map();
+    let total = 0;
+    let biggest = expenses[0];
+    expenses.forEach((e) => {
+      const v = entryJpy(e);
+      total += v;
+      byCat.set(e.category || "其他", (byCat.get(e.category || "其他") || 0) + v);
+      byMethod.set(e.method || "其他", (byMethod.get(e.method || "其他") || 0) + v);
+      byDate.set(e.date, (byDate.get(e.date) || 0) + v);
+      if (v > entryJpy(biggest)) biggest = e;
+    });
+    const sortDesc = (map) => [...map.entries()].sort((a, b) => b[1] - a[1]);
+    const [topDate, topDay] = sortDesc(byDate)[0];
+
+    el.innerHTML = `
+      <div class="stat-figures">
+        <div class="stat-figure">
+          <span class="stat-figure-label">日均（${byDate.size} 天）</span>
+          <span class="stat-figure-value tabular">${formatJpy(total / byDate.size)}</span>
+        </div>
+        <div class="stat-figure">
+          <span class="stat-figure-label">最高單日 · ${escapeHtml(formatLedgerDate(topDate))}</span>
+          <span class="stat-figure-value tabular">${formatJpy(topDay)}</span>
+        </div>
+      </div>
+      <p class="stat-note">單筆最高：${escapeHtml(biggest.title)} ${formatJpy(entryJpy(biggest))}</p>
+      <p class="stat-group-title">依分類</p>
+      ${renderStatBars(sortDesc(byCat), total)}
+      <p class="stat-group-title">依付款方式</p>
+      ${renderStatBars(sortDesc(byMethod), total)}
+    `;
   }
 
   function renderLedger() {
     if (!document.getElementById("ledgerCard")) return;
-    renderLedgerForm();
+    renderEntryForm(document.getElementById("ledgerForm"));
 
     const { total, balances, transfers } = computeLedger();
     const me = balances[0];
@@ -1127,67 +1562,7 @@
     document.getElementById("ledgerMyShareJpy").textContent = formatJpy(me ? me.share : 0);
     document.getElementById("ledgerMyShareTwd").textContent = formatTwd(me ? me.share : 0);
 
-    // Entries grouped by day, newest day first
-    const entriesEl = document.getElementById("ledgerEntries");
-    const entries = [...state.ledger.entries].sort(
-      (a, b) => String(b.date).localeCompare(String(a.date)) || (b.createdAt || 0) - (a.createdAt || 0)
-    );
-    if (!entries.length) {
-      entriesEl.innerHTML = `<div class="ledger-empty">還沒有任何記帳。旅途中每次付款後記一筆，系統會自動算出分帳。</div>`;
-    } else {
-      const groups = new Map();
-      entries.forEach((e) => {
-        if (!groups.has(e.date)) groups.set(e.date, []);
-        groups.get(e.date).push(e);
-      });
-      entriesEl.innerHTML = [...groups.entries()]
-        .map(([date, list]) => {
-          const dayTotal = list.reduce((sum, e) => sum + (Number(e.jpy) || 0), 0);
-          const rows = list
-            .map((e) => {
-              const split = (e.split || []).filter((id) => getLedgerMembers().some((m) => m.id === id));
-              const splitText =
-                split.length <= 1 && (split[0] === e.paidBy || !split.length)
-                  ? "個人"
-                  : split.length === getLedgerMembers().length
-                    ? `全員 ${split.length} 人分攤`
-                    : `${split.map(getMemberName).join("、")} 分攤`;
-              const meta = [e.category, `${getMemberName(e.paidBy)}付`, splitText, e.method]
-                .filter(Boolean)
-                .map(escapeHtml)
-                .join(" · ");
-              return `
-              <div class="ledger-row${e.id === ledgerEditingId ? " is-editing" : ""}" data-ledger-id="${escapeHtml(e.id)}">
-                <button class="ledger-row-main" type="button" data-action="edit-ledger" data-ledger-id="${escapeHtml(e.id)}" title="點擊編輯">
-                  <span class="ledger-row-title">${escapeHtml(e.title)}</span>
-                  <span class="ledger-row-meta">${meta}</span>
-                </button>
-                <div class="expense-right">
-                  <div class="expense-amount tabular">
-                    <span class="expense-jpy">${formatJpy(e.jpy)}</span>
-                    <span class="expense-twd">${formatTwd(e.jpy)}</span>
-                  </div>
-                  <button class="icon-btn" type="button" data-action="delete-ledger" data-ledger-id="${escapeHtml(e.id)}" aria-label="刪除這筆記帳" title="刪除">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-                      <line x1="18" y1="6" x2="6" y2="18"></line>
-                      <line x1="6" y1="6" x2="18" y2="18"></line>
-                    </svg>
-                  </button>
-                </div>
-              </div>`;
-            })
-            .join("");
-          return `
-            <div class="ledger-day">
-              <div class="ledger-day-head">
-                <span class="ledger-day-date tabular">${escapeHtml(formatLedgerDate(date))}</span>
-                <span class="ledger-day-total tabular">${formatJpy(dayTotal)}</span>
-              </div>
-              ${rows}
-            </div>`;
-        })
-        .join("");
-    }
+    renderLedgerEntries();
 
     // Settlement
     const settleEl = document.getElementById("ledgerSettlement");
@@ -1198,6 +1573,7 @@
           <div class="settle-row">
             <span class="settle-who">${escapeHtml(t.from)}<span class="settle-arrow" aria-hidden="true">→</span>${escapeHtml(t.to)}</span>
             <span class="settle-amount tabular">${formatJpy(t.jpy)}<span class="settle-twd">${formatTwd(t.jpy)}</span></span>
+            <button type="button" class="settle-done-btn" data-action="settle-transfer" data-from="${escapeHtml(t.fromId)}" data-to="${escapeHtml(t.toId)}" data-jpy="${Math.round(t.jpy)}" aria-label="記錄 ${escapeHtml(t.from)} 已還給 ${escapeHtml(t.to)}">已還</button>
           </div>`
           )
           .join("")
@@ -1209,16 +1585,21 @@
         const net = Math.sign(b.net) * Math.round(Math.abs(b.net)); // round half away from zero, like the share
         const cls = net > 0 ? "is-plus" : net < 0 ? "is-minus" : "";
         const netText = net > 0 ? `應收 ${formatJpy(net)}` : net < 0 ? `應付 ${formatJpy(-net)}` : "已平衡";
+        const parts = [`已付 ${formatJpy(b.paid)}`, `分攤 ${formatJpy(b.share)}`];
+        if (b.sent >= 0.5) parts.push(`已還 ${formatJpy(b.sent)}`);
+        if (b.received >= 0.5) parts.push(`已收 ${formatJpy(b.received)}`);
         return `
           <div class="balance-row">
             <div class="balance-info">
               <span class="balance-name">${escapeHtml(b.name)}</span>
-              <span class="balance-sub tabular">已付 ${formatJpy(b.paid)} · 分攤 ${formatJpy(b.share)}</span>
+              <span class="balance-sub tabular">${parts.join(" · ")}</span>
             </div>
             <span class="balance-net tabular ${cls}">${netText}</span>
           </div>`;
       })
       .join("");
+
+    renderLedgerStats();
 
     // Members
     document.getElementById("ledgerMembers").innerHTML = getLedgerMembers()
@@ -1237,25 +1618,154 @@
   }
 
   function resetLedgerForm() {
-    ledgerEditingId = null;
-    document.getElementById("ledgerTitleInput").value = "";
-    document.getElementById("ledgerAmountInput").value = "";
+    const form = document.getElementById("ledgerForm");
+    form.elements.title.value = "";
+    form.elements.amount.value = "";
+    form.elements.note.value = "";
+    form.elements.currency.value = "JPY";
+    updateAmountHint(form);
+    updateSplitHint(form);
   }
 
-  function startLedgerEdit(id) {
-    const entry = state.ledger.entries.find((e) => e.id === id);
+  // ---------- Ledger sheets: edit entry / repayment / fixed expense ----------
+
+  let ledgerEditingId = null;
+  let settleEditingId = null;
+  let expenseEditingId = null;
+
+  function findLedgerEntry(id) {
+    return state.ledger.entries.find((e) => e.id === id) || null;
+  }
+
+  function renderEntryStamp(entry) {
+    const parts = [];
+    if (entry.createdAt) parts.push(`建立於 ${formatStamp(entry.createdAt)}`);
+    if (entry.updatedAt) parts.push(`最後修改 ${formatStamp(entry.updatedAt)}`);
+    document.getElementById("ledgerEntryStamp").textContent = parts.join(" · ");
+  }
+
+  function openLedgerEntryModal(id) {
+    const entry = findLedgerEntry(id);
     if (!entry) return;
+    if (isSettle(entry)) {
+      openSettleModal({ entry });
+      return;
+    }
     ledgerEditingId = id;
-    document.getElementById("ledgerDateInput").value = entry.date || todayIso();
-    document.getElementById("ledgerTitleInput").value = entry.title;
-    document.getElementById("ledgerAmountInput").value = entry.jpy;
-    document.getElementById("ledgerCategoryInput").value = entry.category || "餐飲";
-    document.getElementById("ledgerMethodInput").value = entry.method || "現金";
-    ledgerSplitSelection = new Set(entry.split && entry.split.length ? entry.split : [entry.paidBy]);
-    renderLedger();
-    document.getElementById("ledgerPaidByInput").value = entry.paidBy;
-    document.getElementById("ledgerForm").scrollIntoView({ behavior: "smooth", block: "center" });
-    document.getElementById("ledgerTitleInput").focus({ preventScroll: true });
+    fillEntryForm(document.getElementById("ledgerEditForm"), entry);
+    renderEntryStamp(entry);
+    openModal("ledgerEntryModal");
+  }
+
+  function openSettleModal({ entry = null, from = "", to = "", jpy = 0 } = {}) {
+    const form = document.getElementById("ledgerSettleForm");
+    const members = getLedgerMembers();
+    settleEditingId = entry ? entry.id : null;
+    form.elements.paidBy.value = "";
+    form.elements.to.value = "";
+    if (entry) {
+      renderMemberSelect(form.elements.paidBy, entry.paidBy);
+      renderMemberSelect(form.elements.to, getSettleTo(entry));
+      fillAmount(form, entry);
+      form.elements.date.value = entry.date || todayIso();
+      setSelectValue(form.elements.method, entry.method || "現金");
+      form.elements.note.value = entry.note || "";
+    } else {
+      renderMemberSelect(form.elements.paidBy, from || (members[1] || members[0]).id);
+      renderMemberSelect(form.elements.to, to || members[0].id);
+      form.elements.currency.value = "JPY";
+      form.elements.amount.value = jpy > 0 ? Math.round(jpy) : "";
+      form.elements.date.value = todayIso();
+      form.elements.method.value = SETTLE_METHODS[0];
+      form.elements.note.value = "";
+    }
+    document.getElementById("ledgerSettleModalTitle").textContent = entry ? "編輯還款" : "記錄還款";
+    document.getElementById("ledgerSettleDeleteBtn").hidden = !entry;
+    updateAmountHint(form);
+    openModal("ledgerSettleModal");
+  }
+
+  function openExpenseModal(id) {
+    const exp = state.expenses.find((x) => x.id === id);
+    if (!exp) return;
+    expenseEditingId = id;
+    document.getElementById("expenseEditName").value = exp.name || "";
+    setSelectValue(document.getElementById("expenseEditCategory"), exp.category || "購物");
+    document.getElementById("expenseEditJpy").value = Math.round(Number(exp.jpy) || 0);
+    updateExpenseHint();
+    openModal("expenseModal");
+  }
+
+  function updateExpenseHint() {
+    const jpy = Number(document.getElementById("expenseEditJpy").value);
+    document.getElementById("expenseEditHint").textContent = jpy > 0 ? `≈ ${formatTwd(jpy)}` : "";
+  }
+
+  // Sheets editing something that disappeared (deleted on another device, reset, import).
+  function closeStaleLedgerSheets() {
+    let closed = false;
+    if (ledgerEditingId && !findLedgerEntry(ledgerEditingId)) {
+      closeModal("ledgerEntryModal");
+      closed = true;
+    }
+    if (settleEditingId && !findLedgerEntry(settleEditingId)) {
+      closeModal("ledgerSettleModal");
+      closed = true;
+    }
+    if (expenseEditingId && !state.expenses.some((x) => x.id === expenseEditingId)) {
+      closeModal("expenseModal");
+      closed = true;
+    }
+    return closed;
+  }
+
+  function exportLedgerCsv() {
+    const entries = [...state.ledger.entries].sort(
+      (a, b) => String(a.date).localeCompare(String(b.date)) || (a.createdAt || 0) - (b.createdAt || 0)
+    );
+    if (!entries.length) {
+      showToast("還沒有記帳可以匯出");
+      return;
+    }
+    // Quote when needed; a leading = + - @ would run as a spreadsheet formula.
+    const cell = (value) => {
+      let s = String(value ?? "");
+      if (/^[=+\-@]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const header = ["日期", "類型", "項目", "分類", "金額 (JPY)", "原幣", "原幣金額", "付款人", "分攤成員", "每人分攤 (JPY)", "付款方式", "備註"];
+    const rows = entries.map((e) => {
+      const jpy = Math.round(entryJpy(e));
+      const isTwd = e.currency === "TWD" && Number(e.twd) > 0;
+      const original = [isTwd ? "TWD" : "JPY", isTwd ? Math.round(e.twd) : jpy];
+      if (isSettle(e)) {
+        const to = getMemberName(getSettleTo(e));
+        return [e.date, "還款", `${getMemberName(e.paidBy)} → ${to}`, "", jpy, ...original, getMemberName(e.paidBy), to, "", e.method, e.note];
+      }
+      const split = (e.split || []).length ? e.split : [e.paidBy];
+      return [
+        e.date,
+        "支出",
+        e.title,
+        e.category,
+        jpy,
+        ...original,
+        getMemberName(e.paidBy),
+        split.map(getMemberName).join("、"),
+        Math.round(jpy / split.length),
+        e.method,
+        e.note
+      ];
+    });
+    const csv = [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
+    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `tokyo-ledger-${todayIso()}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`已匯出 ${entries.length} 筆記帳`);
   }
 
   // ---------- Rendering: Cloud Sync Status ----------
@@ -1467,6 +1977,9 @@
   function closeModal(id) {
     document.getElementById(id).classList.remove("is-open");
     document.body.style.overflow = "";
+    if (id === "ledgerEntryModal") ledgerEditingId = null;
+    if (id === "ledgerSettleModal") settleEditingId = null;
+    if (id === "expenseModal") expenseEditingId = null;
   }
 
   function goToDay(dayId) {
@@ -1873,6 +2386,7 @@
         renderDayBanner();
         renderTimeline();
         renderBudget();
+        renderLedger();
         showToast(`匯率已更新為 ${val}`);
       }
     });
@@ -1914,6 +2428,11 @@
     });
 
     document.getElementById("expenseList").addEventListener("click", (e) => {
+      const edit = e.target.closest('[data-action="edit-expense"]');
+      if (edit) {
+        openExpenseModal(edit.dataset.expenseId);
+        return;
+      }
       const btn = e.target.closest('[data-action="delete-expense"]');
       if (!btn) return;
       const id = btn.dataset.expenseId;
@@ -1999,75 +2518,219 @@
     }
 
     // Travel Ledger Events
-    document.getElementById("ledgerSplitChips").addEventListener("click", (e) => {
-      const chip = e.target.closest("[data-split-member]");
-      if (!chip) return;
-      const selection = getSplitSelection();
-      const id = chip.dataset.splitMember;
-      if (selection.has(id)) {
-        if (selection.size === 1) {
-          showToast("至少要有一位分攤成員");
+    const ledgerForm = document.getElementById("ledgerForm");
+    const ledgerEditForm = document.getElementById("ledgerEditForm");
+    const ledgerSettleForm = document.getElementById("ledgerSettleForm");
+
+    // Shared by the quick-add form and the edit sheet
+    [ledgerForm, ledgerEditForm].forEach((form) => {
+      form.addEventListener("click", (e) => {
+        const chip = e.target.closest("[data-split-member]");
+        if (chip) {
+          const selection = getSplitSelection(form);
+          const id = chip.dataset.splitMember;
+          if (selection.has(id)) {
+            if (selection.size === 1) {
+              showToast("至少要有一位分攤成員");
+              return;
+            }
+            selection.delete(id);
+          } else {
+            selection.add(id);
+          }
+          ledgerSplit[form.id] = selection;
+          renderSplitChips(form);
           return;
         }
-        selection.delete(id);
-      } else {
-        selection.add(id);
-      }
-      ledgerSplitSelection = selection;
-      renderLedgerForm();
+        const preset = e.target.closest("[data-split-preset]");
+        if (preset) {
+          ledgerSplit[form.id] =
+            preset.dataset.splitPreset === "payer" ? new Set([form.elements.paidBy.value]) : null;
+          renderSplitChips(form);
+        }
+      });
+
+      // "只有付款人" follows the payer when the payer changes
+      let lastPaidBy = form.elements.paidBy.value;
+      form.elements.paidBy.addEventListener("focus", () => {
+        lastPaidBy = form.elements.paidBy.value;
+      });
+      form.elements.paidBy.addEventListener("change", () => {
+        const selection = getSplitSelection(form);
+        if (selection.size === 1 && selection.has(lastPaidBy)) {
+          ledgerSplit[form.id] = new Set([form.elements.paidBy.value]);
+          renderSplitChips(form);
+        }
+        lastPaidBy = form.elements.paidBy.value;
+      });
     });
 
-    document.getElementById("ledgerForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const title = document.getElementById("ledgerTitleInput").value.trim();
-      const jpy = Math.round(Number(document.getElementById("ledgerAmountInput").value));
-      if (!title || !(jpy > 0)) return;
-
-      const entry = {
-        date: document.getElementById("ledgerDateInput").value || todayIso(),
-        title,
-        jpy,
-        category: document.getElementById("ledgerCategoryInput").value,
-        paidBy: document.getElementById("ledgerPaidByInput").value,
-        method: document.getElementById("ledgerMethodInput").value,
-        split: [...getSplitSelection()]
+    [ledgerForm, ledgerEditForm, ledgerSettleForm].forEach((form) => {
+      const refresh = () => {
+        updateAmountHint(form);
+        updateSplitHint(form);
       };
+      form.elements.amount.addEventListener("input", refresh);
+      form.elements.currency.addEventListener("change", refresh);
+    });
 
-      if (ledgerEditingId) {
-        const existing = state.ledger.entries.find((x) => x.id === ledgerEditingId);
-        if (existing) Object.assign(existing, entry, { updatedAt: Date.now() });
-        showToast("已更新這筆記帳");
-      } else {
-        state.ledger.entries.push({ id: makeId("led"), createdAt: Date.now(), ...entry });
-        showToast(`已記帳 ${formatJpy(jpy)}`);
-      }
-
+    ledgerForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const fields = readEntryForm(ledgerForm);
+      if (!fields) return;
+      state.ledger.entries.push({ id: makeId("led"), createdAt: Date.now(), ...fields });
+      showToast(
+        fields.currency === "TWD" ? `已記帳 ${formatTwdAmount(fields.twd)}` : `已記帳 ${formatJpy(fields.jpy)}`
+      );
       resetLedgerForm();
       saveState();
       renderLedger();
     });
 
-    document.getElementById("ledgerCancelEditBtn").addEventListener("click", () => {
-      resetLedgerForm();
+    ledgerEditForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const fields = readEntryForm(ledgerEditForm);
+      if (!fields) return;
+      const idx = state.ledger.entries.findIndex((x) => x.id === ledgerEditingId);
+      if (idx < 0) {
+        closeModal("ledgerEntryModal");
+        showToast("這筆記帳已不存在（可能已在其他裝置刪除）");
+        return;
+      }
+      const prev = state.ledger.entries[idx];
+      state.ledger.entries[idx] = { id: prev.id, createdAt: prev.createdAt, ...fields, updatedAt: Date.now() };
+      saveState();
+      closeModal("ledgerEntryModal");
+      renderLedger();
+      showToast("已更新這筆記帳");
+    });
+
+    document.getElementById("ledgerEntryDuplicateBtn").addEventListener("click", () => {
+      const fields = readEntryForm(ledgerEditForm);
+      if (!fields) return;
+      const copy = { id: makeId("led"), createdAt: Date.now(), ...fields };
+      state.ledger.entries.push(copy);
+      saveState();
+      renderLedger();
+      ledgerEditingId = copy.id;
+      renderEntryStamp(copy);
+      showToast("已複製成新的一筆，原本那筆不變");
+    });
+
+    document.getElementById("ledgerEntryDeleteBtn").addEventListener("click", () => {
+      const entry = findLedgerEntry(ledgerEditingId);
+      if (!entry) {
+        closeModal("ledgerEntryModal");
+        return;
+      }
+      if (!confirm(`刪除「${entry.title}」${formatEntryAmount(entry).main}？`)) return;
+      state.ledger.entries = state.ledger.entries.filter((x) => x.id !== entry.id);
+      saveState();
+      closeModal("ledgerEntryModal");
+      renderLedger();
+      showToast("已刪除這筆記帳");
+    });
+
+    ledgerSettleForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const from = ledgerSettleForm.elements.paidBy.value;
+      const to = ledgerSettleForm.elements.to.value;
+      const { currency, amount } = readAmount(ledgerSettleForm);
+      if (from === to) {
+        showToast("還錢的人和收款人不能是同一位");
+        return;
+      }
+      if (!(amount > 0)) {
+        ledgerSettleForm.elements.amount.focus();
+        return;
+      }
+      const note = ledgerSettleForm.elements.note.value.trim();
+      const fields = {
+        kind: "settle",
+        date: ledgerSettleForm.elements.date.value || todayIso(),
+        title: "還款",
+        jpy: currency === "TWD" ? Math.round(amount / getRate()) : amount,
+        ...(currency === "TWD" ? { currency: "TWD", twd: amount } : {}),
+        category: "還款",
+        paidBy: from,
+        method: ledgerSettleForm.elements.method.value,
+        split: [to],
+        ...(note ? { note } : {})
+      };
+      const idx = settleEditingId ? state.ledger.entries.findIndex((x) => x.id === settleEditingId) : -1;
+      if (idx >= 0) {
+        const prev = state.ledger.entries[idx];
+        state.ledger.entries[idx] = { id: prev.id, createdAt: prev.createdAt, ...fields, updatedAt: Date.now() };
+        showToast("已更新還款紀錄");
+      } else {
+        state.ledger.entries.push({ id: makeId("set"), createdAt: Date.now(), ...fields });
+        showToast(`已記錄 ${getMemberName(from)} 還給 ${getMemberName(to)}`);
+      }
+      saveState();
+      closeModal("ledgerSettleModal");
       renderLedger();
     });
 
-    document.getElementById("ledgerEntries").addEventListener("click", (e) => {
-      const del = e.target.closest('[data-action="delete-ledger"]');
-      if (del) {
-        const id = del.dataset.ledgerId;
-        const entry = state.ledger.entries.find((x) => x.id === id);
-        if (!entry || !confirm(`刪除「${entry.title}」${formatJpy(entry.jpy)}？`)) return;
-        state.ledger.entries = state.ledger.entries.filter((x) => x.id !== id);
-        if (ledgerEditingId === id) resetLedgerForm();
-        saveState();
-        renderLedger();
-        showToast("已刪除這筆記帳");
+    document.getElementById("ledgerSettleDeleteBtn").addEventListener("click", () => {
+      const entry = findLedgerEntry(settleEditingId);
+      if (!entry) {
+        closeModal("ledgerSettleModal");
         return;
       }
-      const edit = e.target.closest('[data-action="edit-ledger"]');
-      if (edit) startLedgerEdit(edit.dataset.ledgerId);
+      const label = `${getMemberName(entry.paidBy)} → ${getMemberName(getSettleTo(entry))}`;
+      if (!confirm(`刪除還款紀錄「${label}」${formatEntryAmount(entry).main}？`)) return;
+      state.ledger.entries = state.ledger.entries.filter((x) => x.id !== entry.id);
+      saveState();
+      closeModal("ledgerSettleModal");
+      renderLedger();
+      showToast("已刪除還款紀錄");
     });
+
+    document.getElementById("ledgerSettlement").addEventListener("click", (e) => {
+      const btn = e.target.closest('[data-action="settle-transfer"]');
+      if (!btn) return;
+      openSettleModal({ from: btn.dataset.from, to: btn.dataset.to, jpy: Number(btn.dataset.jpy) });
+    });
+
+    document.getElementById("ledgerAddSettleBtn").addEventListener("click", () => {
+      if (getLedgerMembers().length < 2) {
+        showToast("至少要有兩位成員才能記錄還款");
+        return;
+      }
+      openSettleModal();
+    });
+
+    document.getElementById("ledgerEntries").addEventListener("click", (e) => {
+      const row = e.target.closest(".ledger-row[data-ledger-id]");
+      if (row) openLedgerEntryModal(row.dataset.ledgerId);
+    });
+
+    // Ledger list filters
+    document.getElementById("ledgerSearchInput").addEventListener("input", (e) => {
+      ledgerFilter.query = e.target.value;
+      renderLedgerEntries();
+    });
+
+    document.getElementById("ledgerMemberFilter").addEventListener("change", (e) => {
+      ledgerFilter.member = e.target.value;
+      renderLedgerEntries();
+    });
+
+    document.getElementById("ledgerCategoryFilter").addEventListener("click", (e) => {
+      const pill = e.target.closest("[data-ledger-cat]");
+      if (!pill) return;
+      ledgerFilter.category = pill.dataset.ledgerCat;
+      renderLedgerEntries();
+    });
+
+    document.getElementById("ledgerFilterSummary").addEventListener("click", (e) => {
+      if (!e.target.closest('[data-action="clear-ledger-filter"]')) return;
+      ledgerFilter = { query: "", category: "all", member: "all" };
+      document.getElementById("ledgerSearchInput").value = "";
+      renderLedgerEntries();
+    });
+
+    document.getElementById("ledgerExportCsvBtn").addEventListener("click", exportLedgerCsv);
 
     document.getElementById("ledgerMembers").addEventListener("click", (e) => {
       const rename = e.target.closest('[data-action="rename-member"]');
@@ -2108,10 +2771,48 @@
       }
       const id = makeId("m");
       state.ledger.members.push({ id, name });
-      if (ledgerSplitSelection) ledgerSplitSelection.add(id);
+      if (ledgerSplit.ledgerForm) ledgerSplit.ledgerForm.add(id);
       input.value = "";
       saveState();
       renderLedger();
+    });
+
+    // Fixed budget expenses (預算總覽): edit sheet
+    document.getElementById("expenseEditJpy").addEventListener("input", updateExpenseHint);
+
+    document.getElementById("expenseEditForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const exp = state.expenses.find((x) => x.id === expenseEditingId);
+      if (!exp) {
+        closeModal("expenseModal");
+        return;
+      }
+      const name = document.getElementById("expenseEditName").value.trim();
+      const jpy = Math.round(Number(document.getElementById("expenseEditJpy").value));
+      if (!name || !(jpy > 0)) return;
+      exp.name = name;
+      exp.category = document.getElementById("expenseEditCategory").value;
+      exp.jpy = jpy;
+      saveState();
+      closeModal("expenseModal");
+      renderOverview();
+      renderBudget();
+      showToast("已更新支出項目");
+    });
+
+    document.getElementById("expenseDeleteBtn").addEventListener("click", () => {
+      const exp = state.expenses.find((x) => x.id === expenseEditingId);
+      if (!exp) {
+        closeModal("expenseModal");
+        return;
+      }
+      if (!confirm(`刪除「${exp.name}」${formatJpy(exp.jpy)}？`)) return;
+      state.expenses = state.expenses.filter((x) => x.id !== exp.id);
+      saveState();
+      closeModal("expenseModal");
+      renderOverview();
+      renderBudget();
+      showToast("已刪除支出項目");
     });
 
     // Cloud Sync (Firebase) — the actual work lives in cloud.js
@@ -2161,6 +2862,7 @@
           if (parsed) {
             state = parsed;
             activeDayId = state.days[0]?.id || 1;
+            closeStaleLedgerSheets();
             saveState();
             renderAll();
             showToast("已成功匯入旅程備份");
@@ -2181,8 +2883,10 @@
       }
       state = cloneDefault();
       activeDayId = 1;
-      ledgerEditingId = null;
-      ledgerSplitSelection = null;
+      ledgerSplit.ledgerForm = null;
+      ledgerFilter = { query: "", category: "all", member: "all" };
+      document.getElementById("ledgerSearchInput").value = "";
+      closeStaleLedgerSheets();
       saveState();
       renderAll();
       showToast("已重設為預設行程");
@@ -2212,9 +2916,7 @@
       if (!state.days.some((d) => d.id === activeDayId)) {
         activeDayId = state.days[0]?.id || 1;
       }
-      if (ledgerEditingId && !state.ledger.entries.some((x) => x.id === ledgerEditingId)) {
-        resetLedgerForm();
-      }
+      if (closeStaleLedgerSheets()) showToast("正在編輯的項目已在其他裝置刪除");
       saveState({ skipCloud: true });
       renderAll();
       return true;
@@ -2228,6 +2930,7 @@
 
   // ---------- Init ----------
   initTheme();
+  initLedgerSelects();
   renderAll();
   switchView(activeView);
   bindEvents();
