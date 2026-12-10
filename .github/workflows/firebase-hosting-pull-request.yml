@@ -1,0 +1,31 @@
+# Deploy every pull request to a temporary preview URL and comment it on the PR.
+name: Firebase Hosting preview
+
+on:
+  pull_request:
+
+jobs:
+  preview:
+    # Secrets are not available to pull requests from forks.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      checks: write
+      contents: read
+      pull-requests: write
+    env:
+      HAS_FIREBASE_SECRET: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TRIP_2_JAPAN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Skip (secret not set yet)
+        if: env.HAS_FIREBASE_SECRET != 'true'
+        run: echo "::notice::FIREBASE_SERVICE_ACCOUNT_TRIP_2_JAPAN is not set yet; preview skipped."
+
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        if: env.HAS_FIREBASE_SECRET == 'true'
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TRIP_2_JAPAN }}
+          expires: 7d
+          projectId: trip-2-japan
