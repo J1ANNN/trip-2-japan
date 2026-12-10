@@ -26,6 +26,9 @@
   --accent: #a63d26;
   --accent-hover: #8f321e;
   --accent-soft: rgba(166, 61, 38, 0.08);
+  /* Accent used as text colour (dates, links, labels). In dark mode it is a
+     quiet warm white so the vermilion stays a small highlight. */
+  --accent-text: var(--accent);
   --gold: #a68a5b;
   --gold-soft: rgba(166, 138, 91, 0.14);
   --green: #3f6b4e;
@@ -82,9 +85,10 @@
   --text-tertiary: #7a7368;
   --text-inverse: #12110f;
 
-  --accent: #e0805f;
-  --accent-hover: #ea9273;
-  --accent-soft: rgba(224, 128, 95, 0.14);
+  --accent: #b9584a;
+  --accent-hover: #c86a5b;
+  --accent-soft: rgba(236, 228, 214, 0.06);
+  --accent-text: #e3d9ca;
   --gold: #c9ad7d;
   --gold-soft: rgba(201, 173, 125, 0.14);
   --green: #7fb28f;
@@ -292,7 +296,7 @@ a {
 }
 
 .btn-ghost {
-  color: var(--accent);
+  color: var(--accent-text);
   padding: 6px 10px;
 }
 
@@ -611,7 +615,7 @@ main > section.is-active-view {
 
 .tl-item.is-partial .tl-dot {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-soft);
 }
 
@@ -633,7 +637,7 @@ main > section.is-active-view {
 .tl-date {
   font-size: 12px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   white-space: nowrap;
 }
 
@@ -1065,7 +1069,7 @@ main > section.is-active-view {
 
 .tag[data-cat="sight"] {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .tag[data-cat="food"] {
@@ -1149,7 +1153,7 @@ main > section.is-active-view {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 500;
 }
 
@@ -1674,7 +1678,7 @@ textarea.input-field {
 }
 
 .footer-link:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* ==========================================================================
@@ -1779,7 +1783,7 @@ textarea.input-field {
 .day-preview-date {
   font-size: 12px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .day-preview-summary {
@@ -2177,7 +2181,7 @@ textarea.input-field {
   .stop-time {
     grid-column: 2;
     font-size: 13px;
-    color: var(--accent);
+    color: var(--accent-text);
     padding-top: 2px;
   }
 
@@ -2323,7 +2327,7 @@ textarea.input-field {
   }
 
   .tab-item.is-active {
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 600;
   }
 }
@@ -2533,7 +2537,7 @@ textarea.input-field {
 .map-popup-time {
   font-size: 11px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2658,7 +2662,7 @@ textarea.input-field {
 .day-map-focus-link {
   font-size: 12px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
   white-space: nowrap;
   flex-shrink: 0;
@@ -2685,7 +2689,7 @@ textarea.input-field {
 
 .day-route-link {
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -3130,7 +3134,7 @@ body {
 
 .tl-item.is-partial .tl-dot {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--bg-elevated);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
@@ -3215,7 +3219,7 @@ body {
 }
 
 .highlight-chip strong {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .filter-pill {
@@ -3888,7 +3892,7 @@ body {
 
 .ledger-split-quick button {
   font-size: 12px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .ledger-split-quick button:hover {
@@ -4056,7 +4060,7 @@ body {
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.12em;
-  color: var(--accent);
+  color: var(--accent-text);
   border: 1px solid currentColor;
   border-radius: var(--radius-pill);
   vertical-align: 2px;
@@ -4174,7 +4178,7 @@ body {
 
 .settle-arrow {
   margin: 0 8px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .settle-amount {
@@ -4365,7 +4369,7 @@ body {
 }
 
 .balance-net.is-minus {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .ledger-members {
@@ -4399,7 +4403,7 @@ body {
 .member-self {
   font-size: 10px;
   letter-spacing: 0.08em;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .member-remove {
