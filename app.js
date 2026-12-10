@@ -105,6 +105,10 @@
 
   function applyTheme(theme) {
     document.documentElement.setAttribute("data-theme", theme);
+    const metaTheme = document.getElementById("themeColorMeta");
+    if (metaTheme) {
+      metaTheme.setAttribute("content", theme === "dark" ? "#000000" : "#ffffff");
+    }
     const icon = document.getElementById("themeIcon");
     if (!icon) return;
     if (theme === "dark") {
@@ -485,8 +489,8 @@
     const container = document.getElementById("phraseList");
     container.innerHTML = state.phrases
       .map(
-        (p) => `
-        <button class="phrase-btn" type="button" data-copy-jp="${escapeHtml(p.jp)}">
+        (p, idx) => `
+        <button class="phrase-btn" type="button" data-phrase-index="${idx}">
           <span class="phrase-jp">${escapeHtml(p.jp)}</span>
           <span class="phrase-sub">
             <span>${escapeHtml(p.zh)}</span>
@@ -496,6 +500,34 @@
       `
       )
       .join("");
+  }
+
+  function switchMobileTab(tabId) {
+    const sections = document.querySelectorAll("main > section[id]");
+    sections.forEach((sec) => {
+      sec.classList.toggle("is-mobile-active", sec.id === tabId);
+    });
+    document.querySelectorAll("#mobileTabbar .tab-item").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.tab === tabId);
+    });
+    if (window.innerWidth <= 768) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    } else {
+      const target = document.getElementById(tabId);
+      if (target) target.scrollIntoView({ behavior: "smooth" });
+    }
+  }
+
+  let activePhraseJp = "";
+
+  function openPhraseModal(index) {
+    const phrase = state.phrases[index];
+    if (!phrase) return;
+    activePhraseJp = phrase.jp;
+    document.getElementById("phraseModalJp").textContent = phrase.jp;
+    document.getElementById("phraseModalRomaji").textContent = phrase.romaji;
+    document.getElementById("phraseModalZh").textContent = phrase.zh;
+    openModal("phraseModal");
   }
 
   function renderAll() {
@@ -576,6 +608,30 @@
   // ---------- Event Binding ----------
 
   function bindEvents() {
+    // Mobile Bottom Tab Bar & Quick Action Shortcuts
+    const mobileTabbar = document.getElementById("mobileTabbar");
+    if (mobileTabbar) {
+      mobileTabbar.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-tab]");
+        if (!btn) return;
+        switchMobileTab(btn.dataset.tab);
+      });
+    }
+
+    document.querySelectorAll("[data-jump-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => switchMobileTab(btn.dataset.jumpTab));
+    });
+
+    const brandLink = document.querySelector(".brand");
+    if (brandLink) {
+      brandLink.addEventListener("click", (e) => {
+        if (window.innerWidth <= 768) {
+          e.preventDefault();
+          switchMobileTab("overview");
+        }
+      });
+    }
+
     // Theme Toggle
     document.getElementById("themeToggleBtn").addEventListener("click", () => {
       const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
@@ -593,6 +649,10 @@
       renderDayStrip();
       renderDayBanner();
       renderTimeline();
+      const activeEl = document.querySelector(`#dayStrip .day-pill[data-day-id="${activeDayId}"]`);
+      if (activeEl) {
+        activeEl.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      }
     });
 
     // Category Filter
@@ -684,6 +744,9 @@
       saveState();
       closeModal("stopModal");
       renderAll();
+      if (window.innerWidth <= 768) {
+        switchMobileTab("itinerary");
+      }
       showToast(editId ? "已更新行程" : `已新增至 Day ${targetDay.id}`);
     });
 
@@ -848,18 +911,25 @@
       showToast("已新增至清單");
     });
 
-    // Phrase Copy
-    document.getElementById("phraseList").addEventListener("click", async (e) => {
-      const btn = e.target.closest("[data-copy-jp]");
+    // Phrase Show-to-Staff Modal & Copy
+    document.getElementById("phraseList").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-phrase-index]");
       if (!btn) return;
-      const text = btn.dataset.copyJp;
-      try {
-        await navigator.clipboard.writeText(text);
-        showToast(`已複製：${text}`);
-      } catch {
-        showToast(text);
-      }
+      openPhraseModal(Number(btn.dataset.phraseIndex));
     });
+
+    const copyModalBtn = document.getElementById("phraseCopyModalBtn");
+    if (copyModalBtn) {
+      copyModalBtn.addEventListener("click", async () => {
+        if (!activePhraseJp) return;
+        try {
+          await navigator.clipboard.writeText(activePhraseJp);
+          showToast(`已複製：${activePhraseJp}`);
+        } catch {
+          showToast(activePhraseJp);
+        }
+      });
+    }
 
     // Export / Import / Reset
     document.getElementById("exportJsonBtn").addEventListener("click", () => {
@@ -931,8 +1001,17 @@
     sections.forEach((s) => observer.observe(s));
   }
 
+  // ---------- Offline PWA Registration ----------
+
+  function registerServiceWorker() {
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+  }
+
   // ---------- Init ----------
   initTheme();
   renderAll();
   bindEvents();
+  registerServiceWorker();
 })();

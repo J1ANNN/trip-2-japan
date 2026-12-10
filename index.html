@@ -2,12 +2,18 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>東京八日 — 極簡旅程指南 | Trip to Japan</title>
   <meta
     name="description"
     content="專為東京八天七夜自由行設計的極簡質感旅程指南，整合每日行程時間軸、日圓即時換算、預算管理、行前清單與實用旅遊資訊。"
   />
+  <meta name="theme-color" content="#ffffff" id="themeColorMeta" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="東京八日" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./assets/icon-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -63,7 +69,7 @@
 
   <main>
     <!-- Hero / Trip Overview -->
-    <section id="overview" class="hero">
+    <section id="overview" class="hero is-mobile-active">
       <div class="container">
         <div class="hero-header">
           <p class="hero-eyebrow" id="heroDateRange">2026 / 04 / 12 — 04 / 19</p>
@@ -89,6 +95,22 @@
               <span class="metric-label">行前準備</span>
               <span class="metric-value tabular" id="metricChecklist">0%</span>
             </div>
+          </div>
+
+          <!-- One-tap Mobile Quick Actions -->
+          <div class="mobile-quick-actions" aria-label="快捷入口">
+            <button class="quick-action-btn" type="button" data-jump-tab="itinerary">
+              <span class="quick-action-label">每日行程</span>
+              <span class="quick-action-sub">Day 1–8 路線</span>
+            </button>
+            <button class="quick-action-btn" type="button" data-jump-tab="budget">
+              <span class="quick-action-label">免稅試算</span>
+              <span class="quick-action-sub">日圓即時換算</span>
+            </button>
+            <button class="quick-action-btn" type="button" data-jump-tab="essentials">
+              <span class="quick-action-label">日語出示</span>
+              <span class="quick-action-sub">點餐結帳大字</span>
+            </button>
           </div>
         </div>
 
@@ -393,7 +415,7 @@
           <article class="essential-card">
             <div>
               <h3 class="card-title">實用日語卡</h3>
-              <p class="card-subtitle" style="margin-bottom: 0;">點擊卡片即可複製日文句子</p>
+              <p class="card-subtitle" style="margin-bottom: 0;">輕觸放大出示給店員，或一鍵複製</p>
             </div>
             <div id="phraseList" class="essential-list"></div>
           </article>
@@ -565,6 +587,74 @@
       </form>
     </div>
   </div>
+
+  <!-- Modal: Large Japanese Phrase Show Card (for showing to staff in Tokyo) -->
+  <div id="phraseModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="phraseModalJp">
+    <div class="modal-sheet phrase-sheet">
+      <div class="modal-header">
+        <span class="logistics-kicker">出示給店員</span>
+        <button class="icon-btn" type="button" data-close-modal="phraseModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="phrase-modal-body">
+        <p id="phraseModalJp" class="phrase-modal-jp"></p>
+        <p id="phraseModalRomaji" class="phrase-modal-romaji"></p>
+        <p id="phraseModalZh" class="phrase-modal-zh"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-close-modal="phraseModal">關閉</button>
+        <button id="phraseCopyModalBtn" class="btn btn-primary" type="button">複製日文</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Native iOS-Style Bottom Tab Bar (Mobile Only) -->
+  <nav id="mobileTabbar" class="mobile-tabbar" aria-label="手機底部導覽">
+    <button class="tab-item is-active" type="button" data-tab="overview" aria-label="總覽">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 10.5L12 3l9 7.5"></path>
+        <path d="M5 9.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"></path>
+      </svg>
+      <span>總覽</span>
+    </button>
+    <button class="tab-item" type="button" data-tab="itinerary" aria-label="行程">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4" width="18" height="18" rx="3"></rect>
+        <line x1="16" y1="2" x2="16" y2="6"></line>
+        <line x1="8" y1="2" x2="8" y2="6"></line>
+        <line x1="3" y1="10" x2="21" y2="10"></line>
+      </svg>
+      <span>行程</span>
+    </button>
+    <button class="tab-item" type="button" data-tab="budget" aria-label="匯率與預算">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 4l6 8 6-8"></path>
+        <line x1="12" y1="12" x2="12" y2="21"></line>
+        <line x1="7" y1="14" x2="17" y2="14"></line>
+        <line x1="7" y1="18" x2="17" y2="18"></line>
+      </svg>
+      <span>匯率</span>
+    </button>
+    <button class="tab-item" type="button" data-tab="checklist" aria-label="清單">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"></circle>
+        <polyline points="8.5 12.5 11 15 16 9.5"></polyline>
+      </svg>
+      <span>清單</span>
+    </button>
+    <button class="tab-item" type="button" data-tab="essentials" aria-label="實用資訊">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"></circle>
+        <line x1="12" y1="16" x2="12" y2="12"></line>
+        <line x1="12" y1="8" x2="12.01" y2="8"></line>
+      </svg>
+      <span>資訊</span>
+    </button>
+  </nav>
 
   <!-- Toast Feedback -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

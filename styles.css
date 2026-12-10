@@ -1505,7 +1505,49 @@ textarea.input-field {
 }
 
 /* ==========================================================================
-   Responsive Design
+   Phrase Show-to-Staff Modal & Mobile Quick Actions
+   ========================================================================== */
+
+.mobile-quick-actions {
+  display: none;
+}
+
+.phrase-modal-body {
+  padding: 36px 28px 32px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.phrase-modal-jp {
+  font-size: clamp(26px, 6.8vw, 36px);
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  word-break: keep-all;
+}
+
+.phrase-modal-romaji {
+  font-size: 14px;
+  color: var(--text-tertiary);
+}
+
+.phrase-modal-zh {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+
+/* Native iOS-Style Bottom Tab Bar (Hidden on Desktop) */
+.mobile-tabbar {
+  display: none;
+}
+
+/* ==========================================================================
+   Responsive Design (Mobile-First iPhone / iOS HIG Optimization)
    ========================================================================== */
 
 @media (max-width: 900px) {
@@ -1527,58 +1569,421 @@ textarea.input-field {
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 768px) {
+  body {
+    padding-bottom: calc(74px + env(safe-area-inset-bottom));
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .container {
+    padding: 0 18px;
+  }
+
+  /* Compact iOS Top Bar with Safe-Area Support */
+  .navbar {
+    height: auto;
+    min-height: calc(52px + env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .navbar-inner {
+    height: 52px;
+  }
+
+  .brand-meta {
+    display: none;
+  }
+
   .nav-links {
     display: none;
   }
 
+  /* Prevent iOS Safari Auto-Zoom on Inputs */
+  input,
+  select,
+  textarea,
+  .input-field,
+  .search-input,
+  .rate-input {
+    font-size: 16px !important;
+  }
+
+  .input-field,
+  .search-input {
+    height: 44px;
+  }
+
+  .btn {
+    min-height: 40px;
+    padding: 9px 16px;
+    font-size: 14px;
+  }
+
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  /* Native iOS Tab-View Mode: One Clean Screen per Tab */
+  main > section {
+    display: none;
+    animation: mobileFadeIn 0.22s var(--ease-apple);
+  }
+
+  main > section.is-mobile-active {
+    display: block;
+  }
+
+  @keyframes mobileFadeIn {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
   .hero {
-    padding: 44px 0 40px;
+    padding: 28px 0 32px;
+  }
+
+  .hero-header {
+    margin-bottom: 24px;
+  }
+
+  .hero-title {
+    font-size: 38px;
+    margin-bottom: 12px;
+  }
+
+  .hero-subtitle {
+    font-size: 16px;
+  }
+
+  .hero-metrics {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    align-items: start;
+    gap: 16px 20px;
+    margin-top: 22px;
+    padding-top: 18px;
+  }
+
+  .metric-value {
+    font-size: 17px;
+  }
+
+  .metric-sub {
+    display: block;
+    margin-left: 0;
+    margin-top: 1px;
+  }
+
+  /* Mobile Quick Actions */
+  .mobile-quick-actions {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 22px;
+  }
+
+  .quick-action-btn {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    padding: 12px 10px;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    transition: transform 0.15s var(--ease-apple), background-color 0.2s var(--ease-apple);
+  }
+
+  .quick-action-btn:active {
+    transform: scale(0.96);
+    background: var(--bg-control);
+  }
+
+  .quick-action-label {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+  }
+
+  .quick-action-sub {
+    font-size: 11px;
+    color: var(--text-tertiary);
+  }
+
+  .hero-media {
+    border-radius: var(--radius-lg);
+    margin-bottom: 16px;
   }
 
   .section {
-    padding: 56px 0;
+    padding: 28px 0 36px;
+  }
+
+  .section-subtle {
+    background: var(--bg-page);
+    border-top: none;
+    border-bottom: none;
+  }
+
+  .section-header {
+    margin-bottom: 20px;
+    gap: 12px;
+  }
+
+  .section-title {
+    font-size: 28px;
+  }
+
+  .section-desc {
+    font-size: 14px;
   }
 
   .logistics-grid {
     grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .logistics-card {
+    padding: 18px 20px;
+    border-radius: var(--radius-md);
+  }
+
+  /* Scroll-Snap Day Strip */
+  .day-strip {
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    padding: 5px;
+    border-radius: var(--radius-md);
+  }
+
+  .day-pill {
+    scroll-snap-align: center;
+    min-width: 96px;
+    padding: 10px 12px;
+  }
+
+  .day-banner {
+    border-radius: var(--radius-lg);
+  }
+
+  .day-banner-copy {
+    padding: 20px;
+    gap: 14px;
+  }
+
+  .day-stats {
+    flex-wrap: wrap;
+    gap: 6px 14px;
+  }
+
+  .day-stats span {
+    white-space: nowrap;
+  }
+
+  /* Single-row Swipeable Category Filter Pills */
+  .toolbar {
+    gap: 10px;
+  }
+
+  .filter-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    width: 100%;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .filter-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .filter-pill {
+    flex: 0 0 auto;
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+
+  .search-box {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  /* Mobile Timeline Cards */
+  .timeline {
+    border-radius: var(--radius-lg);
   }
 
   .timeline-item {
-    grid-template-columns: 26px 1fr;
-    gap: 10px 12px;
-    padding: 16px 18px;
+    grid-template-columns: 30px 1fr;
+    gap: 6px 12px;
+    padding: 16px;
+  }
+
+  .check-circle {
+    width: 26px;
+    height: 26px;
   }
 
   .stop-time {
     grid-column: 2;
-    font-size: 12px;
-    color: var(--text-tertiary);
-    padding-top: 0;
+    font-size: 13px;
+    color: var(--accent);
+    padding-top: 2px;
   }
 
   .stop-body {
     grid-column: 2;
   }
 
+  .stop-map-link {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
+    font-size: 13px;
+    margin-top: 4px;
+  }
+
   .stop-actions {
     grid-column: 2;
-    justify-content: flex-start;
+    justify-content: flex-end;
+    margin-top: 4px;
+  }
+
+  /* Surface Cards */
+  .surface-card,
+  .checklist-shell,
+  .essential-card {
+    padding: 20px;
+    border-radius: var(--radius-lg);
+  }
+
+  .converter-input {
+    font-size: 32px !important;
+  }
+
+  .chip {
+    padding: 8px 14px;
+    font-size: 13px;
   }
 
   .checklist-grid {
     grid-template-columns: 1fr;
   }
 
+  .check-row {
+    padding: 14px 2px;
+  }
+
+  .checklist-add {
+    flex-direction: column;
+  }
+
+  .checklist-add select {
+    max-width: none !important;
+  }
+
   .inline-form {
     grid-template-columns: 1fr 1fr;
   }
 
+  .inline-form #expenseNameInput {
+    grid-column: span 2;
+  }
+
   .inline-form .btn {
     grid-column: span 2;
+    height: 44px;
+  }
+
+  .phrase-btn {
+    padding: 14px;
+  }
+
+  .phrase-jp {
+    font-size: 16px;
+  }
+
+  .footer {
+    padding: 24px 0 32px;
+  }
+
+  /* iOS Bottom Sheet Modals */
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal-sheet {
+    max-width: 100%;
+    border-radius: 24px 24px 0 0;
+    border-bottom: none;
+    padding-bottom: env(safe-area-inset-bottom);
+    transform: translateY(100%);
+  }
+
+  .modal-backdrop.is-open .modal-sheet {
+    transform: translateY(0);
   }
 
   .form-row {
     grid-template-columns: 1fr;
   }
+
+  /* Toast sits cleanly above the iOS Bottom Tab Bar */
+  .toast {
+    bottom: calc(82px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 32px);
+    text-align: center;
+  }
+
+  /* Native iOS Frosted Bottom Tab Bar */
+  .mobile-tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 200;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    background: var(--bg-glass);
+    backdrop-filter: saturate(180%) blur(24px);
+    -webkit-backdrop-filter: saturate(180%) blur(24px);
+    border-top: 1px solid var(--border-hairline);
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+  }
+
+  .tab-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 48px;
+    color: var(--text-tertiary);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    transition: color 0.18s var(--ease-apple), transform 0.12s var(--ease-apple);
+  }
+
+  .tab-item:active {
+    transform: scale(0.92);
+  }
+
+  .tab-item.is-active {
+    color: var(--accent);
+    font-weight: 600;
+  }
 }
+

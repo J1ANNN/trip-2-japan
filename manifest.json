@@ -1,0 +1,24 @@
+{
+  "name": "東京八日 — 極簡旅程指南",
+  "short_name": "東京八日",
+  "description": "專為手機與旅途打造的 Apple 簡約風東京 8 日自由行指南",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
+  "icons": [
+    {
+      "src": "./assets/icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
