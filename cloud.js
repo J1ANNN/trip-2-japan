@@ -26,13 +26,13 @@ function setStatus(next, extra = {}) {
   if (tripApp) tripApp.setCloudStatus(status);
 }
 
-// On Firebase Hosting (<project>.web.app / .firebaseapp.com) sign-in can run
-// on the page's own domain. Same-origin auth avoids Safari's third-party
-// storage blocking, which is what breaks Google sign-in in iPhone PWAs.
+// Keep the default authDomain (<project>.firebaseapp.com) so Google OAuth
+// works out of the box without manually registering <project>.web.app in
+// Google Cloud Console. Opening the site via <project>.firebaseapp.com still
+// runs same-origin auth, which avoids Safari's third-party storage blocking
+// in iPhone home-screen PWAs.
 function resolveConfig(config) {
-  const host = location.hostname;
-  const ownHosts = [`${config.projectId}.web.app`, `${config.projectId}.firebaseapp.com`];
-  return ownHosts.includes(host) ? { ...config, authDomain: host } : config;
+  return config;
 }
 
 function isStandalone() {

@@ -20,7 +20,7 @@
 
 | 網址 | 部署方式 | 說明 |
 | --- | --- | --- |
-| **https://trip-2-japan.web.app** | Firebase Hosting（推薦） | 合併進 `main` 後由 GitHub Actions 自動部署；Google 登入與網站同網域，iPhone 主畫面 App 登入最穩定 |
+| **https://trip-2-japan.firebaseapp.com**（亦可用 `trip-2-japan.web.app`） | Firebase Hosting（推薦） | 合併進 `main` 後由 GitHub Actions 自動部署；使用 `.firebaseapp.com` 時 Google 登入與網站同網域，iPhone 主畫面 App 登入最穩定 |
 | https://j1annn.github.io/trip-2-japan/ | GitHub Pages | Settings → Pages → `Deploy from a branch`、`main` / `/ (root)`，合併後自動更新 |
 
 ### Firebase Hosting 自動部署（一次性設定）
@@ -51,7 +51,7 @@ firebase deploy --only hosting,firestore:rules
 
 ### iPhone 加入主畫面
 
-用 Safari 開 **https://trip-2-japan.web.app** → 分享 → **加入主畫面**，即可像原生 App 一樣全螢幕使用並支援離線瀏覽。
+用 Safari 開 **https://trip-2-japan.firebaseapp.com** → 分享 → **加入主畫面**，即可像原生 App 一樣全螢幕使用並支援離線瀏覽。
 
 ## Firebase 雲端同步設定（約 10 分鐘，一次就好）
 
@@ -71,5 +71,5 @@ firebase deploy --only hosting,firestore:rules
 - **離線時**：照常記帳與修改，資料會先存本機，恢復連線後自動上傳。
 - **資料位置**：Firestore `users/{你的 uid}/trips/tokyo-2027`，整份旅程以 JSON 字串存在 `stateJson` 欄位。
 - `firebase-config.js` 裡的值本來就會出現在前端，不是密碼；資料安全靠第 5、7 步的授權網域與安全規則。
-- iPhone「加入主畫面」的全螢幕 App 請使用 **trip-2-japan.web.app** 網址：在這個網址登入會直接在同一網域完成，不受 Safari 阻擋第三方 Cookie 影響。從 GitHub Pages 網址加入主畫面時，偶爾會無法跳出登入視窗。
+- iPhone「加入主畫面」的全螢幕 App 建議使用 **trip-2-japan.firebaseapp.com** 網址：在這個網址登入會直接在同一網域完成，不受 Safari 阻擋第三方 Cookie 影響。從 `.web.app` 或 GitHub Pages 網址加入主畫面時，偶爾會無法跳出登入視窗。
 
