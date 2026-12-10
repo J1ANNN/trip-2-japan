@@ -3839,11 +3839,66 @@ body {
   grid-column: span 2;
 }
 
-.ledger-split {
+.ledger-f-note {
   grid-column: span 2;
+}
+
+.ledger-split {
+  grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+.form-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.form-label-optional {
+  margin-left: 6px;
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+.amount-hint {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.amount-field {
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
   gap: 6px;
+}
+
+.amount-currency {
+  padding: 0 6px 0 10px;
+  font-weight: 600;
+}
+
+.ledger-split-quick {
+  display: inline-flex;
+  gap: 12px;
+}
+
+.ledger-split-quick button {
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.ledger-split-quick button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ledger-split-hint {
+  font-size: 12px;
+  color: var(--text-tertiary);
 }
 
 .ledger-chips {
@@ -3923,20 +3978,27 @@ body {
 .ledger-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: 12px 0;
+  padding: 12px 8px;
+  margin: 0 -8px;
+  width: calc(100% + 16px);
+  text-align: left;
   border-bottom: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  transition: background-color 0.18s var(--ease-apple);
 }
 
 .ledger-row:last-child {
   border-bottom: none;
 }
 
-.ledger-row.is-editing {
-  box-shadow: inset 2px 0 0 var(--accent);
-  padding-left: 12px;
-  background: var(--accent-soft);
+.ledger-row:hover,
+.ledger-row:focus-visible {
+  background: var(--bg-control);
+}
+
+.ledger-row:active {
+  background: var(--bg-control-hover);
 }
 
 .ledger-row-main {
@@ -3945,7 +4007,6 @@ body {
   gap: 2px;
   min-width: 0;
   flex: 1;
-  text-align: left;
 }
 
 .ledger-row-title {
@@ -3954,14 +4015,110 @@ body {
   color: var(--text-primary);
 }
 
-.ledger-row-main:hover .ledger-row-title {
-  color: var(--accent);
-}
-
 .ledger-row-meta {
   font-size: 12px;
   letter-spacing: 0.02em;
   color: var(--text-tertiary);
+}
+
+.ledger-row-note {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ledger-row-amount {
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.ledger-row-chevron {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  opacity: 0.7;
+}
+
+.ledger-row.is-settle .ledger-row-title {
+  color: var(--text-secondary);
+}
+
+.ledger-row.is-settle .expense-jpy {
+  color: var(--green);
+}
+
+.ledger-day-tag {
+  margin-left: 8px;
+  padding: 1px 7px;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  vertical-align: 2px;
+}
+
+.ledger-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.ledger-list-head .ledger-block-title {
+  margin-bottom: 0;
+}
+
+.ledger-list-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.ledger-toolbar {
+  display: flex;
+  gap: 8px;
+}
+
+.ledger-search {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ledger-member-filter {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 150px;
+  height: 36px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-elevated);
+}
+
+.filter-pill-count {
+  margin-left: 5px;
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+.ledger-filter-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.ledger-filter-summary .btn {
+  padding: 2px 6px;
+  font-size: 12.5px;
 }
 
 .ledger-side {
@@ -3999,9 +4156,9 @@ body {
 }
 
 .settle-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
   padding: 10px 14px;
   margin-bottom: 6px;
@@ -4034,6 +4191,137 @@ body {
   font-size: 11px;
   font-weight: 400;
   color: var(--text-tertiary);
+}
+
+.settle-done-btn {
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  transition: all 0.2s var(--ease-apple);
+}
+
+.settle-done-btn:hover {
+  border-color: var(--green);
+  color: var(--green);
+  background: var(--green-soft);
+}
+
+.ledger-add-settle {
+  margin-top: 4px;
+  padding-left: 0;
+  font-size: 13px;
+}
+
+.ledger-add-settle:hover {
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Spending breakdown (花費分析): one series per group, direct labels */
+.stat-figures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.stat-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-page);
+  border: 1px solid var(--border-hairline);
+  min-width: 0;
+}
+
+.stat-figure-label {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stat-figure-value {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.stat-note {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  margin-bottom: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stat-group-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin: 4px 0 8px;
+}
+
+.stat-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-bottom: 14px;
+}
+
+.stat-bars:last-child {
+  margin-bottom: 0;
+}
+
+.stat-bar-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
+.stat-bar-name {
+  color: var(--text-primary);
+}
+
+.stat-bar-value {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.stat-bar-pct {
+  display: inline-block;
+  min-width: 34px;
+  margin-left: 6px;
+  text-align: right;
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+.stat-bar-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-control);
+  overflow: hidden;
+}
+
+.stat-bar-fill {
+  height: 100%;
+  min-width: 2px;
+  border-radius: 3px;
+  background: var(--text-secondary);
 }
 
 .balance-row {
@@ -4172,31 +4460,47 @@ body {
   }
 
   .ledger-f-title,
-  .ledger-f-date,
+  .ledger-f-amount,
+  .ledger-f-note,
   .ledger-split {
     grid-column: 1 / -1;
   }
 
-  /* Mobile order: 項目 / 金額・分類 / 日期 / 誰付・付款方式 / 分攤 */
-  .ledger-f-cat {
-    order: 1;
-  }
-
-  .ledger-f-date {
-    order: 2;
-  }
-
-  .ledger-form-grid > .form-group:not(.ledger-f-title):not(.ledger-f-amount):not(.ledger-f-cat):not(.ledger-f-date) {
-    order: 3;
-  }
-
-  .ledger-split {
-    order: 4;
-  }
-
+  /* Mobile order: 項目 / 金額 / 日期・分類 / 誰付・付款方式 / 備註 / 分攤 */
   .ledger-f-title,
   .ledger-f-amount {
     order: 0;
+  }
+
+  .ledger-f-date,
+  .ledger-f-cat {
+    order: 2;
+  }
+
+  .ledger-f-date .input-field {
+    padding: 0 8px;
+  }
+
+  .ledger-f-paid,
+  .ledger-f-method {
+    order: 3;
+  }
+
+  .ledger-f-note {
+    order: 4;
+  }
+
+  .ledger-split {
+    order: 5;
+  }
+
+  .ledger-cat-filter {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .ledger-member-filter {
+    max-width: 128px;
   }
 
   .ledger-form-actions .btn {
@@ -4211,5 +4515,66 @@ body {
   .member-name {
     padding-top: 7px;
     padding-bottom: 7px;
+  }
+}
+
+/* Edit sheets (記帳 / 還款 / 固定支出) */
+.sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 12px;
+}
+
+.sheet-span-2 {
+  grid-column: 1 / -1;
+}
+
+.sheet-grid .ledger-split {
+  grid-column: 1 / -1;
+}
+
+.sheet-lead {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.sheet-stamp {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+
+.sheet-stamp:empty {
+  display: none;
+}
+
+.modal-footer-start {
+  margin-right: auto;
+}
+
+/* Budget overview: fixed expenses open an edit sheet */
+.expense-edit {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 4px 8px;
+  margin: -4px -8px;
+  border-radius: var(--radius-sm);
+  transition: background-color 0.18s var(--ease-apple);
+}
+
+.expense-edit:hover,
+.expense-edit:focus-visible {
+  background: var(--bg-control);
+}
+
+@media (max-width: 768px) {
+  .modal-footer {
+    flex-wrap: wrap;
+  }
+
+  .sheet-grid .ledger-chip {
+    padding: 8px 14px;
+    font-size: 14px;
   }
 }
