@@ -26,6 +26,19 @@ function setStatus(next, extra = {}) {
   if (tripApp) tripApp.setCloudStatus(status);
 }
 
+// On Firebase Hosting (<project>.web.app / .firebaseapp.com) sign-in can run
+// on the page's own domain. Same-origin auth avoids Safari's third-party
+// storage blocking, which is what breaks Google sign-in in iPhone PWAs.
+function resolveConfig(config) {
+  const host = location.hostname;
+  const ownHosts = [`${config.projectId}.web.app`, `${config.projectId}.firebaseapp.com`];
+  return ownHosts.includes(host) ? { ...config, authDomain: host } : config;
+}
+
+function isStandalone() {
+  return window.navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+}
+
 function isConfigured(config) {
   return Boolean(config && config.apiKey && config.projectId && config.appId);
 }
@@ -101,11 +114,12 @@ function describeError(err) {
 async function main() {
   if (!tripApp) return;
 
-  const config = window.FIREBASE_CONFIG;
-  if (!isConfigured(config)) {
+  if (!isConfigured(window.FIREBASE_CONFIG)) {
     setStatus("disabled");
     return;
   }
+  const config = resolveConfig(window.FIREBASE_CONFIG);
+  const sameOriginAuth = config.authDomain === location.hostname;
 
   setStatus("loading");
 
@@ -307,6 +321,11 @@ async function main() {
   async function signIn() {
     const provider = new authMod.GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
+    // Home-screen apps cannot open popups reliably; a same-origin redirect works.
+    if (sameOriginAuth && isStandalone()) {
+      await authMod.signInWithRedirect(auth, provider);
+      return;
+    }
     try {
       await authMod.signInWithPopup(auth, provider);
     } catch (err) {

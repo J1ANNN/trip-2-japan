@@ -2,7 +2,7 @@
    Tokyo 8 Days — Offline-First Service Worker
    ========================================================================== */
 
-const CACHE_NAME = "tokyo-8-days-v18";
+const CACHE_NAME = "tokyo-8-days-v19";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -58,6 +58,10 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (url.origin !== self.location.origin) return;
+
+  // Firebase Hosting reserved paths (Google sign-in handler, SDK init):
+  // always straight to the network, never cached.
+  if (url.pathname.startsWith("/__/")) return;
 
   event.respondWith(
     caches.match(event.request).then((cached) => {

@@ -14,10 +14,44 @@
 - **東京實用資訊與大字日語卡**：Apple Wallet Suica、機場特快指南、免稅與緊急聯絡，點擊日語卡片即可**放大出示給店員**或一鍵複製。
 - **本機自動儲存與 JSON 備份**：所有編輯一律先保存於瀏覽器 `localStorage`（未設定 Firebase 時就只存本機），並可隨時匯出／匯入 JSON 備份檔。
 
-## 手機免帶電腦最佳使用方式（推薦）
+## 網址與部署
 
-1. 前往 GitHub 倉庫 **Settings → Pages**，將 Source 設為 `Deploy from a branch` 並選擇 `main` / `/ (root)`，即可取得專屬線上網址（`https://j1annn.github.io/trip-2-japan/`）。
-2. 在 iPhone 使用 Safari 開啟該網址 → 點擊底部 **分享圖示** → **加入主畫面**，即可像原生 App 一樣全螢幕使用，並支援離線瀏覽。
+網站有兩個網址，內容相同、資料都同步到同一個 Firebase：
+
+| 網址 | 部署方式 | 說明 |
+| --- | --- | --- |
+| **https://trip-2-japan.web.app** | Firebase Hosting（推薦） | 合併進 `main` 後由 GitHub Actions 自動部署；Google 登入與網站同網域，iPhone 主畫面 App 登入最穩定 |
+| https://j1annn.github.io/trip-2-japan/ | GitHub Pages | Settings → Pages → `Deploy from a branch`、`main` / `/ (root)`，合併後自動更新 |
+
+### Firebase Hosting 自動部署（一次性設定）
+
+需要一台有 [Node.js](https://nodejs.org/) 的電腦，在終端機執行：
+
+```bash
+npm install -g firebase-tools
+firebase login
+git clone https://github.com/J1ANNN/trip-2-japan.git && cd trip-2-japan
+firebase init hosting:github
+```
+
+`firebase init hosting:github` 的問題這樣回答：
+
+- GitHub 倉庫：`J1ANNN/trip-2-japan`
+- 部署前要跑 build script？**No**
+- 合併 PR 時自動部署到正式網站？**Yes**，分支 `main`
+- 詢問是否覆蓋 `.github/workflows/` 裡的檔案：**No**（倉庫已附好）
+
+它會在 GitHub 建立 `FIREBASE_SERVICE_ACCOUNT_TRIP_2_JAPAN` 這個 secret。接著做第一次部署（同時發布 Firestore 安全規則）：
+
+```bash
+firebase deploy --only hosting,firestore:rules
+```
+
+之後每次合併進 `main` 都會自動部署；每個 PR 也會得到一個 7 天有效的預覽網址（預覽網址無法 Google 登入，只供瀏覽）。
+
+### iPhone 加入主畫面
+
+用 Safari 開 **https://trip-2-japan.web.app** → 分享 → **加入主畫面**，即可像原生 App 一樣全螢幕使用並支援離線瀏覽。
 
 ## Firebase 雲端同步設定（約 10 分鐘，一次就好）
 
@@ -27,9 +61,9 @@
 2. **新增網頁應用程式**：專案總覽 → 點 `</>` 新增網頁應用程式（不用勾 Hosting）→ 複製畫面上的 `firebaseConfig` 物件。
 3. **填入設定**：打開 `firebase-config.js`，把 `window.FIREBASE_CONFIG = null;` 換成剛剛複製的物件（檔案內有範例格式），commit 推上 `main`。
 4. **啟用 Google 登入**：Build → Authentication → 開始使用 → 登入方式 → 啟用 **Google**。
-5. **授權網域**：Authentication → 設定 → 授權網域 → 新增 `j1annn.github.io`（`localhost` 預設已在清單內）。
+5. **授權網域**：Authentication → 設定 → 授權網域 → 新增 `j1annn.github.io`（`trip-2-japan.web.app`、`trip-2-japan.firebaseapp.com` 與 `localhost` 預設已在清單內）。
 6. **建立資料庫**：Build → Firestore Database → 建立資料庫（地區建議選 `asia-northeast1` 東京）→ 以**正式版模式**開始。
-7. **安全規則**：Firestore → 規則，把本倉庫 `firestore.rules` 的內容整段貼上並**發布**。規則只允許登入者讀寫自己 `users/{uid}` 底下的資料；如果想鎖成只有你的 Google 帳號能用，檔案內有附註解掉的寫法。
+7. **安全規則**：Firestore → 規則，把本倉庫 `firestore.rules` 的內容整段貼上並**發布**（或用上方的 `firebase deploy --only hosting,firestore:rules` 一併發布）。規則只允許登入者讀寫自己 `users/{uid}` 底下的資料；如果想鎖成只有你的 Google 帳號能用，檔案內有附註解掉的寫法。
 
 完成後重新開啟網頁 → 點右上角雲朵 → **使用 Google 登入**。
 
@@ -37,5 +71,5 @@
 - **離線時**：照常記帳與修改，資料會先存本機，恢復連線後自動上傳。
 - **資料位置**：Firestore `users/{你的 uid}/trips/tokyo-2027`，整份旅程以 JSON 字串存在 `stateJson` 欄位。
 - `firebase-config.js` 裡的值本來就會出現在前端，不是密碼；資料安全靠第 5、7 步的授權網域與安全規則。
-- iPhone「加入主畫面」的全螢幕 App 偶爾無法跳出 Google 登入視窗；遇到時先在 Safari 分頁裡登入使用，或刪除主畫面圖示後重新加入再試。
+- iPhone「加入主畫面」的全螢幕 App 請使用 **trip-2-japan.web.app** 網址：在這個網址登入會直接在同一網域完成，不受 Safari 阻擋第三方 Cookie 影響。從 GitHub Pages 網址加入主畫面時，偶爾會無法跳出登入視窗。
 

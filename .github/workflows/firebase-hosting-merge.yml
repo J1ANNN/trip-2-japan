@@ -1,0 +1,36 @@
+# Deploy to Firebase Hosting (https://trip-2-japan.web.app) on every push to main.
+# Needs the repository secret FIREBASE_SERVICE_ACCOUNT_TRIP_2_JAPAN, which
+# `firebase init hosting:github` creates (see README). Until it exists the
+# deploy step is skipped instead of failing.
+name: Deploy to Firebase Hosting
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: firebase-hosting-live
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      HAS_FIREBASE_SECRET: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TRIP_2_JAPAN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Skip (secret not set yet)
+        if: env.HAS_FIREBASE_SECRET != 'true'
+        run: echo "::notice::FIREBASE_SERVICE_ACCOUNT_TRIP_2_JAPAN is not set yet; run 'firebase init hosting:github' (see README) and re-run this workflow."
+
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        if: env.HAS_FIREBASE_SECRET == 'true'
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TRIP_2_JAPAN }}
+          channelId: live
+          projectId: trip-2-japan
