@@ -147,7 +147,7 @@ window.DEFAULT_TRIP_DATA = {
           time: "08:00",
           title: "新宿搭高速巴士前往河口湖",
           category: "transit",
-          note: "河口湖不租車，全程大眾運輸、巴士、必要時計程車。📌 待辦：12/8 開放訂票（去程與 1/9 回程一併預訂）。",
+          note: "河口湖不租車，全程大眾運輸、巴士、必要時計程車。📌 待辦：12/8 開放訂 1/8 新宿→河口湖去程巴士（1/9 回程另訂河口湖直達秋葉原班次）。",
           transit: "新宿高速巴士總站（Busta 新宿）→ 河口湖（約 2 小時）",
           cost: 2200,
           mapQuery: "Busta Shinjuku Express Bus Terminal",
@@ -194,7 +194,7 @@ window.DEFAULT_TRIP_DATA = {
       shortTitle: "日出→淺草",
       title: "大池公園日出、忍野八海與轉戰淺草",
       area: "河口湖 · 忍野八海 → 淺草（晚間改 2 人行）",
-      summary: "清晨 6:25 出門拍富士山日出、上午走訪忍野八海；下午與 4 人團搭同班巴士回新宿後脫隊，自行扛行李轉車至淺草與朋友會合。",
+      summary: "清晨 6:25 出門拍富士山日出、上午走訪忍野八海；下午與 4 人團分開搭高速巴士直達秋葉原，再轉筑波快線至淺草（免經新宿、免 JR 轉乘），行李自己扛並與朋友會合。",
       photo: "",
       stops: [
         {
@@ -233,10 +233,10 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d4-4",
           time: "14:30",
-          title: "搭高速巴士返回新宿（與 4 人團同班）",
+          title: "搭高速巴士從河口湖直達秋葉原",
           category: "transit",
-          note: "回程巴士票須於 12/8 一併預訂，與 4 人團搭同班回新宿。抵達新宿後脫隊，行李自己扛（不使用宅配）。",
-          transit: "河口湖 → 新宿高速巴士（約 2 小時）",
+          note: "下午搭高速巴士直達秋葉原（約 2 小時 15 分，約 ¥2,200，與 4 人團分開搭）；Fuji Express、VIP Liner 皆有營運，1 月班次需查時刻表與訂票。行李自己扛，不使用宅配。",
+          transit: "河口湖 → 秋葉原高速巴士（約 2 小時 15 分，Fuji Express / VIP Liner）",
           cost: 2200,
           mapQuery: "Kawaguchiko Station Japan",
           done: false
@@ -244,11 +244,11 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d4-5",
           time: "17:00",
-          title: "新宿 → 秋葉原 → 筑波快線至淺草",
+          title: "秋葉原轉筑波快線（TX）至淺草",
           category: "transit",
-          note: "新宿→秋葉原兩路線轉乘次數相同、差約 9 分：① 山手線內回り（約 29 分，經日暮里，可與住日暮里的朋友同行）② 中央・總武線各駅停車往千葉/西船橋方向（約 20 分，⚠️勿搭橘色中央快速）。秋葉原 JR→TX 筑波快線月台在地下深處，務必預留 8–10 分鐘轉乘。",
-          transit: "JR（山手線內回り / 中央總武線各停）→ 秋葉原轉 TX 筑波快線 → 淺草",
-          cost: 450,
+          note: "不用經新宿、不用 JR 轉乘！抵達秋葉原後直接轉搭筑波快線到淺草（TX 月台在地下深處，扛行李預留移動時間）；行李自己扛，不使用宅配。",
+          transit: "筑波快線（TX）秋葉原 → 淺草",
+          cost: 210,
           mapQuery: "Tsukuba Express Asakusa Station Tokyo",
           done: false
         },
@@ -493,7 +493,7 @@ window.DEFAULT_TRIP_DATA = {
     { id: "e4", name: "Suica 市區電車與巴士預估", category: "交通", jpy: 10000 }
   ],
   checklist: [
-    { id: "c1", category: "行前待辦", text: "12/8 訂票：1/8 新宿→河口湖高速巴士＆1/9 回程（與 4 人團同班）", done: false },
+    { id: "c1", category: "行前待辦", text: "12/8 訂 1/8 新宿→河口湖去程巴士；並查 1/9 河口湖→秋葉原直達巴士 1 月時刻表與訂票（Fuji Express / VIP Liner）", done: false },
     { id: "c2", category: "行前待辦", text: "12/28 0:00 JST（台灣 12/27 23:00）搶 1/11 澀谷 Sky 日落時段（出發前至官網確認開賣日）", done: false },
     { id: "c3", category: "行前待辦", text: "查證 Mi-HOTEL ASAKUSA 確切地址、入住時間與最近車站", done: false },
     { id: "c4", category: "行前待辦", text: "查證東京新宿區 NUTS 酒店確切位置（評估 1/6 晚步行宵夜範圍）", done: false },
