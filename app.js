@@ -144,7 +144,7 @@
     syncLeafletBasemap();
     const metaTheme = document.getElementById("themeColorMeta");
     if (metaTheme) {
-      metaTheme.setAttribute("content", theme === "dark" ? "#000000" : "#ffffff");
+      metaTheme.setAttribute("content", theme === "dark" ? "#12110f" : "#f7f4ee");
     }
     const icon = document.getElementById("themeIcon");
     if (!icon) return;
@@ -725,7 +725,7 @@
 
     if (coords.length > 1) {
       window.L.polyline(coords, {
-        color: "#0071e3",
+        color: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#a63d26",
         weight: 3,
         opacity: 0.72,
         dashArray: "6 6",
