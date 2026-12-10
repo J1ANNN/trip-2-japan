@@ -1776,9 +1776,11 @@
     loading: "連線中…",
     unavailable: "雲端暫時無法使用",
     "signed-out": "未登入",
-    syncing: "同步中…",
+    connecting: "正在連線雲端…",
+    syncing: "正在上傳修改…",
     synced: "已同步",
-    offline: "離線中，恢復連線後自動同步",
+    stalled: "連不到雲端資料庫",
+    offline: "離線中",
     error: "同步發生錯誤"
   };
 
@@ -1795,7 +1797,7 @@
     const footer = document.getElementById("footerSyncText");
     if (footer) {
       footer.textContent =
-        status === "synced" || status === "syncing" || status === "offline"
+        status === "synced" || status === "syncing" || status === "connecting" || status === "offline"
           ? "東京八日旅程指南 · 已與 Firebase 雲端同步，本機也保留一份"
           : "東京八日旅程指南 · 所有修改自動儲存於本機瀏覽器";
     }
@@ -1814,6 +1816,18 @@
       detail = `<p class="cloud-note">${escapeHtml(cloudInfo.message || "雲端模組無法載入，可能是目前離線。")}修改會先存在本機，恢復連線後重新開啟即可同步。</p>`;
     } else if (status === "signed-out") {
       detail = `<p class="cloud-note">用 Google 帳號登入後，行程、勾選進度、預算、清單與記帳都會同步到你的 Firebase，換手機或電腦也看得到。</p>`;
+    } else if (status === "connecting") {
+      detail = `<p class="cloud-note">已登入，正在向雲端確認最新的資料，通常幾秒內就會變成「已同步」。這段期間照常使用沒關係，修改會先存在這台裝置。</p>`;
+    } else if (status === "syncing") {
+      detail = `<p class="cloud-note">剛才的修改已存在這台裝置，正在上傳到雲端。</p>`;
+    } else if (status === "synced") {
+      detail = `<p class="cloud-note">這台裝置和雲端是同一份資料。在其他手機或電腦用同一個 Google 帳號登入，就會看到一樣的行程與記帳，任一邊修改都會自動更新到另一邊。</p>`;
+    } else if (status === "offline") {
+      detail = `<p class="cloud-note">目前沒有網路。修改會先存在這台裝置，恢復連線後自動上傳。</p>`;
+    } else if (status === "stalled") {
+      detail = `
+        <p class="cloud-note is-error">${escapeHtml(cloudInfo.message || "雲端資料庫一直沒有回應。")}</p>
+        <p class="cloud-note">你的修改都已存在這台裝置，不會遺失；連上之後會自動上傳。可以按「重新連線」再試一次。</p>`;
     } else if (status === "error") {
       detail = `<p class="cloud-note is-error">${escapeHtml(cloudInfo.message || "請稍後再試。")}</p>`;
     }
@@ -1822,7 +1836,7 @@
       <div class="cloud-status-line">
         <span class="cloud-dot" data-status="${escapeHtml(status)}"></span>
         <span class="cloud-status-text">${escapeHtml(text)}</span>
-        ${lastSync && (status === "synced" || status === "offline") ? `<span class="cloud-last tabular">上次同步 ${escapeHtml(lastSync)}</span>` : ""}
+        ${lastSync && user ? `<span class="cloud-last tabular">上次和雲端同步：${escapeHtml(lastSync)}</span>` : ""}
       </div>
       ${
         user
@@ -1843,6 +1857,7 @@
     const canSignIn = status === "signed-out" || (status === "error" && !user);
     signInBtn.hidden = !canSignIn;
     signOutBtn.hidden = !user;
+    document.getElementById("cloudReconnectBtn").hidden = !(user && (status === "stalled" || status === "error"));
   }
 
   // ---------- Rendering: Checklist ----------
@@ -2826,6 +2841,12 @@
         window.TripCloud.signIn();
       } else {
         showToast("雲端模組尚未就緒");
+      }
+    });
+
+    document.getElementById("cloudReconnectBtn").addEventListener("click", () => {
+      if (window.TripCloud && typeof window.TripCloud.reconnect === "function") {
+        window.TripCloud.reconnect();
       }
     });
 

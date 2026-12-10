@@ -2259,10 +2259,12 @@ textarea.input-field {
     padding: 24px 0 32px;
   }
 
-  /* iOS Bottom Sheet Modals */
+  /* iOS Bottom Sheet Modals (dim only: a full-screen blur makes sheets stutter on iPhone) */
   .modal-backdrop {
     align-items: flex-end;
     padding: 0;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
   .modal-sheet {
@@ -3603,6 +3605,7 @@ body {
 }
 
 .cloud-btn[data-status="syncing"] .cloud-btn-dot,
+.cloud-btn[data-status="connecting"] .cloud-btn-dot,
 .cloud-btn[data-status="loading"] .cloud-btn-dot {
   opacity: 1;
   background: var(--gold);
@@ -3615,7 +3618,8 @@ body {
   background: var(--text-tertiary);
 }
 
-.cloud-btn[data-status="error"] .cloud-btn-dot {
+.cloud-btn[data-status="error"] .cloud-btn-dot,
+.cloud-btn[data-status="stalled"] .cloud-btn-dot {
   opacity: 1;
   background: var(--red);
 }
@@ -3664,11 +3668,13 @@ body {
 }
 
 .cloud-dot[data-status="syncing"],
+.cloud-dot[data-status="connecting"],
 .cloud-dot[data-status="loading"] {
   background: var(--gold);
 }
 
-.cloud-dot[data-status="error"] {
+.cloud-dot[data-status="error"],
+.cloud-dot[data-status="stalled"] {
   background: var(--red);
 }
 

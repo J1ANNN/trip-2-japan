@@ -17,6 +17,8 @@ const TRIP_DOC_ID = "tokyo-2027";
 const META_KEY = "trip2japan_cloud_meta_v1";
 const BACKUP_KEY = "trip2japan_state_backup_v1";
 const PUSH_DELAY_MS = 700;
+// If the server has not answered by then, ask it directly and show why.
+const STALL_MS = 12000;
 
 const tripApp = window.TripApp;
 let status = { status: "loading", user: null, lastSyncedAt: null, message: "" };
@@ -106,7 +108,11 @@ function describeError(err) {
     "auth/popup-closed-by-user": "已取消登入。",
     "auth/invalid-api-key": "firebase-config.js 的 apiKey 不正確。",
     "permission-denied": "Firestore 拒絕存取：請確認已發布 firestore.rules 的安全規則。",
-    unavailable: "暫時連不到 Firestore，恢復連線後會自動同步。"
+    unavailable:
+      "連不到雲端資料庫。若網路正常，最常見的原因是 Firebase 專案還沒建立 Firestore 資料庫（Firebase Console → Build → Firestore Database → 建立資料庫）。",
+    "not-found": "Firebase 專案裡找不到 Firestore 資料庫：請到 Firebase Console → Build → Firestore Database 建立（名稱維持預設）。",
+    "failed-precondition": "Firestore 資料庫無法使用：請確認建立的是 Firestore「原生模式」資料庫。",
+    "deadline-exceeded": "雲端資料庫回應逾時，網路可能不穩，稍後會自動重試。"
   };
   return messages[code] || `${code || "未知錯誤"}${err && err.message ? `：${err.message}` : ""}`;
 }
@@ -162,6 +168,57 @@ async function main() {
   let reconciled = false;
   let pushTimer = null;
   let pendingState = null;
+  let stallTimer = null;
+
+  // Waiting on the server ("connecting" / "syncing"): if it stays silent,
+  // probe it once so the sheet can say what is wrong instead of spinning.
+  function setWaiting(next) {
+    if (!navigator.onLine) {
+      clearTimeout(stallTimer);
+      stallTimer = null;
+      setStatus("offline");
+      return;
+    }
+    if (status.status !== "stalled") setStatus(next);
+    if (!stallTimer) stallTimer = setTimeout(probeServer, STALL_MS);
+  }
+
+  function setSettled(next, extra) {
+    clearTimeout(stallTimer);
+    stallTimer = null;
+    setStatus(next, extra);
+  }
+
+  async function probeServer() {
+    stallTimer = null;
+    if (!docRef || status.status === "synced") return;
+    const ref = docRef;
+    try {
+      await fs.getDocFromServer(ref);
+      // The server answers; the listener just has not caught up yet.
+      if (ref === docRef && status.status !== "synced") stallTimer = setTimeout(probeServer, STALL_MS);
+    } catch (err) {
+      if (ref !== docRef || status.status === "synced") return;
+      console.warn("Firestore server probe failed:", err);
+      const code = (err && err.code) || "";
+      setStatus(code === "permission-denied" ? "error" : "stalled", { message: describeError(err) });
+      stallTimer = setTimeout(probeServer, STALL_MS * 2);
+    }
+  }
+
+  async function reconnect() {
+    if (!docRef) return;
+    setStatus(navigator.onLine ? "connecting" : "offline", { message: "" });
+    try {
+      await fs.disableNetwork(db);
+      await fs.enableNetwork(db);
+    } catch (err) {
+      console.warn("Reconnect failed:", err);
+    }
+    clearTimeout(stallTimer);
+    stallTimer = null;
+    setWaiting("connecting");
+  }
 
   function stopListening() {
     if (unsubscribe) unsubscribe();
@@ -172,6 +229,8 @@ async function main() {
     clearTimeout(pushTimer);
     pushTimer = null;
     pendingState = null;
+    clearTimeout(stallTimer);
+    stallTimer = null;
   }
 
   function writeRemote(json) {
@@ -202,7 +261,7 @@ async function main() {
     pendingState = state;
     clearTimeout(pushTimer);
     pushTimer = setTimeout(flush, PUSH_DELAY_MS);
-    setStatus(navigator.onLine ? "syncing" : "offline");
+    setWaiting("syncing");
   }
 
   function applyRemote(json) {
@@ -291,7 +350,7 @@ async function main() {
         if (!reconciled) {
           reconciled = reconcile(snap, uid);
           if (!reconciled) {
-            setStatus(navigator.onLine ? "syncing" : "offline");
+            setWaiting("connecting");
             return;
           }
         } else if (snap.exists() && !snap.metadata.hasPendingWrites && !pushTimer) {
@@ -303,17 +362,17 @@ async function main() {
         }
 
         if (snap.metadata.hasPendingWrites || pushTimer) {
-          setStatus(navigator.onLine ? "syncing" : "offline");
+          setWaiting("syncing");
         } else if (snap.metadata.fromCache) {
-          setStatus(navigator.onLine ? "syncing" : "offline");
+          setWaiting("connecting");
         } else {
           writeMeta(uid, fingerprint(snap.get("stateJson") || ""));
-          setStatus("synced", { lastSyncedAt: Date.now(), message: "" });
+          setSettled("synced", { lastSyncedAt: Date.now(), message: "" });
         }
       },
       (err) => {
         console.warn("Cloud listener error:", err);
-        setStatus("error", { message: describeError(err) });
+        setSettled("error", { message: describeError(err) });
       }
     );
   }
@@ -352,13 +411,13 @@ async function main() {
     tripApp.toast("已登出，資料仍保留在這台裝置");
   }
 
-  window.TripCloud = { signIn, signOut, push };
+  window.TripCloud = { signIn, signOut, push, reconnect };
 
   window.addEventListener("online", () => {
-    if (docRef && status.status === "offline") setStatus("syncing");
+    if (docRef && status.status === "offline") setWaiting(pushTimer || pendingState ? "syncing" : "connecting");
   });
   window.addEventListener("offline", () => {
-    if (docRef) setStatus("offline");
+    if (docRef) setSettled("offline");
   });
 
   authMod.getRedirectResult(auth).catch((err) => {
@@ -371,7 +430,12 @@ async function main() {
       setStatus("signed-out", { user: null, lastSyncedAt: null });
       return;
     }
-    setStatus("syncing", { user: pickUser(user), message: "" });
+    const meta = readMeta();
+    setStatus("connecting", {
+      user: pickUser(user),
+      message: "",
+      lastSyncedAt: meta.uid === user.uid && meta.at ? meta.at : null
+    });
     listen(user);
   });
 }
