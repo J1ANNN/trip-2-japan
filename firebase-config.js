@@ -12,9 +12,17 @@
    完整步驟見 README 的「Firebase 雲端同步」。
    ========================================================================== */
 
-window.FIREBASE_CONFIG = null;
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCaGYUD1P-5IbJdPmedvsrU-6cMg217dqo",
+  authDomain: "trip-2-japan.firebaseapp.com",
+  projectId: "trip-2-japan",
+  storageBucket: "trip-2-japan.firebasestorage.app",
+  messagingSenderId: "929806929522",
+  appId: "1:929806929522:web:d102d4eda8486029b27ceb",
+  measurementId: "G-V0VBBGRW43"
+};
 
-/* 範例（把 null 換成你的設定）：
+/* 格式範例（已填入上方，保留供參考）：
 window.FIREBASE_CONFIG = {
   apiKey: "AIza...",
   authDomain: "your-project.firebaseapp.com",
