@@ -5,7 +5,7 @@
 (function () {
   "use strict";
 
-  const STORAGE_KEY = "trip2japan_state_v4";
+  const STORAGE_KEY = "trip2japan_state_v5";
   const THEME_KEY = "trip2japan_theme_v1";
 
   const CATEGORY_LABELS = {

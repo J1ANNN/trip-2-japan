@@ -2,7 +2,7 @@
    Tokyo 8 Days — Offline-First Service Worker
    ========================================================================== */
 
-const CACHE_NAME = "tokyo-8-days-v6";
+const CACHE_NAME = "tokyo-8-days-v7";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -14,13 +14,7 @@ const CORE_ASSETS = [
   "./assets/icon-512.png",
   "./assets/tokyo-hero.jpg",
   "./assets/tokyo-shrine.jpg",
-  "./assets/tokyo-fuji.jpg",
-  "./assets/day1-shinjuku.jpg",
-  "./assets/day4-oshino.jpg",
-  "./assets/day5-asakusa.jpg",
-  "./assets/day6-shibuya.jpg",
-  "./assets/day7-enoshima.jpg",
-  "./assets/day8-narita.jpg"
+  "./assets/tokyo-fuji.jpg"
 ];
 
 self.addEventListener("install", (event) => {

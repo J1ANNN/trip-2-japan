@@ -34,8 +34,7 @@ window.DEFAULT_TRIP_DATA = {
         photo: "歌舞伎町霓虹",
         tip: "晚到，不排太多"
       },
-      photo: "assets/day1-shinjuku.jpg",
-      photoCaption: "Kabukicho, Shinjuku",
+      photo: "",
       stops: [
         {
           id: "d1-1",
@@ -85,7 +84,6 @@ window.DEFAULT_TRIP_DATA = {
         tip: "不去澀谷；戰利品需帶去河口湖"
       },
       photo: "assets/tokyo-shrine.jpg",
-      photoCaption: "Meiji Jingu, Harajuku",
       stops: [
         {
           id: "d2-1",
@@ -156,7 +154,6 @@ window.DEFAULT_TRIP_DATA = {
         tip: "不租車；12/8 訂去程巴士"
       },
       photo: "assets/tokyo-fuji.jpg",
-      photoCaption: "Lake Kawaguchiko · Jan",
       stops: [
         {
           id: "d3-1",
@@ -215,8 +212,7 @@ window.DEFAULT_TRIP_DATA = {
         photo: "大池公園日出 6:50・忍野八海",
         tip: "巴士直達秋葉原轉 TX；住 Mi-HOTEL 淺草"
       },
-      photo: "assets/day4-oshino.jpg",
-      photoCaption: "Oshino Hakkai & Mt. Fuji",
+      photo: "",
       stops: [
         {
           id: "d4-1",
@@ -298,8 +294,7 @@ window.DEFAULT_TRIP_DATA = {
         shop: "阿美橫丁藥妝",
         tip: "已定案"
       },
-      photo: "assets/day5-asakusa.jpg",
-      photoCaption: "Kaminarimon, Asakusa",
+      photo: "",
       stops: [
         {
           id: "d5-1",
@@ -359,8 +354,7 @@ window.DEFAULT_TRIP_DATA = {
         shop: "Oakley 旗艦店",
         tip: "成人之日人多；Sky 禁腳架與包包"
       },
-      photo: "assets/day6-shibuya.jpg",
-      photoCaption: "View from SHIBUYA SKY",
+      photo: "",
       stops: [
         {
           id: "d6-1",
@@ -419,8 +413,7 @@ window.DEFAULT_TRIP_DATA = {
         photo: "江之島日落＋湘南の宝石",
         tip: "已定案；燈飾 17:00–20:00（約 ¥500）"
       },
-      photo: "assets/day7-enoshima.jpg",
-      photoCaption: "Enoshima & Sagami Bay",
+      photo: "",
       stops: [
         {
           id: "d7-1",
@@ -478,8 +471,7 @@ window.DEFAULT_TRIP_DATA = {
       highlights: {
         tip: "9:30 淺草出發直達成田 T2；JX801 13:45 起飛"
       },
-      photo: "assets/day8-narita.jpg",
-      photoCaption: "Narita International Airport",
+      photo: "",
       stops: [
         {
           id: "d8-1",
