@@ -1,0 +1,363 @@
+/* ==========================================================================
+   Tokyo 8 Days — Optional Firebase Cloud Sync
+   --------------------------------------------------------------------------
+   Google sign-in + one Firestore document per user:
+     users/{uid}/trips/tokyo-2027  →  { stateJson, updatedAt, device, schema }
+   The whole app state (itinerary, progress, budget, checklist, ledger) is
+   stored as a JSON string, so Firestore's limits on nested arrays and
+   undefined values never get in the way.
+
+   The app keeps working without this file: app.js always saves to
+   localStorage first and only hands changes to window.TripCloud.push().
+   ========================================================================== */
+
+const SDK_VERSION = "13.5.0";
+const SDK_BASE = `https://www.gstatic.com/firebasejs/${SDK_VERSION}`;
+const TRIP_DOC_ID = "tokyo-2027";
+const META_KEY = "trip2japan_cloud_meta_v1";
+const BACKUP_KEY = "trip2japan_state_backup_v1";
+const PUSH_DELAY_MS = 700;
+
+const tripApp = window.TripApp;
+let status = { status: "loading", user: null, lastSyncedAt: null, message: "" };
+
+function setStatus(next, extra = {}) {
+  status = { ...status, status: next, ...extra };
+  if (tripApp) tripApp.setCloudStatus(status);
+}
+
+function isConfigured(config) {
+  return Boolean(config && config.apiKey && config.projectId && config.appId);
+}
+
+// Small, stable fingerprint of a JSON string (FNV-1a, 32-bit).
+function fingerprint(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16);
+}
+
+function readMeta() {
+  try {
+    return JSON.parse(localStorage.getItem(META_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+function writeMeta(uid, hash) {
+  try {
+    localStorage.setItem(META_KEY, JSON.stringify({ uid, hash, at: Date.now() }));
+  } catch {
+    /* storage full or blocked: sync still works, only conflict hints are lost */
+  }
+}
+
+function backupState(json, reason) {
+  try {
+    localStorage.setItem(BACKUP_KEY, JSON.stringify({ reason, savedAt: Date.now(), stateJson: json }));
+  } catch {
+    /* ignore */
+  }
+}
+
+function deviceLabel() {
+  const ua = navigator.userAgent || "";
+  if (/iPhone/.test(ua)) return "iPhone";
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "iPad";
+  if (/Android/.test(ua)) return "Android";
+  if (/Macintosh/.test(ua)) return "Mac";
+  if (/Windows/.test(ua)) return "Windows";
+  return "瀏覽器";
+}
+
+function pickUser(user) {
+  return {
+    uid: user.uid,
+    displayName: user.displayName || "",
+    email: user.email || "",
+    photoURL: user.photoURL || ""
+  };
+}
+
+function describeError(err) {
+  const code = (err && err.code) || "";
+  const messages = {
+    "auth/unauthorized-domain":
+      "這個網址尚未加入 Firebase 授權網域：請到 Firebase Console → Authentication → 設定 → 授權網域，加入目前網站的網域。",
+    "auth/operation-not-allowed": "Firebase 尚未啟用 Google 登入：請到 Authentication → 登入方式啟用 Google。",
+    "auth/network-request-failed": "網路連線失敗，請確認連線後再試。",
+    "auth/popup-closed-by-user": "已取消登入。",
+    "auth/invalid-api-key": "firebase-config.js 的 apiKey 不正確。",
+    "permission-denied": "Firestore 拒絕存取：請確認已發布 firestore.rules 的安全規則。",
+    unavailable: "暫時連不到 Firestore，恢復連線後會自動同步。"
+  };
+  return messages[code] || `${code || "未知錯誤"}${err && err.message ? `：${err.message}` : ""}`;
+}
+
+async function main() {
+  if (!tripApp) return;
+
+  const config = window.FIREBASE_CONFIG;
+  if (!isConfigured(config)) {
+    setStatus("disabled");
+    return;
+  }
+
+  setStatus("loading");
+
+  let appMod;
+  let authMod;
+  let fs;
+  try {
+    [appMod, authMod, fs] = await Promise.all([
+      import(`${SDK_BASE}/firebase-app.js`),
+      import(`${SDK_BASE}/firebase-auth.js`),
+      import(`${SDK_BASE}/firebase-firestore.js`)
+    ]);
+  } catch (err) {
+    console.warn("Firebase SDK failed to load:", err);
+    setStatus("unavailable", { message: "雲端模組無法載入，可能是目前離線。" });
+    return;
+  }
+
+  const app = appMod.initializeApp(config);
+
+  const auth = authMod.initializeAuth(app, {
+    persistence: [authMod.indexedDBLocalPersistence, authMod.browserLocalPersistence],
+    popupRedirectResolver: authMod.browserPopupRedirectResolver
+  });
+
+  let db;
+  try {
+    // Offline cache: edits made in the subway are queued and sent later.
+    db = fs.initializeFirestore(app, {
+      localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() })
+    });
+  } catch (err) {
+    console.warn("Firestore offline cache unavailable, using memory cache:", err);
+    db = fs.getFirestore(app);
+  }
+
+  let docRef = null;
+  let currentUid = null;
+  let unsubscribe = null;
+  let reconciled = false;
+  let pushTimer = null;
+  let pendingState = null;
+
+  function stopListening() {
+    if (unsubscribe) unsubscribe();
+    unsubscribe = null;
+    docRef = null;
+    currentUid = null;
+    reconciled = false;
+    clearTimeout(pushTimer);
+    pushTimer = null;
+    pendingState = null;
+  }
+
+  function writeRemote(json) {
+    if (!docRef) return Promise.resolve();
+    return fs
+      .setDoc(docRef, {
+        stateJson: json,
+        updatedAt: fs.serverTimestamp(),
+        device: deviceLabel(),
+        schema: 1
+      })
+      .catch((err) => {
+        console.warn("Cloud write failed:", err);
+        setStatus("error", { message: describeError(err) });
+      });
+  }
+
+  function flush() {
+    pushTimer = null;
+    if (!pendingState || !docRef) return;
+    const json = JSON.stringify(pendingState);
+    pendingState = null;
+    writeRemote(json);
+  }
+
+  function push(state) {
+    if (!docRef || !reconciled) return;
+    pendingState = state;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(flush, PUSH_DELAY_MS);
+    setStatus(navigator.onLine ? "syncing" : "offline");
+  }
+
+  function applyRemote(json) {
+    let parsed;
+    try {
+      parsed = JSON.parse(json);
+    } catch {
+      return false;
+    }
+    if (!tripApp.applyRemoteState(parsed)) return false;
+    // Migrations in the app may add fields; write the upgraded copy back once.
+    const after = JSON.stringify(tripApp.getState());
+    if (after !== json) push(tripApp.getState());
+    return true;
+  }
+
+  // First snapshot after sign-in: decide whether this device or the cloud wins.
+  function reconcile(snap, uid) {
+    const localJson = JSON.stringify(tripApp.getState());
+    const localHash = fingerprint(localJson);
+    const meta = readMeta();
+    const syncedBefore = meta.uid === uid;
+
+    if (!snap.exists()) {
+      // Never trust "missing" from the offline cache: the server may have it.
+      if (snap.metadata.fromCache) return false;
+      writeRemote(localJson);
+      tripApp.toast("已將這台裝置的資料上傳到雲端");
+      return true;
+    }
+
+    // A cached copy is only trusted on a device that has synced this account before.
+    if (snap.metadata.fromCache && !syncedBefore) return false;
+
+    const remoteJson = snap.get("stateJson") || "";
+    const remoteHash = fingerprint(remoteJson);
+
+    if (remoteHash === localHash) {
+      writeMeta(uid, remoteHash);
+      return true;
+    }
+
+    if (syncedBefore && meta.hash === localHash) {
+      // Nothing changed here since the last sync: take the cloud copy.
+      applyRemote(remoteJson);
+      return true;
+    }
+
+    if (syncedBefore && meta.hash === remoteHash) {
+      // Only this device changed (e.g. edits while the SDK could not load).
+      writeRemote(localJson);
+      return true;
+    }
+
+    const updated = snap.get("updatedAt");
+    const when = updated && updated.toDate ? updated.toDate().toLocaleString("zh-TW", { hour12: false }) : "未知時間";
+    const from = snap.get("device") || "另一台裝置";
+    const useCloud = confirm(
+      `雲端已有一份不同的行程資料（${when}，來自 ${from}）。\n\n` +
+        "按「確定」：使用雲端資料（這台裝置目前的內容會另存一份備份）。\n" +
+        "按「取消」：改用這台裝置的資料覆蓋雲端。"
+    );
+    if (useCloud) {
+      backupState(localJson, "replaced-by-cloud");
+      applyRemote(remoteJson);
+      tripApp.toast("已載入雲端資料");
+    } else {
+      backupState(remoteJson, "cloud-overwritten");
+      writeRemote(localJson);
+      tripApp.toast("已用這台裝置的資料更新雲端");
+    }
+    return true;
+  }
+
+  function listen(user) {
+    currentUid = user.uid;
+    docRef = fs.doc(db, "users", user.uid, "trips", TRIP_DOC_ID);
+    const uid = user.uid;
+
+    unsubscribe = fs.onSnapshot(
+      docRef,
+      { includeMetadataChanges: true },
+      (snap) => {
+        if (uid !== currentUid) return;
+
+        if (!reconciled) {
+          reconciled = reconcile(snap, uid);
+          if (!reconciled) {
+            setStatus(navigator.onLine ? "syncing" : "offline");
+            return;
+          }
+        } else if (snap.exists() && !snap.metadata.hasPendingWrites && !pushTimer) {
+          // A change from another device (or our own write coming back).
+          const remoteJson = snap.get("stateJson") || "";
+          if (remoteJson && remoteJson !== JSON.stringify(tripApp.getState())) {
+            applyRemote(remoteJson);
+          }
+        }
+
+        if (snap.metadata.hasPendingWrites || pushTimer) {
+          setStatus(navigator.onLine ? "syncing" : "offline");
+        } else if (snap.metadata.fromCache) {
+          setStatus(navigator.onLine ? "syncing" : "offline");
+        } else {
+          writeMeta(uid, fingerprint(snap.get("stateJson") || ""));
+          setStatus("synced", { lastSyncedAt: Date.now(), message: "" });
+        }
+      },
+      (err) => {
+        console.warn("Cloud listener error:", err);
+        setStatus("error", { message: describeError(err) });
+      }
+    );
+  }
+
+  async function signIn() {
+    const provider = new authMod.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    try {
+      await authMod.signInWithPopup(auth, provider);
+    } catch (err) {
+      const code = err && err.code;
+      if (
+        code === "auth/popup-blocked" ||
+        code === "auth/operation-not-supported-in-this-environment" ||
+        code === "auth/web-storage-unsupported"
+      ) {
+        await authMod.signInWithRedirect(auth, provider);
+        return;
+      }
+      if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") return;
+      setStatus("error", { message: describeError(err) });
+      tripApp.toast("Google 登入失敗");
+    }
+  }
+
+  async function signOut() {
+    clearTimeout(pushTimer);
+    if (pendingState) flush();
+    stopListening();
+    await authMod.signOut(auth);
+    tripApp.toast("已登出，資料仍保留在這台裝置");
+  }
+
+  window.TripCloud = { signIn, signOut, push };
+
+  window.addEventListener("online", () => {
+    if (docRef && status.status === "offline") setStatus("syncing");
+  });
+  window.addEventListener("offline", () => {
+    if (docRef) setStatus("offline");
+  });
+
+  authMod.getRedirectResult(auth).catch((err) => {
+    setStatus("error", { message: describeError(err) });
+  });
+
+  authMod.onAuthStateChanged(auth, (user) => {
+    stopListening();
+    if (!user) {
+      setStatus("signed-out", { user: null, lastSyncedAt: null });
+      return;
+    }
+    setStatus("syncing", { user: pickUser(user), message: "" });
+    listen(user);
+  });
+}
+
+main().catch((err) => {
+  console.warn("Cloud sync failed to start:", err);
+  setStatus("error", { message: describeError(err) });
+});

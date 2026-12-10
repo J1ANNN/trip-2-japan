@@ -619,5 +619,15 @@ window.DEFAULT_TRIP_DATA = {
     { jp: "免税はできますか？", romaji: "Menzei wa dekimasu ka?", zh: "請問可以退稅嗎？" },
     { jp: "クレジットカードは使えますか？", romaji: "Kurejitto kādo wa tsukaemasu ka?", zh: "請問可以刷卡嗎？" },
     { jp: "袋はいりません。", romaji: "Fukuro wa irimasen.", zh: "不需要塑膠袋。" }
-  ]
+  ],
+  // 旅途實際記帳＋分帳：成員名稱可在「旅費換算」頁自行修改
+  ledger: {
+    members: [
+      { id: "m1", name: "我" },
+      { id: "m2", name: "旅伴 A" },
+      { id: "m3", name: "旅伴 B" },
+      { id: "m4", name: "旅伴 C" }
+    ],
+    entries: []
+  }
 };

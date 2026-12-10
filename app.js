@@ -24,6 +24,13 @@
   let activeChecklistTab = "全部";
   let toastTimer = null;
 
+  // Ledger (旅途記帳) UI state
+  let ledgerSplitSelection = null; // Set of member ids, null = everyone
+  let ledgerEditingId = null;
+
+  // Cloud sync status, reported by cloud.js through window.TripApp
+  let cloudInfo = { status: "local" };
+
   // Daily Map State
   let selectedStopId = null;
   let mapMode = "real"; // "real" (Leaflet) | "virtual" (SVG schematic)
@@ -111,18 +118,40 @@
     replaceIfUnchanged(item, freshItem, "text", "查證 Mi-HOTEL ASAKUSA 確切地址、入住時間與最近車站");
   }
 
+  function ensureLedger(parsed) {
+    const defaults = window.DEFAULT_TRIP_DATA.ledger;
+    if (!parsed.ledger || typeof parsed.ledger !== "object") {
+      parsed.ledger = JSON.parse(JSON.stringify(defaults));
+    }
+    if (!Array.isArray(parsed.ledger.members) || parsed.ledger.members.length === 0) {
+      parsed.ledger.members = JSON.parse(JSON.stringify(defaults.members));
+    }
+    if (!Array.isArray(parsed.ledger.entries)) {
+      parsed.ledger.entries = [];
+    }
+    return parsed;
+  }
+
+  // Shared by local load, JSON import and Firebase sync so every source of
+  // state goes through the same migrations.
+  function normalizeState(parsed) {
+    if (!parsed || !parsed.meta || !Array.isArray(parsed.days)) return null;
+    if (parsed.meta.title === "東京八日。") {
+      parsed.meta.title = "東京、八日間。";
+    }
+    if (!Array.isArray(parsed.expenses)) parsed.expenses = [];
+    if (!Array.isArray(parsed.checklist)) parsed.checklist = [];
+    migrateAsakusaHotel(parsed);
+    ensureLedger(parsed);
+    return hydrateCoordinates(parsed);
+  }
+
   function loadState() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && parsed.meta && Array.isArray(parsed.days)) {
-          if (parsed.meta.title === "東京八日。") {
-            parsed.meta.title = "東京、八日間。";
-          }
-          migrateAsakusaHotel(parsed);
-          return hydrateCoordinates(parsed);
-        }
+        const normalized = normalizeState(JSON.parse(saved));
+        if (normalized) return normalized;
       }
     } catch (err) {
       console.warn("Unable to read saved trip state:", err);
@@ -130,11 +159,16 @@
     return cloneDefault();
   }
 
-  function saveState() {
+  // Persists locally, then hands the state to the optional Firebase layer
+  // (cloud.js). skipCloud is used when the change itself came from the cloud.
+  function saveState(options = {}) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (err) {
       console.warn("Unable to persist trip state:", err);
+    }
+    if (!options.skipCloud && window.TripCloud && typeof window.TripCloud.push === "function") {
+      window.TripCloud.push(state);
     }
   }
 
@@ -964,6 +998,343 @@
     list.innerHTML = itineraryRow + customRows;
   }
 
+  // ---------- Rendering: Travel Ledger (旅途記帳＋分帳) ----------
+
+  const WEEKDAYS_ZH = ["日", "一", "二", "三", "四", "五", "六"];
+
+  function todayIso() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  function formatLedgerDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+    if (!m) return "未填日期";
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return `${d.getMonth() + 1}/${d.getDate()} (${WEEKDAYS_ZH[d.getDay()]})`;
+  }
+
+  function getLedgerMembers() {
+    return state.ledger.members;
+  }
+
+  function getMemberName(id) {
+    const m = getLedgerMembers().find((x) => x.id === id);
+    return m ? m.name : "（已移除）";
+  }
+
+  function getSplitSelection() {
+    const ids = getLedgerMembers().map((m) => m.id);
+    if (!ledgerSplitSelection) return new Set(ids);
+    const kept = new Set([...ledgerSplitSelection].filter((id) => ids.includes(id)));
+    return kept.size ? kept : new Set(ids);
+  }
+
+  // Who paid what, who owes what, and the fewest transfers that settle it.
+  function computeLedger() {
+    const members = getLedgerMembers();
+    const paid = {};
+    const share = {};
+    members.forEach((m) => {
+      paid[m.id] = 0;
+      share[m.id] = 0;
+    });
+
+    let total = 0;
+    state.ledger.entries.forEach((entry) => {
+      const amount = Number(entry.jpy) || 0;
+      total += amount;
+      if (entry.paidBy in paid) paid[entry.paidBy] += amount;
+      const parts = (entry.split || []).filter((id) => id in share);
+      const sharers = parts.length ? parts : [entry.paidBy].filter((id) => id in share);
+      if (!sharers.length) return;
+      const each = amount / sharers.length;
+      sharers.forEach((id) => {
+        share[id] += each;
+      });
+    });
+
+    const balances = members.map((m) => ({
+      id: m.id,
+      name: m.name,
+      paid: paid[m.id],
+      share: share[m.id],
+      net: paid[m.id] - share[m.id]
+    }));
+
+    const debtors = balances.filter((b) => b.net < -0.5).map((b) => ({ ...b, left: -b.net }));
+    const creditors = balances.filter((b) => b.net > 0.5).map((b) => ({ ...b, left: b.net }));
+    debtors.sort((a, b) => b.left - a.left);
+    creditors.sort((a, b) => b.left - a.left);
+
+    const transfers = [];
+    let i = 0;
+    let j = 0;
+    while (i < debtors.length && j < creditors.length) {
+      const amount = Math.min(debtors[i].left, creditors[j].left);
+      if (amount >= 1) {
+        transfers.push({ from: debtors[i].name, to: creditors[j].name, jpy: amount });
+      }
+      debtors[i].left -= amount;
+      creditors[j].left -= amount;
+      if (debtors[i].left < 0.5) i += 1;
+      if (creditors[j].left < 0.5) j += 1;
+    }
+
+    return { total, balances, transfers };
+  }
+
+  function renderLedgerForm() {
+    const members = getLedgerMembers();
+    const paidSelect = document.getElementById("ledgerPaidByInput");
+    const prevPaid = paidSelect.value;
+    paidSelect.innerHTML = members
+      .map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)}</option>`)
+      .join("");
+    paidSelect.value = members.some((m) => m.id === prevPaid) ? prevPaid : members[0].id;
+
+    const selection = getSplitSelection();
+    document.getElementById("ledgerSplitChips").innerHTML = members
+      .map(
+        (m) => `
+        <button
+          type="button"
+          class="ledger-chip${selection.has(m.id) ? " is-on" : ""}"
+          data-split-member="${escapeHtml(m.id)}"
+          aria-pressed="${selection.has(m.id)}"
+        >${escapeHtml(m.name)}</button>`
+      )
+      .join("");
+
+    const dateEl = document.getElementById("ledgerDateInput");
+    if (!dateEl.value) dateEl.value = todayIso();
+
+    document.getElementById("ledgerSubmitBtn").textContent = ledgerEditingId ? "更新這筆" : "記一筆";
+    document.getElementById("ledgerCancelEditBtn").hidden = !ledgerEditingId;
+  }
+
+  function renderLedger() {
+    if (!document.getElementById("ledgerCard")) return;
+    renderLedgerForm();
+
+    const { total, balances, transfers } = computeLedger();
+    const me = balances[0];
+
+    document.getElementById("ledgerTotalJpy").textContent = formatJpy(total);
+    document.getElementById("ledgerTotalTwd").textContent = formatTwd(total);
+    document.getElementById("ledgerMyShareLabel").textContent = `${me ? me.name : "我"}的分攤`;
+    document.getElementById("ledgerMyShareJpy").textContent = formatJpy(me ? me.share : 0);
+    document.getElementById("ledgerMyShareTwd").textContent = formatTwd(me ? me.share : 0);
+
+    // Entries grouped by day, newest day first
+    const entriesEl = document.getElementById("ledgerEntries");
+    const entries = [...state.ledger.entries].sort(
+      (a, b) => String(b.date).localeCompare(String(a.date)) || (b.createdAt || 0) - (a.createdAt || 0)
+    );
+    if (!entries.length) {
+      entriesEl.innerHTML = `<div class="ledger-empty">還沒有任何記帳。旅途中每次付款後記一筆，系統會自動算出分帳。</div>`;
+    } else {
+      const groups = new Map();
+      entries.forEach((e) => {
+        if (!groups.has(e.date)) groups.set(e.date, []);
+        groups.get(e.date).push(e);
+      });
+      entriesEl.innerHTML = [...groups.entries()]
+        .map(([date, list]) => {
+          const dayTotal = list.reduce((sum, e) => sum + (Number(e.jpy) || 0), 0);
+          const rows = list
+            .map((e) => {
+              const split = (e.split || []).filter((id) => getLedgerMembers().some((m) => m.id === id));
+              const splitText =
+                split.length <= 1 && (split[0] === e.paidBy || !split.length)
+                  ? "個人"
+                  : split.length === getLedgerMembers().length
+                    ? `全員 ${split.length} 人分攤`
+                    : `${split.map(getMemberName).join("、")} 分攤`;
+              const meta = [e.category, `${getMemberName(e.paidBy)}付`, splitText, e.method]
+                .filter(Boolean)
+                .map(escapeHtml)
+                .join(" · ");
+              return `
+              <div class="ledger-row${e.id === ledgerEditingId ? " is-editing" : ""}" data-ledger-id="${escapeHtml(e.id)}">
+                <button class="ledger-row-main" type="button" data-action="edit-ledger" data-ledger-id="${escapeHtml(e.id)}" title="點擊編輯">
+                  <span class="ledger-row-title">${escapeHtml(e.title)}</span>
+                  <span class="ledger-row-meta">${meta}</span>
+                </button>
+                <div class="expense-right">
+                  <div class="expense-amount tabular">
+                    <span class="expense-jpy">${formatJpy(e.jpy)}</span>
+                    <span class="expense-twd">${formatTwd(e.jpy)}</span>
+                  </div>
+                  <button class="icon-btn" type="button" data-action="delete-ledger" data-ledger-id="${escapeHtml(e.id)}" aria-label="刪除這筆記帳" title="刪除">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                      <line x1="18" y1="6" x2="6" y2="18"></line>
+                      <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                  </button>
+                </div>
+              </div>`;
+            })
+            .join("");
+          return `
+            <div class="ledger-day">
+              <div class="ledger-day-head">
+                <span class="ledger-day-date tabular">${escapeHtml(formatLedgerDate(date))}</span>
+                <span class="ledger-day-total tabular">${formatJpy(dayTotal)}</span>
+              </div>
+              ${rows}
+            </div>`;
+        })
+        .join("");
+    }
+
+    // Settlement
+    const settleEl = document.getElementById("ledgerSettlement");
+    settleEl.innerHTML = transfers.length
+      ? transfers
+          .map(
+            (t) => `
+          <div class="settle-row">
+            <span class="settle-who">${escapeHtml(t.from)}<span class="settle-arrow" aria-hidden="true">→</span>${escapeHtml(t.to)}</span>
+            <span class="settle-amount tabular">${formatJpy(t.jpy)}<span class="settle-twd">${formatTwd(t.jpy)}</span></span>
+          </div>`
+          )
+          .join("")
+      : `<p class="ledger-muted">${state.ledger.entries.length ? "目前帳目已平衡，不需要互相轉帳。" : "記帳後會在這裡顯示誰該給誰多少。"}</p>`;
+
+    // Per-member balances
+    document.getElementById("ledgerBalances").innerHTML = balances
+      .map((b) => {
+        const net = Math.sign(b.net) * Math.round(Math.abs(b.net)); // round half away from zero, like the share
+        const cls = net > 0 ? "is-plus" : net < 0 ? "is-minus" : "";
+        const netText = net > 0 ? `應收 ${formatJpy(net)}` : net < 0 ? `應付 ${formatJpy(-net)}` : "已平衡";
+        return `
+          <div class="balance-row">
+            <div class="balance-info">
+              <span class="balance-name">${escapeHtml(b.name)}</span>
+              <span class="balance-sub tabular">已付 ${formatJpy(b.paid)} · 分攤 ${formatJpy(b.share)}</span>
+            </div>
+            <span class="balance-net tabular ${cls}">${netText}</span>
+          </div>`;
+      })
+      .join("");
+
+    // Members
+    document.getElementById("ledgerMembers").innerHTML = getLedgerMembers()
+      .map(
+        (m, idx) => `
+        <span class="member-chip">
+          <button type="button" class="member-name" data-action="rename-member" data-member-id="${escapeHtml(m.id)}" title="點擊改名">${escapeHtml(m.name)}${idx === 0 ? '<span class="member-self">本人</span>' : ""}</button>
+          ${
+            idx === 0
+              ? ""
+              : `<button type="button" class="member-remove" data-action="remove-member" data-member-id="${escapeHtml(m.id)}" aria-label="移除 ${escapeHtml(m.name)}">×</button>`
+          }
+        </span>`
+      )
+      .join("");
+  }
+
+  function resetLedgerForm() {
+    ledgerEditingId = null;
+    document.getElementById("ledgerTitleInput").value = "";
+    document.getElementById("ledgerAmountInput").value = "";
+  }
+
+  function startLedgerEdit(id) {
+    const entry = state.ledger.entries.find((e) => e.id === id);
+    if (!entry) return;
+    ledgerEditingId = id;
+    document.getElementById("ledgerDateInput").value = entry.date || todayIso();
+    document.getElementById("ledgerTitleInput").value = entry.title;
+    document.getElementById("ledgerAmountInput").value = entry.jpy;
+    document.getElementById("ledgerCategoryInput").value = entry.category || "餐飲";
+    document.getElementById("ledgerMethodInput").value = entry.method || "現金";
+    ledgerSplitSelection = new Set(entry.split && entry.split.length ? entry.split : [entry.paidBy]);
+    renderLedger();
+    document.getElementById("ledgerPaidByInput").value = entry.paidBy;
+    document.getElementById("ledgerForm").scrollIntoView({ behavior: "smooth", block: "center" });
+    document.getElementById("ledgerTitleInput").focus({ preventScroll: true });
+  }
+
+  // ---------- Rendering: Cloud Sync Status ----------
+
+  const CLOUD_STATUS_TEXT = {
+    local: "僅存本機",
+    disabled: "尚未設定 Firebase",
+    loading: "連線中…",
+    unavailable: "雲端暫時無法使用",
+    "signed-out": "未登入",
+    syncing: "同步中…",
+    synced: "已同步",
+    offline: "離線中，恢復連線後自動同步",
+    error: "同步發生錯誤"
+  };
+
+  function renderCloudStatus() {
+    const status = cloudInfo.status || "local";
+    const text = CLOUD_STATUS_TEXT[status] || status;
+    const btn = document.getElementById("cloudBtn");
+    if (btn) {
+      btn.dataset.status = status;
+      btn.setAttribute("aria-label", `雲端同步：${text}`);
+      btn.title = `雲端同步：${text}`;
+    }
+
+    const footer = document.getElementById("footerSyncText");
+    if (footer) {
+      footer.textContent =
+        status === "synced" || status === "syncing" || status === "offline"
+          ? "東京八日旅程指南 · 已與 Firebase 雲端同步，本機也保留一份"
+          : "東京八日旅程指南 · 所有修改自動儲存於本機瀏覽器";
+    }
+
+    const body = document.getElementById("cloudModalBody");
+    if (!body) return;
+    const user = cloudInfo.user;
+    const lastSync = cloudInfo.lastSyncedAt
+      ? new Date(cloudInfo.lastSyncedAt).toLocaleString("zh-TW", { hour12: false })
+      : "";
+
+    let detail = "";
+    if (status === "disabled" || status === "local") {
+      detail = `<p class="cloud-note">要在手機與電腦之間同步，請先在 <code>firebase-config.js</code> 填入 Firebase 專案設定（步驟見 README）。在那之前，所有資料只存在這台裝置。</p>`;
+    } else if (status === "unavailable") {
+      detail = `<p class="cloud-note">${escapeHtml(cloudInfo.message || "雲端模組無法載入，可能是目前離線。")}修改會先存在本機，恢復連線後重新開啟即可同步。</p>`;
+    } else if (status === "signed-out") {
+      detail = `<p class="cloud-note">用 Google 帳號登入後，行程、勾選進度、預算、清單與記帳都會同步到你的 Firebase，換手機或電腦也看得到。</p>`;
+    } else if (status === "error") {
+      detail = `<p class="cloud-note is-error">${escapeHtml(cloudInfo.message || "請稍後再試。")}</p>`;
+    }
+
+    body.innerHTML = `
+      <div class="cloud-status-line">
+        <span class="cloud-dot" data-status="${escapeHtml(status)}"></span>
+        <span class="cloud-status-text">${escapeHtml(text)}</span>
+        ${lastSync && (status === "synced" || status === "offline") ? `<span class="cloud-last tabular">上次同步 ${escapeHtml(lastSync)}</span>` : ""}
+      </div>
+      ${
+        user
+          ? `<div class="cloud-account">
+              ${user.photoURL ? `<img class="cloud-avatar" src="${escapeHtml(user.photoURL)}" alt="" referrerpolicy="no-referrer" />` : `<span class="cloud-avatar is-fallback">${escapeHtml((user.displayName || user.email || "?").slice(0, 1))}</span>`}
+              <div class="cloud-account-text">
+                <span class="cloud-account-name">${escapeHtml(user.displayName || "Google 帳號")}</span>
+                <span class="cloud-account-email">${escapeHtml(user.email || "")}</span>
+              </div>
+            </div>`
+          : ""
+      }
+      ${detail}
+    `;
+
+    const signInBtn = document.getElementById("cloudSignInBtn");
+    const signOutBtn = document.getElementById("cloudSignOutBtn");
+    const canSignIn = status === "signed-out" || (status === "error" && !user);
+    signInBtn.hidden = !canSignIn;
+    signOutBtn.hidden = !user;
+  }
+
   // ---------- Rendering: Checklist ----------
 
   function renderChecklist() {
@@ -1079,9 +1450,11 @@
     renderDayBanner();
     renderTimeline();
     renderBudget();
+    renderLedger();
     syncConverterFromJpy();
     renderChecklist();
     renderPhrases();
+    renderCloudStatus();
   }
 
   // ---------- Modals ----------
@@ -1625,6 +1998,143 @@
       });
     }
 
+    // Travel Ledger Events
+    document.getElementById("ledgerSplitChips").addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-split-member]");
+      if (!chip) return;
+      const selection = getSplitSelection();
+      const id = chip.dataset.splitMember;
+      if (selection.has(id)) {
+        if (selection.size === 1) {
+          showToast("至少要有一位分攤成員");
+          return;
+        }
+        selection.delete(id);
+      } else {
+        selection.add(id);
+      }
+      ledgerSplitSelection = selection;
+      renderLedgerForm();
+    });
+
+    document.getElementById("ledgerForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const title = document.getElementById("ledgerTitleInput").value.trim();
+      const jpy = Math.round(Number(document.getElementById("ledgerAmountInput").value));
+      if (!title || !(jpy > 0)) return;
+
+      const entry = {
+        date: document.getElementById("ledgerDateInput").value || todayIso(),
+        title,
+        jpy,
+        category: document.getElementById("ledgerCategoryInput").value,
+        paidBy: document.getElementById("ledgerPaidByInput").value,
+        method: document.getElementById("ledgerMethodInput").value,
+        split: [...getSplitSelection()]
+      };
+
+      if (ledgerEditingId) {
+        const existing = state.ledger.entries.find((x) => x.id === ledgerEditingId);
+        if (existing) Object.assign(existing, entry, { updatedAt: Date.now() });
+        showToast("已更新這筆記帳");
+      } else {
+        state.ledger.entries.push({ id: makeId("led"), createdAt: Date.now(), ...entry });
+        showToast(`已記帳 ${formatJpy(jpy)}`);
+      }
+
+      resetLedgerForm();
+      saveState();
+      renderLedger();
+    });
+
+    document.getElementById("ledgerCancelEditBtn").addEventListener("click", () => {
+      resetLedgerForm();
+      renderLedger();
+    });
+
+    document.getElementById("ledgerEntries").addEventListener("click", (e) => {
+      const del = e.target.closest('[data-action="delete-ledger"]');
+      if (del) {
+        const id = del.dataset.ledgerId;
+        const entry = state.ledger.entries.find((x) => x.id === id);
+        if (!entry || !confirm(`刪除「${entry.title}」${formatJpy(entry.jpy)}？`)) return;
+        state.ledger.entries = state.ledger.entries.filter((x) => x.id !== id);
+        if (ledgerEditingId === id) resetLedgerForm();
+        saveState();
+        renderLedger();
+        showToast("已刪除這筆記帳");
+        return;
+      }
+      const edit = e.target.closest('[data-action="edit-ledger"]');
+      if (edit) startLedgerEdit(edit.dataset.ledgerId);
+    });
+
+    document.getElementById("ledgerMembers").addEventListener("click", (e) => {
+      const rename = e.target.closest('[data-action="rename-member"]');
+      if (rename) {
+        const member = getLedgerMembers().find((m) => m.id === rename.dataset.memberId);
+        if (!member) return;
+        const next = prompt("成員名稱：", member.name);
+        if (next === null) return;
+        const name = next.trim().slice(0, 12);
+        if (!name) return;
+        member.name = name;
+        saveState();
+        renderLedger();
+        return;
+      }
+      const remove = e.target.closest('[data-action="remove-member"]');
+      if (remove) {
+        const id = remove.dataset.memberId;
+        const used = state.ledger.entries.some((x) => x.paidBy === id || (x.split || []).includes(id));
+        if (used) {
+          showToast("這位成員已有記帳紀錄，無法移除（可改名）");
+          return;
+        }
+        state.ledger.members = getLedgerMembers().filter((m) => m.id !== id);
+        saveState();
+        renderLedger();
+      }
+    });
+
+    document.getElementById("ledgerMemberForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = document.getElementById("ledgerMemberInput");
+      const name = input.value.trim().slice(0, 12);
+      if (!name) return;
+      if (getLedgerMembers().length >= 10) {
+        showToast("最多 10 位成員");
+        return;
+      }
+      const id = makeId("m");
+      state.ledger.members.push({ id, name });
+      if (ledgerSplitSelection) ledgerSplitSelection.add(id);
+      input.value = "";
+      saveState();
+      renderLedger();
+    });
+
+    // Cloud Sync (Firebase) — the actual work lives in cloud.js
+    document.getElementById("cloudBtn").addEventListener("click", () => {
+      renderCloudStatus();
+      openModal("cloudModal");
+    });
+
+    document.getElementById("cloudSignInBtn").addEventListener("click", () => {
+      if (window.TripCloud && typeof window.TripCloud.signIn === "function") {
+        window.TripCloud.signIn();
+      } else {
+        showToast("雲端模組尚未就緒");
+      }
+    });
+
+    document.getElementById("cloudSignOutBtn").addEventListener("click", () => {
+      if (!confirm("登出後資料仍會保留在這台裝置，但不再與雲端同步。確定登出？")) return;
+      if (window.TripCloud && typeof window.TripCloud.signOut === "function") {
+        window.TripCloud.signOut();
+      }
+    });
+
     // Export / Import / Reset
     document.getElementById("exportJsonBtn").addEventListener("click", () => {
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
@@ -1647,8 +2157,8 @@
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const parsed = JSON.parse(String(reader.result));
-          if (parsed && parsed.meta && Array.isArray(parsed.days)) {
+          const parsed = normalizeState(JSON.parse(String(reader.result)));
+          if (parsed) {
             state = parsed;
             activeDayId = state.days[0]?.id || 1;
             saveState();
@@ -1671,6 +2181,8 @@
       }
       state = cloneDefault();
       activeDayId = 1;
+      ledgerEditingId = null;
+      ledgerSplitSelection = null;
       saveState();
       renderAll();
       showToast("已重設為預設行程");
@@ -1685,6 +2197,34 @@
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
   }
+
+  // ---------- Bridge for the optional Firebase layer (cloud.js) ----------
+
+  window.TripApp = {
+    getState() {
+      return state;
+    },
+    // Replace the whole state with one that came from the cloud.
+    applyRemoteState(next) {
+      const normalized = normalizeState(next);
+      if (!normalized) return false;
+      state = normalized;
+      if (!state.days.some((d) => d.id === activeDayId)) {
+        activeDayId = state.days[0]?.id || 1;
+      }
+      if (ledgerEditingId && !state.ledger.entries.some((x) => x.id === ledgerEditingId)) {
+        resetLedgerForm();
+      }
+      saveState({ skipCloud: true });
+      renderAll();
+      return true;
+    },
+    setCloudStatus(info) {
+      cloudInfo = { ...info };
+      renderCloudStatus();
+    },
+    toast: showToast
+  };
 
   // ---------- Init ----------
   initTheme();
