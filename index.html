@@ -6,7 +6,7 @@
   <title>東京、八日間 — 極簡旅程指南 | Trip to Japan</title>
   <meta
     name="description"
-    content="專為東京八天七夜自由行設計的極簡質感旅程指南，整合每日行程時間軸、日圓即時換算、預算管理、行前清單與實用旅遊資訊。"
+    content="專為東京八天七夜自由行設計的極簡質感旅程指南，整合每日行程時間軸、日圓即時換算、預算管理、旅途記帳分帳、行前清單與實用旅遊資訊，並可透過 Firebase 跨裝置同步。"
   />
   <meta name="theme-color" content="#f7f4ee" id="themeColorMeta" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -51,12 +51,18 @@
       <nav class="nav-links" aria-label="主要導覽" role="tablist">
         <button type="button" class="nav-link is-active" data-view="overview" role="tab" aria-selected="true">總覽</button>
         <button type="button" class="nav-link" data-view="itinerary" role="tab" aria-selected="false">每日行程</button>
-        <button type="button" class="nav-link" data-view="budget" role="tab" aria-selected="false">旅費換算</button>
+        <button type="button" class="nav-link" data-view="budget" role="tab" aria-selected="false">旅費記帳</button>
         <button type="button" class="nav-link" data-view="checklist" role="tab" aria-selected="false">行前清單</button>
         <button type="button" class="nav-link" data-view="essentials" role="tab" aria-selected="false">實用資訊</button>
       </nav>
 
       <div class="nav-actions">
+        <button id="cloudBtn" class="icon-btn cloud-btn" type="button" data-status="local" aria-label="雲端同步" title="雲端同步">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17.5 19H7a5 5 0 1 1 1.1-9.88A6 6 0 0 1 19.6 11.2 4 4 0 0 1 17.5 19z"></path>
+          </svg>
+          <span class="cloud-btn-dot" aria-hidden="true"></span>
+        </button>
         <button
           id="themeToggleBtn"
           class="icon-btn"
@@ -124,8 +130,8 @@
               <span class="quick-action-sub">1/6–1/13 路線</span>
             </button>
             <button class="quick-action-btn" type="button" data-jump-tab="budget">
-              <span class="quick-action-label">免稅試算</span>
-              <span class="quick-action-sub">日圓即時換算</span>
+              <span class="quick-action-label">記帳・換算</span>
+              <span class="quick-action-sub">分帳與免稅試算</span>
             </button>
             <button class="quick-action-btn" type="button" data-jump-tab="essentials">
               <span class="quick-action-label">攝影・購物</span>
@@ -258,9 +264,106 @@
       <div class="container">
         <div class="section-header">
           <div>
-            <p class="section-kicker">Currency & Budget</p>
-            <h2 class="section-title">旅費與即時匯率</h2>
-            <p class="section-desc">購物結帳即時換算日圓與台幣，同步掌握機票住宿與每日行程預算。</p>
+            <p class="section-kicker">Ledger & Budget</p>
+            <h2 class="section-title">旅途記帳與匯率</h2>
+            <p class="section-desc">每筆實際花費隨手記、自動分帳；結帳時即時換算日圓與台幣，同步掌握整體預算。</p>
+          </div>
+        </div>
+
+        <!-- Travel Ledger: actual spending + split -->
+        <div id="ledgerCard" class="surface-card ledger-card">
+          <div class="ledger-head">
+            <div>
+              <h3 class="card-title">旅途記帳與分帳</h3>
+              <p class="card-subtitle">記下每筆實際花費、誰付的、幾人分攤，自動算出誰該給誰多少。點一筆可編輯。</p>
+            </div>
+            <div class="ledger-totals">
+              <div class="ledger-total-item">
+                <span class="metric-label">實際總花費</span>
+                <span id="ledgerTotalJpy" class="ledger-total-value tabular">¥0</span>
+                <span id="ledgerTotalTwd" class="ledger-total-sub tabular">NT$0</span>
+              </div>
+              <div class="ledger-total-item">
+                <span id="ledgerMyShareLabel" class="metric-label">我的分攤</span>
+                <span id="ledgerMyShareJpy" class="ledger-total-value tabular">¥0</span>
+                <span id="ledgerMyShareTwd" class="ledger-total-sub tabular">NT$0</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="ledger-grid">
+            <div class="ledger-main">
+              <form id="ledgerForm" class="ledger-form" autocomplete="off">
+                <div class="ledger-form-grid">
+                  <div class="form-group ledger-f-title">
+                    <label class="form-label" for="ledgerTitleInput">項目</label>
+                    <input id="ledgerTitleInput" class="input-field" type="text" maxlength="60" placeholder="例如：一蘭拉麵、Suica 儲值" required />
+                  </div>
+                  <div class="form-group ledger-f-amount">
+                    <label class="form-label" for="ledgerAmountInput">金額 (¥)</label>
+                    <input id="ledgerAmountInput" class="input-field tabular" type="number" inputmode="numeric" min="1" step="1" placeholder="0" required />
+                  </div>
+                  <div class="form-group ledger-f-date">
+                    <label class="form-label" for="ledgerDateInput">日期</label>
+                    <input id="ledgerDateInput" class="input-field tabular" type="date" />
+                  </div>
+                  <div class="form-group ledger-f-cat">
+                    <label class="form-label" for="ledgerCategoryInput">分類</label>
+                    <select id="ledgerCategoryInput" class="input-field">
+                      <option value="餐飲">餐飲</option>
+                      <option value="交通">交通</option>
+                      <option value="購物">購物</option>
+                      <option value="門票體驗">門票體驗</option>
+                      <option value="住宿">住宿</option>
+                      <option value="其他">其他</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="ledgerPaidByInput">誰付的</label>
+                    <select id="ledgerPaidByInput" class="input-field"></select>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="ledgerMethodInput">付款方式</label>
+                    <select id="ledgerMethodInput" class="input-field">
+                      <option value="現金">現金</option>
+                      <option value="信用卡">信用卡</option>
+                      <option value="Suica">Suica</option>
+                      <option value="PayPay">PayPay</option>
+                      <option value="其他">其他</option>
+                    </select>
+                  </div>
+                  <div class="ledger-split">
+                    <span class="form-label">分攤成員</span>
+                    <div id="ledgerSplitChips" class="ledger-chips" role="group" aria-label="分攤成員"></div>
+                  </div>
+                </div>
+                <div class="ledger-form-actions">
+                  <button id="ledgerCancelEditBtn" class="btn btn-secondary" type="button" hidden>取消編輯</button>
+                  <button id="ledgerSubmitBtn" class="btn btn-primary" type="submit">記一筆</button>
+                </div>
+              </form>
+
+              <div id="ledgerEntries" class="ledger-entries"></div>
+            </div>
+
+            <aside class="ledger-side" aria-label="分帳結算">
+              <div class="ledger-block">
+                <h4 class="ledger-block-title">結算建議</h4>
+                <div id="ledgerSettlement"></div>
+              </div>
+              <div class="ledger-block">
+                <h4 class="ledger-block-title">每人收支</h4>
+                <div id="ledgerBalances"></div>
+              </div>
+              <div class="ledger-block">
+                <h4 class="ledger-block-title">成員<span class="ledger-block-hint">點名字可改名</span></h4>
+                <div id="ledgerMembers" class="ledger-members"></div>
+                <form id="ledgerMemberForm" class="ledger-member-form">
+                  <input id="ledgerMemberInput" class="input-field" type="text" maxlength="12" placeholder="新增成員" aria-label="新增成員名稱" required />
+                  <button class="btn btn-secondary" type="submit">新增</button>
+                </form>
+              </div>
+            </aside>
           </div>
         </div>
 
@@ -561,7 +664,7 @@
   <!-- Minimal Footer -->
   <footer class="footer">
     <div class="container footer-inner">
-      <p>東京八日旅程指南 · 所有修改自動儲存於本機瀏覽器</p>
+      <p id="footerSyncText">東京八日旅程指南 · 所有修改自動儲存於本機瀏覽器</p>
       <div class="footer-actions">
         <button id="exportJsonBtn" class="footer-link" type="button">匯出備份 JSON</button>
         <button id="importJsonBtn" class="footer-link" type="button">匯入備份</button>
@@ -751,6 +854,34 @@
     </div>
   </div>
 
+  <!-- Modal: Cloud Sync (Firebase) -->
+  <div id="cloudModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cloudModalTitle">
+    <div class="modal-sheet cloud-sheet">
+      <div class="modal-header">
+        <h3 id="cloudModalTitle" class="modal-title">雲端同步</h3>
+        <button class="icon-btn" type="button" data-close-modal="cloudModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div id="cloudModalBody" class="modal-body cloud-body"></div>
+      <div class="modal-footer">
+        <button id="cloudSignOutBtn" class="btn btn-secondary" type="button" hidden>登出</button>
+        <button id="cloudSignInBtn" class="btn btn-primary" type="button" hidden>
+          <svg width="15" height="15" viewBox="0 0 48 48" aria-hidden="true">
+            <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/>
+            <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+            <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+            <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/>
+          </svg>
+          <span>使用 Google 登入</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Native iOS-Style Bottom Tab Bar (Mobile Only) -->
   <nav id="mobileTabbar" class="mobile-tabbar" aria-label="手機底部導覽">
     <button class="tab-item is-active" type="button" data-tab="overview" aria-label="總覽">
@@ -769,14 +900,14 @@
       </svg>
       <span>行程</span>
     </button>
-    <button class="tab-item" type="button" data-tab="budget" aria-label="匯率與預算">
+    <button class="tab-item" type="button" data-tab="budget" aria-label="記帳與匯率">
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
         <path d="M6 4l6 8 6-8"></path>
         <line x1="12" y1="12" x2="12" y2="21"></line>
         <line x1="7" y1="14" x2="17" y2="14"></line>
         <line x1="7" y1="18" x2="17" y2="18"></line>
       </svg>
-      <span>匯率</span>
+      <span>記帳</span>
     </button>
     <button class="tab-item" type="button" data-tab="checklist" aria-label="清單">
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -815,6 +946,8 @@
     crossorigin=""
   ></script>
   <script src="data.js"></script>
+  <script src="firebase-config.js"></script>
   <script src="app.js"></script>
+  <script type="module" src="cloud.js"></script>
 </body>
 </html>

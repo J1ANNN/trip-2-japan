@@ -1,0 +1,14 @@
+rules_version = '2';
+
+// 每位登入者只能讀寫自己 users/{uid} 底下的資料，其他人（包含未登入者）一律拒絕。
+// 貼到 Firebase Console → Firestore Database → 規則，按「發布」。
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+      // 想再鎖成只有你的 Google 帳號能用，可把上一行換成：
+      // allow read, write: if request.auth != null && request.auth.uid == uid
+      //   && request.auth.token.email == "你的 Gmail";
+    }
+  }
+}
