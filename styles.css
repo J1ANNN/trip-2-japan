@@ -497,7 +497,7 @@ main > section.is-active-view {
 
 /* Overview 8-Day Quick List Card */
 .overview-days-card {
-  margin-top: 16px;
+  margin-bottom: 32px;
   background: var(--bg-subtle);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-lg);
@@ -507,57 +507,167 @@ main > section.is-active-view {
   gap: 14px;
 }
 
-.overview-days-grid {
+/* Connected-node timeline: horizontal on desktop, vertical on mobile */
+.overview-timeline {
+  --tl-dot: 30px;
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px 20px;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
 }
 
-.overview-day-row {
+.tl-item {
+  position: relative;
+}
+
+/* Connector from this node's centre to the next node's centre */
+.tl-item:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--tl-dot) / 2 + 6px - 1px);
+  left: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--border-strong);
+  z-index: 0;
+}
+
+.tl-item.is-complete:not(:last-child)::after {
+  background: var(--accent);
+}
+
+.tl-node {
+  position: relative;
+  z-index: 1;
+  width: 100%;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 11px 14px;
-  border-radius: 12px;
+  gap: 10px;
+  padding: 6px 4px 8px;
+  border-radius: 14px;
+  text-align: center;
+  transition: background-color 0.2s var(--ease-apple);
+}
+
+.tl-node:hover {
   background: var(--bg-elevated);
-  border: 1px solid var(--border-hairline);
-  text-align: left;
-  transition: border-color 0.2s var(--ease-apple), transform 0.15s var(--ease-apple);
 }
 
-.overview-day-row:hover {
+/* Long-press support: no text selection / iOS callout while holding */
+.tl-node {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+/* Visual feedback while holding: dot fills up as the press "charges" */
+.tl-node.is-pressing .tl-dot {
+  transform: scale(1.18);
   border-color: var(--accent);
-  transform: translateY(-1px);
+  box-shadow: 0 0 0 6px var(--accent-soft);
+  transition: transform 0.45s var(--ease-apple), box-shadow 0.45s var(--ease-apple);
 }
 
-.overview-day-left {
+.tl-dot {
+  width: var(--tl-dot);
+  height: var(--tl-dot);
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg-elevated);
+  border: 2px solid var(--border-strong);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition: transform 0.2s var(--ease-spring), border-color 0.2s var(--ease-apple);
+}
+
+.tl-node:hover .tl-dot {
+  transform: scale(1.1);
+  border-color: var(--accent);
+}
+
+.tl-item.is-partial .tl-dot {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.tl-item.is-complete .tl-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--text-inverse);
+}
+
+.tl-body {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
   min-width: 0;
+  max-width: 100%;
 }
 
-.overview-day-date {
+.tl-date {
   font-size: 12px;
   font-weight: 600;
   color: var(--accent);
   white-space: nowrap;
 }
 
-.overview-day-title {
+.tl-title {
   font-size: 14px;
   font-weight: 600;
   color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.35;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
-.overview-day-meta {
-  font-size: 12px;
+.tl-meta {
+  font-size: 11px;
   color: var(--text-tertiary);
-  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .overview-timeline {
+    --tl-dot: 28px;
+    grid-template-columns: 1fr;
+  }
+
+  .tl-item:not(:last-child)::after {
+    top: calc(10px + var(--tl-dot) / 2);
+    left: calc(12px + var(--tl-dot) / 2 - 1px);
+    width: 2px;
+    height: 100%;
+  }
+
+  .tl-node {
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 12px;
+    text-align: left;
+  }
+
+  .tl-body {
+    flex-direction: row;
+    align-items: baseline;
+    flex: 1;
+    gap: 10px;
+  }
+
+  .tl-title {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 /* ==========================================================================
@@ -1641,6 +1751,72 @@ textarea.input-field {
   border-top: 1px solid var(--border-hairline);
 }
 
+/* Day Preview (long-press on overview timeline) */
+.day-preview-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.day-preview-date {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.day-preview-summary {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.day-preview-stops {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.day-preview-stop {
+  display: grid;
+  grid-template-columns: 48px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.day-preview-stop:first-child {
+  border-top: none;
+}
+
+.day-preview-time {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.day-preview-stop-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.day-preview-stop.is-done .day-preview-stop-title {
+  color: var(--text-tertiary);
+  text-decoration: line-through;
+}
+
+.day-preview-empty {
+  font-size: 14px;
+  color: var(--text-tertiary);
+  text-align: center;
+  padding: 12px 0;
+}
+
 /* Floating Apple Pill Toast */
 .toast {
   position: fixed;
@@ -1783,10 +1959,6 @@ textarea.input-field {
   .icon-btn {
     width: 40px;
     height: 40px;
-  }
-
-  .overview-days-grid {
-    grid-template-columns: 1fr;
   }
 
   .theme-toggle-btn span {

@@ -76,6 +76,15 @@
     <!-- Hero / Trip Overview -->
     <section id="overview" class="hero is-active-view">
       <div class="container">
+        <!-- 8-Day Overview Timeline (connected nodes) -->
+        <div class="overview-days-card">
+          <div class="logistics-top">
+            <span class="logistics-kicker">八日行程一覽（點擊切換・長按預覽）</span>
+            <button type="button" class="btn btn-ghost" data-jump-tab="itinerary">展開每日行程 →</button>
+          </div>
+          <ol id="overviewDaysList" class="overview-timeline" aria-label="八日行程時間軸"></ol>
+        </div>
+
         <div class="hero-header">
           <p class="hero-eyebrow" id="heroDateRange">2027 / 01 / 06 (三) — 01 / 13 (三)</p>
           <h1 class="hero-title" id="heroTitle" lang="ja">東京、八日間。</h1>
@@ -155,14 +164,6 @@
           </article>
         </div>
 
-        <!-- 8-Day Quick Overview List (Inspired by Slide 2) -->
-        <div class="overview-days-card">
-          <div class="logistics-top">
-            <span class="logistics-kicker">八日行程一覽（點擊切換至當日詳情）</span>
-            <button type="button" class="btn btn-ghost" data-jump-tab="itinerary">展開每日行程 →</button>
-          </div>
-          <div id="overviewDaysList" class="overview-days-grid"></div>
-        </div>
       </div>
     </section>
 
@@ -563,6 +564,32 @@
       </div>
     </div>
   </footer>
+
+  <!-- Modal: Day Preview (long-press on overview timeline node) -->
+  <div id="dayPreviewModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="dayPreviewTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="day-preview-heading">
+          <span id="dayPreviewDate" class="day-preview-date tabular"></span>
+          <h3 id="dayPreviewTitle" class="modal-title"></h3>
+        </div>
+        <button class="icon-btn" type="button" data-close-modal="dayPreviewModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p id="dayPreviewSummary" class="day-preview-summary"></p>
+        <ol id="dayPreviewStops" class="day-preview-stops"></ol>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-close-modal="dayPreviewModal">關閉</button>
+        <button id="dayPreviewGoBtn" class="btn btn-primary" type="button">查看當日詳情 →</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal: Add / Edit Itinerary Stop -->
   <div id="stopModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="stopModalTitle">

@@ -208,15 +208,20 @@
     if (overviewDaysEl) {
       overviewDaysEl.innerHTML = state.days
         .map((day) => {
+          const total = day.stops.length;
           const done = day.stops.filter((s) => s.done).length;
+          const status = total && done === total ? "is-complete" : done > 0 ? "is-partial" : "";
           return `
-            <button type="button" class="overview-day-row" data-jump-day="${day.id}">
-              <span class="overview-day-left">
-                <span class="overview-day-date tabular">${escapeHtml(day.date || `DAY ${day.id}`)}</span>
-                <span class="overview-day-title">${escapeHtml(day.shortTitle)}</span>
-              </span>
-              <span class="overview-day-meta tabular">${done}/${day.stops.length} 項 →</span>
-            </button>
+            <li class="tl-item ${status}">
+              <button type="button" class="tl-node" data-jump-day="${day.id}">
+                <span class="tl-dot" aria-hidden="true">${status === "is-complete" ? "✓" : day.id}</span>
+                <span class="tl-body">
+                  <span class="tl-date tabular">${escapeHtml(day.date || `DAY ${day.id}`)}</span>
+                  <span class="tl-title">${escapeHtml(day.shortTitle)}</span>
+                  <span class="tl-meta tabular">${done}/${total} 項</span>
+                </span>
+              </button>
+            </li>
           `;
         })
         .join("");
@@ -958,6 +963,47 @@
     document.body.style.overflow = "";
   }
 
+  function goToDay(dayId) {
+    activeDayId = dayId;
+    renderDayStrip();
+    renderDayBanner();
+    renderTimeline();
+    switchView("itinerary");
+  }
+
+  function openDayPreview(dayId) {
+    const day = state.days.find((d) => d.id === dayId);
+    if (!day) return;
+    const done = day.stops.filter((s) => s.done).length;
+
+    document.getElementById("dayPreviewDate").textContent =
+      `DAY ${day.id}${day.date ? ` · ${day.date}` : ""} · ${done}/${day.stops.length} 項`;
+    document.getElementById("dayPreviewTitle").textContent = day.title || day.shortTitle;
+
+    const summaryEl = document.getElementById("dayPreviewSummary");
+    summaryEl.textContent = day.summary || "";
+    summaryEl.hidden = !day.summary;
+
+    const stops = [...day.stops].sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+    document.getElementById("dayPreviewStops").innerHTML = stops.length
+      ? stops
+          .map((stop) => {
+            const catLabel = CATEGORY_LABELS[stop.category] || "景點";
+            return `
+              <li class="day-preview-stop${stop.done ? " is-done" : ""}">
+                <time class="day-preview-time tabular">${escapeHtml(stop.time || "—")}</time>
+                <span class="day-preview-stop-title">${escapeHtml(stop.title)}</span>
+                <span class="tag" data-cat="${escapeHtml(stop.category)}">${catLabel}</span>
+              </li>
+            `;
+          })
+          .join("")
+      : `<li class="day-preview-empty">這天還沒有排行程</li>`;
+
+    document.getElementById("dayPreviewGoBtn").dataset.dayId = String(day.id);
+    openModal("dayPreviewModal");
+  }
+
   function populateDaySelect(selectedDayId) {
     const select = document.getElementById("stopDaySelect");
     select.innerHTML = state.days
@@ -1033,16 +1079,76 @@
 
     const overviewDaysList = document.getElementById("overviewDaysList");
     if (overviewDaysList) {
+      const LONG_PRESS_MS = 450;
+      const MOVE_TOLERANCE = 10;
+      let pressTimer = null;
+      let pressNode = null;
+      let pressStart = null;
+      let suppressNextClick = false;
+
+      const cancelPress = () => {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+        if (pressNode) pressNode.classList.remove("is-pressing");
+        pressNode = null;
+      };
+
+      overviewDaysList.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        const btn = e.target.closest("[data-jump-day]");
+        if (!btn) return;
+        cancelPress();
+        suppressNextClick = false;
+        pressNode = btn;
+        pressStart = { x: e.clientX, y: e.clientY };
+        btn.classList.add("is-pressing");
+        pressTimer = setTimeout(() => {
+          const dayId = Number(btn.dataset.jumpDay);
+          cancelPress();
+          suppressNextClick = true;
+          if (navigator.vibrate) navigator.vibrate(10);
+          openDayPreview(dayId);
+        }, LONG_PRESS_MS);
+      });
+
+      overviewDaysList.addEventListener("pointermove", (e) => {
+        if (!pressTimer || !pressStart) return;
+        if (Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > MOVE_TOLERANCE) {
+          cancelPress();
+        }
+      });
+      ["pointerup", "pointercancel", "pointerleave"].forEach((type) =>
+        overviewDaysList.addEventListener(type, cancelPress)
+      );
+      // Stop the OS long-press menu (iOS callout / Android context menu)
+      overviewDaysList.addEventListener("contextmenu", (e) => {
+        if (e.target.closest("[data-jump-day]")) e.preventDefault();
+      });
+
       overviewDaysList.addEventListener("click", (e) => {
         const btn = e.target.closest("[data-jump-day]");
         if (!btn) return;
-        activeDayId = Number(btn.dataset.jumpDay);
-        renderDayStrip();
-        renderDayBanner();
-        renderTimeline();
-        switchView("itinerary");
+        if (suppressNextClick) {
+          suppressNextClick = false;
+          e.preventDefault();
+          return;
+        }
+        goToDay(Number(btn.dataset.jumpDay));
+      });
+
+      // Keyboard: Shift+Enter / Shift+Space previews the focused day
+      overviewDaysList.addEventListener("keydown", (e) => {
+        const btn = e.target.closest("[data-jump-day]");
+        if (!btn || !e.shiftKey || (e.key !== "Enter" && e.key !== " ")) return;
+        e.preventDefault();
+        openDayPreview(Number(btn.dataset.jumpDay));
       });
     }
+
+    document.getElementById("dayPreviewGoBtn").addEventListener("click", (e) => {
+      closeModal("dayPreviewModal");
+      goToDay(Number(e.currentTarget.dataset.dayId));
+    });
 
     const brandLink = document.querySelector(".brand");
     if (brandLink) {
