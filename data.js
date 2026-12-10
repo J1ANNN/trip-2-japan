@@ -18,8 +18,8 @@ window.DEFAULT_TRIP_DATA = {
     hotel: {
       name: "新宿 NUTS · 河口湖 HAOSTAY · 淺草 Mi-HOTEL",
       address: "1/6–7 新宿 NUTS 酒店（已確認）｜1/8 河口湖 HAOSTAY（大池公園一帶，分館未確認）",
-      checkIn: "1/9–13 Mi-HOTEL ASAKUSA 浅草（已確認 4 晚 NT$9,735，取代 LA・PACE）· 地址待查證",
-      mapQuery: "Mi-HOTEL ASAKUSA Tokyo"
+      checkIn: "1/9–13 Mi-HOTEL ASAKUSA 浅草（已確認 4 晚 NT$9,735）· 台東區千束 1-15-5（與 LA・PACE 同棟）· TX 淺草站步行約 5 分",
+      mapQuery: "Mi-HOTEL ASAKUSA 東京都台東区千束1-15-5"
     }
   },
   days: [
@@ -308,12 +308,12 @@ window.DEFAULT_TRIP_DATA = {
           time: "18:30",
           title: "入住 Mi-HOTEL ASAKUSA 浅草",
           category: "stay",
-          note: "1/9–1/13 連住 4 晚（已確認 NT$9,735，取代 LA・PACE）；與朋友會合改 2 人行\n待查證：確切地址、入住時間與最近車站",
-          transit: "淺草站周邊",
+          note: "1/9–1/13 連住 4 晚（已確認 NT$9,735）；與朋友會合改 2 人行\n地址：東京都台東区千束 1-15-5（與 LA・PACE ASAKUSA 同棟）\n待查證：入住時間",
+          transit: "TX 淺草站步行約 5 分",
           cost: 0,
-          mapQuery: "Mi-HOTEL ASAKUSA Tokyo",
-          lat: 35.7148,
-          lng: 139.7932,
+          mapQuery: "Mi-HOTEL ASAKUSA 東京都台東区千束1-15-5",
+          lat: 35.7187,
+          lng: 139.7922,
           done: false
         }
       ]
@@ -541,9 +541,9 @@ window.DEFAULT_TRIP_DATA = {
           note: "確認護照、免稅消耗品未拆封\nSony a7C II、相機鋰電池與行動電源隨身登機",
           transit: "Mi-HOTEL ASAKUSA",
           cost: 0,
-          mapQuery: "Asakusa Station Toei Asakusa Line",
-          lat: 35.7148,
-          lng: 139.7932,
+          mapQuery: "Mi-HOTEL ASAKUSA 東京都台東区千束1-15-5",
+          lat: 35.7187,
+          lng: 139.7922,
           done: false
         },
         {
@@ -595,7 +595,7 @@ window.DEFAULT_TRIP_DATA = {
   checklist: [
     { id: "c1", category: "行前待辦", text: "12/8 訂 1/8 新宿→河口湖去程巴士；並查 1/9 河口湖→秋葉原直達巴士 1 月時刻表與訂票（Fuji Express / VIP Liner）", done: false },
     { id: "c2", category: "行前待辦", text: "12/28 0:00 JST（台灣 12/27 23:00）搶 1/11 澀谷 Sky 日落時段（出發前至官網確認開賣日）", done: false },
-    { id: "c3", category: "行前待辦", text: "查證 Mi-HOTEL ASAKUSA 確切地址、入住時間與最近車站", done: false },
+    { id: "c3", category: "行前待辦", text: "查證 Mi-HOTEL ASAKUSA 入住時間（地址已確認：台東區千束 1-15-5，TX 淺草站步行約 5 分）", done: false },
     { id: "c4", category: "行前待辦", text: "查證東京新宿區 NUTS 酒店確切位置（評估 1/6 晚步行宵夜範圍）", done: false },
     { id: "c5", category: "行前待辦", text: "確認河口湖 HAOSTAY 確切分館位置（目前圖釘在大池公園一帶）", done: false },
     { id: "c6", category: "行前待辦", text: "決定 1/9 是否改走長崎公園拍日出（步行約 20–30 分估計）或大池公園", done: false },

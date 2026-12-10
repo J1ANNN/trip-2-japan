@@ -62,6 +62,55 @@
     return parsed;
   }
 
+  // Mi-HOTEL ASAKUSA address confirmed (台東区千束 1-15-5, same building as
+  // LA・PACE ASAKUSA). Saved trips keep the old placeholder text and pin, so
+  // copy the new defaults over — but only for fields the user hasn't edited.
+  function migrateAsakusaHotel(parsed) {
+    const defaults = window.DEFAULT_TRIP_DATA;
+    const OLD_PIN = { lat: 35.7148, lng: 139.7932 };
+    const replaceIfUnchanged = (target, source, key, oldValue) => {
+      if (target && source && target[key] === oldValue) target[key] = source[key];
+    };
+
+    replaceIfUnchanged(
+      parsed.meta.hotel,
+      defaults.meta.hotel,
+      "checkIn",
+      "1/9–13 Mi-HOTEL ASAKUSA 浅草（已確認 4 晚 NT$9,735，取代 LA・PACE）· 地址待查證"
+    );
+    replaceIfUnchanged(parsed.meta.hotel, defaults.meta.hotel, "mapQuery", "Mi-HOTEL ASAKUSA Tokyo");
+
+    const findStop = (data, id) => {
+      for (const day of data.days || []) {
+        const stop = (day.stops || []).find((s) => s.id === id);
+        if (stop) return stop;
+      }
+      return null;
+    };
+    const oldStopValues = {
+      "d4-6": {
+        note: "1/9–1/13 連住 4 晚（已確認 NT$9,735，取代 LA・PACE）；與朋友會合改 2 人行\n待查證：確切地址、入住時間與最近車站",
+        transit: "淺草站周邊",
+        mapQuery: "Mi-HOTEL ASAKUSA Tokyo"
+      },
+      "d8-1": { mapQuery: "Asakusa Station Toei Asakusa Line" }
+    };
+    Object.entries(oldStopValues).forEach(([id, fields]) => {
+      const stop = findStop(parsed, id);
+      const fresh = findStop(defaults, id);
+      if (!stop || !fresh) return;
+      Object.entries(fields).forEach(([key, oldValue]) => replaceIfUnchanged(stop, fresh, key, oldValue));
+      if (stop.lat === OLD_PIN.lat && stop.lng === OLD_PIN.lng) {
+        stop.lat = fresh.lat;
+        stop.lng = fresh.lng;
+      }
+    });
+
+    const item = (parsed.checklist || []).find((c) => c.id === "c3");
+    const freshItem = (defaults.checklist || []).find((c) => c.id === "c3");
+    replaceIfUnchanged(item, freshItem, "text", "查證 Mi-HOTEL ASAKUSA 確切地址、入住時間與最近車站");
+  }
+
   function loadState() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -71,6 +120,7 @@
           if (parsed.meta.title === "東京八日。") {
             parsed.meta.title = "東京、八日間。";
           }
+          migrateAsakusaHotel(parsed);
           return hydrateCoordinates(parsed);
         }
       }
