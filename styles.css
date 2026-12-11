@@ -5196,3 +5196,894 @@ button.ledger-day-head:hover .ledger-day-date {
 .day-budget-side .day-budget-cats {
   margin-top: 0;
 }
+
+/* ==========================================================================
+   Ledger page theme (記帳頁): yellow, bold ink outlines, rounded cards, keypad
+   Scoped to the 記帳 tab (.lt-page) and the entry sheet (.lt) only.
+   ========================================================================== */
+
+.lt-page,
+.lt {
+  --lt-yellow: #ffc94d;
+  --lt-yellow-deep: #b97f00;
+  --lt-yellow-soft: #fff3d1;
+  --lt-on-yellow: #1c1b19;
+  --lt-ink: #1c1b19;
+  --lt-card: #ffffff;
+  --lt-bg: #fffdf7;
+  --lt-muted: #f1eee7;
+  --lt-coral: #ff6b6b;
+  --lt-blue: #45b5e0;
+  --lt-line: 2px;
+  --lt-radius: 22px;
+  --lt-font: "Noto Sans TC", "Inter", -apple-system, BlinkMacSystemFont, "PingFang TC", sans-serif;
+}
+
+[data-theme="dark"] .lt-page,
+[data-theme="dark"] .lt {
+  --lt-yellow: #f2b93b;
+  --lt-yellow-deep: #f2b93b;
+  --lt-yellow-soft: #3b3120;
+  --lt-ink: #ece6da;
+  --lt-card: #1e1c19;
+  --lt-bg: #14130f;
+  --lt-muted: #2a2723;
+}
+
+#budget.lt-page {
+  background: var(--lt-bg);
+  font-family: var(--lt-font);
+}
+
+.lt-page .section-title {
+  font-family: var(--lt-font);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+
+.lt-page .section-kicker {
+  color: var(--lt-yellow-deep);
+}
+
+/* Shared card look */
+.lt-page .surface-card,
+.lt-page .ledger-block,
+.lt-page .ledger-day,
+.lt-page .day-budget {
+  background: var(--lt-card);
+  border: var(--lt-line) solid var(--lt-ink);
+  border-radius: var(--lt-radius);
+  box-shadow: none;
+}
+
+.lt-page .ledger-card {
+  margin-bottom: 24px;
+}
+
+.lt-page .card-title {
+  font-family: var(--lt-font);
+  font-weight: 800;
+}
+
+/* Summary: 總支出 / 我的分攤 */
+.lt-summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.lt-total {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lt-total.is-right {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.lt-total-label {
+  align-self: flex-start;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--lt-ink);
+  padding-bottom: 2px;
+  background: linear-gradient(transparent 70%, var(--lt-yellow) 70%);
+  border-radius: 2px;
+}
+
+.lt-total.is-right .lt-total-label {
+  align-self: flex-end;
+}
+
+.lt-total-label.is-share {
+  background: linear-gradient(transparent 70%, var(--lt-blue) 70%);
+}
+
+.lt-total-value {
+  font-family: var(--lt-font);
+  font-size: 32px;
+  font-weight: 900;
+  line-height: 1.1;
+  color: var(--lt-ink);
+}
+
+.lt-total-sub {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+/* Carousel: 當天預算 / 整趟旅程 */
+.lt-carousel {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  gap: 14px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.lt-carousel::-webkit-scrollbar {
+  display: none;
+}
+
+.lt-slide {
+  flex: 0 0 100%;
+  scroll-snap-align: center;
+  min-width: 0;
+}
+
+.lt-slide .day-budget {
+  margin-bottom: 0;
+  height: 100%;
+}
+
+.lt-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 12px 0 22px;
+}
+
+.lt-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--lt-muted);
+  border: 1.5px solid var(--lt-ink);
+  padding: 0;
+  transition: background-color 0.2s var(--ease-apple);
+}
+
+.lt-dot.is-on {
+  background: var(--lt-ink);
+}
+
+.lt-page .day-budget-date {
+  font-family: var(--lt-font);
+  font-weight: 800;
+}
+
+.lt-page .ring-center-value {
+  font-family: var(--lt-font);
+  font-weight: 900;
+}
+
+.lt-page .ring-center-note.is-muted {
+  color: var(--text-tertiary);
+  font-weight: 600;
+}
+
+/* Ring: ink outline on both edges, light track */
+.lt-page .ring-track {
+  stroke: var(--lt-muted);
+}
+
+.ring-edge {
+  fill: none;
+  stroke: var(--lt-ink);
+  stroke-width: 1.6;
+}
+
+.lt-page .ring-seg {
+  stroke-width: 17;
+}
+
+/* Day cards */
+.lt-page .ledger-entries {
+  gap: 18px;
+}
+
+.lt-page .ledger-day {
+  overflow: hidden;
+}
+
+.lt-page button.ledger-day-head {
+  padding: 16px 20px 14px;
+  border-bottom: 2.5px solid var(--lt-ink);
+  background: transparent;
+}
+
+.lt-page .ledger-day-date {
+  font-family: var(--lt-font);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.lt-page .ledger-day-total {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--lt-yellow-deep);
+}
+
+.lt-page .ledger-row {
+  width: 100%;
+  margin: 0;
+  padding: 13px 18px;
+  gap: 14px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.lt-page .ledger-row:last-child {
+  border-bottom: none;
+}
+
+.lt-page .ledger-row:hover,
+.lt-page .ledger-row:focus-visible {
+  background: var(--lt-yellow-soft);
+}
+
+.lt-page .ledger-row-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.lt-page .ledger-row-amount .expense-jpy {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.lt-page .ledger-empty {
+  border: 2px dashed var(--lt-ink);
+  border-radius: var(--lt-radius);
+  color: var(--text-secondary);
+}
+
+/* Category icon: ink line icon over a dot in the category color */
+.cat-icon {
+  position: relative;
+  isolation: isolate;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  color: var(--lt-ink, var(--text-primary));
+}
+
+.cat-icon::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  right: 3px;
+  bottom: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--dot);
+  opacity: 0.85;
+}
+
+/* Side blocks, filters, buttons inside the ledger page */
+.lt-page .ledger-side {
+  border-left: none;
+  padding-left: 0;
+  gap: 16px;
+}
+
+.lt-page .ledger-block {
+  padding: 18px 18px 16px;
+}
+
+.lt-page .ledger-block-title {
+  font-family: var(--lt-font);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--lt-ink);
+}
+
+.lt-page .filter-pill {
+  border: 2px solid var(--lt-ink);
+  background: var(--lt-card);
+  color: var(--lt-ink);
+  font-weight: 700;
+}
+
+.lt-page .filter-pill.is-active {
+  background: var(--lt-yellow);
+  color: var(--lt-on-yellow);
+  border-color: var(--lt-ink);
+}
+
+.lt-page .search-input,
+.lt-page .ledger-member-filter {
+  border: 2px solid var(--lt-ink);
+  background: var(--lt-card);
+}
+
+.lt-page .btn-primary,
+.lt .btn-primary {
+  background: var(--lt-yellow);
+  color: var(--lt-on-yellow);
+  border: 2px solid var(--lt-ink);
+  font-weight: 800;
+}
+
+.lt-page .btn-primary:hover,
+.lt .btn-primary:hover {
+  background: var(--lt-yellow);
+  filter: brightness(1.05);
+}
+
+.lt-page .btn-secondary,
+.lt .btn-secondary {
+  border: 2px solid var(--lt-ink);
+  background: var(--lt-card);
+  color: var(--lt-ink);
+  font-weight: 700;
+}
+
+.lt-page .btn-ghost {
+  color: var(--lt-yellow-deep);
+  font-weight: 800;
+}
+
+.lt-page .settle-row {
+  border: 2px solid var(--lt-ink);
+  border-radius: 16px;
+  background: var(--lt-card);
+}
+
+.lt-page .settle-done-btn {
+  border: 2px solid var(--lt-ink);
+  color: var(--lt-ink);
+  background: var(--lt-yellow);
+}
+
+.lt-page .stat-figure {
+  border: 2px solid var(--lt-ink);
+  border-radius: 16px;
+  background: var(--lt-card);
+}
+
+.lt-page .member-chip {
+  border: 2px solid var(--lt-ink);
+}
+
+.lt-page .input-field {
+  border: 2px solid var(--lt-ink);
+  background: var(--lt-card);
+}
+
+.lt-page .progress-track {
+  border: 2px solid var(--lt-ink);
+  background: var(--lt-muted);
+  height: 12px;
+}
+
+.lt-page .progress-fill {
+  background: var(--lt-yellow);
+}
+
+.lt-page .converter-input {
+  border: 2px solid var(--lt-ink);
+  border-radius: 16px;
+}
+
+.lt-page .chip {
+  border: 2px solid var(--lt-ink);
+  font-weight: 700;
+}
+
+/* Floating + button (記一筆) */
+.lt-fab {
+  position: fixed;
+  z-index: 250;
+  right: 32px;
+  bottom: 32px;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--lt-coral, #ff6b6b);
+  color: #fff;
+  border: 2.5px solid #1c1b19;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  transition: transform 0.15s var(--ease-apple);
+}
+
+.lt-fab:active {
+  transform: scale(0.94);
+}
+
+.lt-fab[hidden] {
+  display: none;
+}
+
+/* ---------- Entry sheet ---------- */
+.lt-sheet-backdrop .lt-sheet {
+  display: flex;
+  flex-direction: column;
+  max-width: 460px;
+  height: min(880px, 94vh);
+  padding: 0;
+  font-family: var(--lt-font);
+  background: var(--lt-card);
+  border: var(--lt-line) solid var(--lt-ink);
+  border-radius: 26px;
+  overflow: hidden;
+}
+
+.lt-sheet-top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1.5px solid var(--border-hairline);
+}
+
+.lt-icon-btn {
+  color: var(--lt-ink);
+  width: 40px;
+  height: 40px;
+}
+
+.lt-sheet-actions {
+  justify-self: end;
+  display: flex;
+  gap: 2px;
+}
+
+.lt-kind {
+  display: inline-flex;
+  padding: 3px;
+  border: 2.5px solid var(--lt-ink);
+  border-radius: 14px;
+  background: var(--lt-card);
+}
+
+.lt-kind-btn {
+  min-width: 78px;
+  padding: 7px 16px;
+  border-radius: 10px;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--lt-ink);
+}
+
+.lt-kind-btn.is-on {
+  background: var(--lt-yellow);
+  color: var(--lt-on-yellow);
+}
+
+.lt-sheet-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 14px;
+}
+
+.lt-cats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 6px;
+}
+
+.lt-cat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 4px 8px;
+  border-radius: 18px;
+  color: var(--lt-ink);
+  transition: background-color 0.15s var(--ease-apple);
+}
+
+.lt-cat .cat-icon {
+  width: 48px;
+  height: 48px;
+}
+
+.lt-cat .cat-icon::before {
+  width: 24px;
+  height: 24px;
+}
+
+.lt-cat-name {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.lt-cat.is-on {
+  background: var(--lt-yellow-soft);
+  box-shadow: inset 0 0 0 2px var(--lt-ink);
+}
+
+.lt-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lt-panel-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.lt-sheet-bottom {
+  flex-shrink: 0;
+  border-top: 2.5px solid var(--lt-ink);
+  background: var(--lt-card);
+}
+
+.lt-entry-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px 0;
+  min-width: 0;
+}
+
+.lt-entry-icon .cat-icon {
+  width: 46px;
+  height: 46px;
+}
+
+.lt-currency {
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: var(--lt-muted);
+  color: var(--lt-ink);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.lt-amount {
+  flex-shrink: 0;
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 30px;
+  font-weight: 900;
+  color: var(--lt-ink);
+}
+
+.lt-entry-divider {
+  flex-shrink: 0;
+  width: 1.5px;
+  height: 34px;
+  margin: 0 4px;
+  background: var(--border-strong);
+}
+
+.lt-title {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--lt-font);
+  font-size: 17px;
+  color: var(--lt-ink);
+}
+
+.lt-title::placeholder {
+  color: var(--text-tertiary);
+}
+
+.lt-title[hidden] {
+  display: none;
+}
+
+.lt-entry-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 18px;
+  padding: 0 16px 0 70px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.lt-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 8px 14px 12px;
+}
+
+.lt-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.lt-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 15px;
+  border-radius: 999px;
+  background: var(--lt-muted);
+  color: var(--lt-ink);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.lt-chip.is-more {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--border-strong);
+}
+
+/* Yellow pad: date bar + keys */
+.lt-pad {
+  padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
+  background: var(--lt-yellow);
+  border-top: 2.5px solid var(--lt-ink);
+}
+
+.lt-date {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  margin-bottom: 12px;
+  border: 2.5px solid #1c1b19;
+  border-radius: 999px;
+  background: #fff;
+  color: #1c1b19;
+}
+
+.lt-date-step {
+  width: 48px;
+  height: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #1c1b19;
+}
+
+.lt-date-label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lt-date-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The native picker sits invisibly on top, so a tap opens it */
+.lt-date-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.lt-keys {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 9px 10px;
+}
+
+.key {
+  height: min(15vw, 7.2vh, 64px);
+  border-radius: 999px;
+  border: 2.5px solid #1c1b19;
+  background: #fff;
+  color: #1c1b19;
+  font-family: var(--lt-font);
+  font-size: 26px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.08s var(--ease-apple), filter 0.12s;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.key:active {
+  transform: scale(0.94);
+  filter: brightness(0.94);
+}
+
+.key-op,
+.key-fn {
+  background: var(--lt-blue);
+  color: #fff;
+}
+
+.key-fn {
+  font-size: 22px;
+}
+
+.key-ok {
+  grid-column: 5;
+  grid-row: 3 / span 2;
+  height: auto;
+  background: var(--lt-coral);
+  color: #fff;
+  font-size: 24px;
+}
+
+[data-theme="dark"] .key:not(.key-op):not(.key-fn):not(.key-ok) {
+  background: #fffaf0;
+}
+
+@media (max-width: 768px) {
+  .lt-sheet-backdrop .lt-sheet {
+    max-width: 100%;
+    height: 100%;
+    max-height: 100%;
+    border-radius: 0;
+    border: none;
+    padding-bottom: 0;
+  }
+
+  .lt-sheet-top {
+    padding-top: calc(10px + env(safe-area-inset-top));
+  }
+
+  .lt-fab {
+    right: auto;
+    left: 50%;
+    bottom: calc(92px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+  }
+
+  .lt-fab:active {
+    transform: translateX(-50%) scale(0.94);
+  }
+
+  .lt-total-value {
+    font-size: 28px;
+  }
+
+  .lt-page .ledger-block {
+    padding: 16px;
+  }
+
+  /* room so the last card is not hidden behind the + button */
+  #budget.lt-page {
+    padding-bottom: 120px;
+  }
+}
+
+/* Entry sheet on phones: keep both rows of categories visible above the pad */
+@media (max-width: 768px) {
+  .lt-sheet-scroll {
+    padding: 10px 10px 8px;
+  }
+
+  .lt-cats {
+    gap: 2px 4px;
+  }
+
+  .lt-cat {
+    padding: 6px 2px 5px;
+    gap: 2px;
+  }
+
+  .lt-cat .cat-icon {
+    width: 42px;
+    height: 42px;
+  }
+
+  .lt-cat-name {
+    font-size: 14px;
+  }
+
+  .lt-entry-row {
+    padding-top: 8px;
+  }
+
+  .lt-chips {
+    padding: 6px 14px 10px;
+  }
+
+  .lt-pad {
+    padding-top: 10px;
+  }
+
+  .lt-date {
+    margin-bottom: 10px;
+  }
+
+  .lt-date-step {
+    height: 42px;
+  }
+
+  .key {
+    height: min(15vw, 6.8vh, 62px);
+  }
+
+  .key-ok {
+    height: auto;
+  }
+}
+
+/* Narrow phones (iPhone SE): smaller date text and kind switch */
+@media (max-width: 360px) {
+  .lt-date-label {
+    font-size: 15px;
+    gap: 6px;
+  }
+
+  .lt-date-step {
+    width: 38px;
+  }
+
+  .lt-kind-btn {
+    min-width: 64px;
+    padding: 6px 12px;
+    font-size: 16px;
+  }
+
+  .lt-keys {
+    gap: 8px;
+  }
+
+  .key {
+    font-size: 23px;
+  }
+}
+
+/* Short screens (Safari with toolbars on smaller iPhones): one swipeable row of categories */
+@media (max-width: 768px) and (max-height: 620px) {
+  .lt-cats {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 4px;
+  }
+
+  .lt-cats::-webkit-scrollbar {
+    display: none;
+  }
+
+  .lt-cat {
+    flex: 0 0 21.5%;
+  }
+}
+
+/* Cards inside the carousel keep their full outline (no negative phone margins) */
+.lt-carousel .lt-slide .day-budget {
+  margin: 0;
+}
