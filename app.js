@@ -130,6 +130,8 @@
       if (!Array.isArray(e.split)) e.split = [];
       if ("tags" in e && !Array.isArray(e.tags)) delete e.tags;
     });
+    const b = parsed.ledger.budget;
+    if (b !== undefined && (!b || typeof b !== "object" || Array.isArray(b))) delete parsed.ledger.budget;
     return parsed;
   }
 
@@ -1012,6 +1014,13 @@
   const LEDGER_METHODS = ["現金", "信用卡", "Suica", "PayPay", "其他"];
   const SETTLE_METHODS = ["現金", "銀行轉帳", "LINE Pay", "街口支付", "其他"];
   const SETTLE_FILTER = "__settle";
+  // Each category keeps one color everywhere (ring, legend, stats). Validated
+  // for color-blind separation in light and dark, including the ring's wrap-around.
+  const CATEGORY_COLOR_KEYS = { 餐飲: "food", 交通: "transit", 購物: "shop", 門票體驗: "ticket", 住宿: "stay", 其他: "other" };
+
+  function categoryColor(cat) {
+    return `var(--cat-${CATEGORY_COLOR_KEYS[cat] || "other"})`;
+  }
 
   function todayIso() {
     const d = new Date();
@@ -1623,19 +1632,58 @@
         const tripDay = getTripDayForDate(date);
         return `
           <div class="ledger-day">
-            <div class="ledger-day-head">
+            <button type="button" class="ledger-day-head" data-budget-date="${escapeHtml(date)}" title="看這天的預算與分類">
               <span class="ledger-day-date tabular">${escapeHtml(formatLedgerDate(date))}${tripDay ? `<span class="ledger-day-tag">DAY ${tripDay.id}</span>` : ""}</span>
               <span class="ledger-day-total tabular">${dayTotal > 0 ? formatJpy(dayTotal) : ""}</span>
-            </div>
+            </button>
             ${list.map(renderLedgerRow).join("")}
           </div>`;
       })
       .join("");
   }
 
-  function renderStatBars(rows, total) {
+  // ---------- Collapsible bar lists (收折) ----------
+  // Bar lists start folded; what the user opens stays open across re-renders and visits.
+  const UI_KEY = "trip2japan_ui_v1";
+  let foldOpen = (() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(UI_KEY));
+      return saved && typeof saved.open === "object" && saved.open ? saved.open : {};
+    } catch {
+      return {};
+    }
+  })();
+
+  function saveFoldState() {
+    try {
+      localStorage.setItem(UI_KEY, JSON.stringify({ open: foldOpen }));
+    } catch {
+      /* private mode: folds just reset next visit */
+    }
+  }
+
+  function renderFold(key, summaryHtml, bodyHtml) {
+    return `
+      <details class="fold" data-fold="${escapeHtml(key)}"${foldOpen[key] ? " open" : ""}>
+        <summary class="fold-summary">
+          <span class="fold-summary-main">${summaryHtml}</span>
+          <svg class="fold-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </summary>
+        <div class="fold-body">${bodyHtml}</div>
+      </details>`;
+  }
+
+  function foldTop(rows, total) {
+    if (!rows.length) return "";
+    const [label, value] = rows[0];
+    const pct = total > 0 ? Math.round((value / total) * 100) : 0;
+    return `<span class="fold-peek">最多：${escapeHtml(label)} ${pct}%${rows.length > 1 ? ` · 共 ${rows.length} 項` : ""}</span>`;
+  }
+
+  function renderStatBars(rows, total, colorFor) {
     return `<div class="stat-bars">${rows
       .map(([label, value]) => {
+        const fillStyle = colorFor ? ` background: ${colorFor(label)};` : "";
         const pct = total > 0 ? (value / total) * 100 : 0;
         const pctText = pct >= 1 || pct === 0 ? `${Math.round(pct)}%` : "<1%";
         return `
@@ -1644,7 +1692,7 @@
               <span class="stat-bar-name">${escapeHtml(label)}</span>
               <span class="stat-bar-value tabular">${formatJpy(value)}<span class="stat-bar-pct">${pctText}</span></span>
             </div>
-            <div class="stat-bar-track"><div class="stat-bar-fill" style="width: ${pct.toFixed(1)}%"></div></div>
+            <div class="stat-bar-track"><div class="stat-bar-fill" style="width: ${pct.toFixed(1)}%;${fillStyle}"></div></div>
           </div>`;
       })
       .join("")}</div>`;
@@ -1688,13 +1736,15 @@
         </div>
       </div>
       <p class="stat-note">單筆最高：${escapeHtml(biggest.title)} ${formatJpy(entryJpy(biggest))}</p>
-      <p class="stat-group-title">依分類</p>
-      ${renderStatBars(sortDesc(byCat), total)}
-      <p class="stat-group-title">依付款方式</p>
-      ${renderStatBars(sortDesc(byMethod), total)}
+      ${renderFold("stats-cat", `<span class="fold-title">依分類</span>${foldTop(sortDesc(byCat), total)}`, renderStatBars(sortDesc(byCat), total, categoryColor))}
+      ${renderFold("stats-method", `<span class="fold-title">依付款方式</span>${foldTop(sortDesc(byMethod), total)}`, renderStatBars(sortDesc(byMethod), total))}
       ${
         byTag.size
-          ? `<p class="stat-group-title">依標籤<span class="stat-group-hint">一筆有多個標籤時會分別計入</span></p>${renderStatBars(sortDesc(byTag), total)}`
+          ? renderFold(
+              "stats-tag",
+              `<span class="fold-title">依標籤</span>${foldTop(sortDesc(byTag), total)}`,
+              `<p class="stat-group-hint fold-hint">一筆有多個標籤時會分別計入</p>${renderStatBars(sortDesc(byTag), total)}`
+            )
           : ""
       }
     `;
@@ -1751,6 +1801,7 @@
       .join("");
 
     renderLedgerStats();
+    renderLedgerDayBudget();
 
     // Members
     document.getElementById("ledgerMembers").innerHTML = getLedgerMembers()
@@ -1777,6 +1828,245 @@
     setFormTags(form, []);
     updateAmountHint(form);
     updateSplitHint(form);
+  }
+
+
+  // ---------- Day budget (當天預算): progress bar + per-category breakdown ----------
+
+  let ledgerBudgetDate = null; // null = today
+
+  function getLedgerBudget() {
+    const b = state.ledger.budget || {};
+    const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+    return {
+      daily: Math.max(0, Number(b.daily) || 0),
+      basis: b.basis === "mine" ? "mine" : "all",
+      categories: obj(b.categories),
+      days: obj(b.days)
+    };
+  }
+
+  function getDayBudget(date) {
+    const b = getLedgerBudget();
+    const override = Number(b.days[date]);
+    return override > 0 ? { amount: override, custom: true } : { amount: b.daily, custom: false };
+  }
+
+  function shiftIsoDate(iso, delta) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+    const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+    d.setDate(d.getDate() + delta);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  // What counts toward the budget: the whole entry, or only the first member's share.
+  function budgetValue(entry, basis) {
+    const amount = entryJpy(entry);
+    if (basis !== "mine") return amount;
+    const me = getLedgerMembers()[0];
+    const valid = (entry.split || []).filter((id) => getLedgerMembers().some((m) => m.id === id));
+    const parts = valid.length ? valid : [entry.paidBy];
+    return me && parts.includes(me.id) ? amount / parts.length : 0;
+  }
+
+  function getDaySpending(date, basis) {
+    const byCat = new Map();
+    let total = 0;
+    state.ledger.entries.forEach((e) => {
+      if (isSettle(e) || e.date !== date) return;
+      const v = budgetValue(e, basis);
+      if (v <= 0) return;
+      total += v;
+      const cat = e.category || "其他";
+      byCat.set(cat, (byCat.get(cat) || 0) + v);
+    });
+    return { total, byCat };
+  }
+
+  // Ring: the full circle is the day's budget (or the day's total when there is
+  // no budget / it is exceeded); each category is one segment, in fixed order.
+  const RING_LABELS = { 門票體驗: "門票" }; // short names that fit on a segment
+
+  function renderBudgetRing(segments, base, over) {
+    const R = 49;
+    const C = 2 * Math.PI * R;
+    const GAP = 1.4; // ≈2px surface gap between segments at the rendered size
+    const LABEL_SIZE = 7.2; // viewBox units (≈11px at the rendered size)
+    // Label point on the ring's centre line, from the arc's start and length.
+    const labelAt = (start, len) => {
+      const angle = ((start + len / 2) / C) * 2 * Math.PI - Math.PI / 2;
+      return { x: 60 + R * Math.cos(angle), y: 60 + R * Math.sin(angle) };
+    };
+    const fits = (text, len) => len >= text.length * LABEL_SIZE + 6;
+
+    let offset = 0;
+    const arcs = [];
+    const labels = [];
+    if (base > 0) {
+      segments.forEach(({ cat, value }) => {
+        const len = (value / base) * C;
+        const drawn = Math.max(0, len - (segments.length > 1 ? GAP : 0));
+        if (drawn > 0) {
+          arcs.push(`<circle class="ring-seg" cx="60" cy="60" r="${R}" stroke="${categoryColor(cat)}"
+            stroke-dasharray="${drawn.toFixed(2)} ${(C - drawn).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}">
+            <title>${escapeHtml(cat)} ${formatJpy(value)}</title></circle>`);
+          const text = RING_LABELS[cat] || cat;
+          if (fits(text, drawn)) {
+            const { x, y } = labelAt(offset, drawn);
+            labels.push(`<text class="ring-label" x="${x.toFixed(2)}" y="${y.toFixed(2)}">${escapeHtml(text)}</text>`);
+          }
+        }
+        offset += len;
+      });
+      // Unspent budget (the grey track) gets a quiet label too.
+      const left = C - offset;
+      if (!over && left > 0 && fits("剩餘", left)) {
+        const { x, y } = labelAt(offset, left);
+        labels.push(`<text class="ring-label is-left" x="${x.toFixed(2)}" y="${y.toFixed(2)}">剩餘</text>`);
+      }
+    }
+    return `
+      <svg class="budget-ring${over ? " is-over" : ""}" viewBox="0 0 120 120" aria-hidden="true">
+        ${over ? `<circle class="ring-over" cx="60" cy="60" r="59.1"></circle>` : ""}
+        <circle class="ring-track" cx="60" cy="60" r="${R}"></circle>
+        <g transform="rotate(-90 60 60)">${arcs.join("")}</g>
+        <g class="ring-labels" style="font-size: ${LABEL_SIZE}px">${labels.join("")}</g>
+      </svg>`;
+  }
+
+  function renderLedgerDayBudget() {
+    const el = document.getElementById("ledgerDayBudget");
+    if (!el) return;
+    const date = ledgerBudgetDate || todayIso();
+    const isToday = date === todayIso();
+    const budget = getLedgerBudget();
+    const { amount: cap, custom } = getDayBudget(date);
+    const { total, byCat } = getDaySpending(date, budget.basis);
+    const tripDay = getTripDayForDate(date);
+    const over = cap > 0 && total > cap + 0.5;
+
+    const cats = [
+      ...LEDGER_CATEGORIES,
+      ...[...byCat.keys()].filter((c) => !LEDGER_CATEGORIES.includes(c))
+    ].filter((c) => byCat.has(c) || Number(budget.categories[c]) > 0);
+    const segments = cats.filter((c) => byCat.get(c) > 0).map((c) => ({ cat: c, value: byCat.get(c) }));
+    const base = cap > 0 ? Math.max(cap, total) : total;
+
+    const centerSub = cap > 0
+      ? over
+        ? `<span class="ring-center-note is-over">超支 ${formatJpy(total - cap)}</span>`
+        : `<span class="ring-center-note">剩 ${formatJpy(cap - total)}</span>`
+      : `<span class="ring-center-note">未設預算</span>`;
+
+    const overCats = cats.filter((c) => {
+      const catCap = Number(budget.categories[c]) || 0;
+      return catCap > 0 && (byCat.get(c) || 0) > catCap + 0.5;
+    }).length;
+    const legend = cats
+      .map((c) => {
+        const spent = byCat.get(c) || 0;
+        const catCap = Number(budget.categories[c]) || 0;
+        const catOver = catCap > 0 && spent > catCap + 0.5;
+        const share = total > 0 ? Math.round((spent / total) * 100) : 0;
+        const note = catCap > 0
+          ? catOver
+            ? `<span class="day-budget-cat-note is-over">超支 ${formatJpy(spent - catCap)}</span>`
+            : `<span class="day-budget-cat-note">剩 ${formatJpy(catCap - spent)}</span>`
+          : spent > 0
+            ? `<span class="day-budget-cat-note">${share}%</span>`
+            : "";
+        const bar = catCap > 0
+          ? `<div class="stat-bar-track has-cap"><div class="stat-bar-fill" style="width: ${Math.min(100, (spent / catCap) * 100).toFixed(1)}%; background: ${catOver ? "var(--red)" : categoryColor(c)}"></div></div>`
+          : "";
+        return `
+          <div class="day-budget-cat${catOver ? " is-over" : ""}" title="${escapeHtml(c)} ${formatJpy(spent)}${catCap > 0 ? ` / 預算 ${formatJpy(catCap)}` : ""}">
+            <div class="stat-bar-label">
+              <span class="stat-bar-name"><span class="cat-swatch" style="background: ${categoryColor(c)}"></span>${escapeHtml(c)}${note}</span>
+              <span class="stat-bar-value tabular">${formatJpy(spent)}${catCap > 0 ? `<span class="day-budget-cat-cap"> / ${formatJpy(catCap)}</span>` : ""}</span>
+            </div>
+            ${bar}
+          </div>`;
+      })
+      .join("");
+
+    const basisText = budget.basis === "mine" ? `只算${escapeHtml(getLedgerMembers()[0]?.name || "我")}的分攤` : "全部成員的花費";
+    const pct = cap > 0 ? Math.round((total / cap) * 100) : null;
+    el.innerHTML = `
+      <div class="day-budget-head">
+        <div class="day-budget-nav">
+          <button type="button" class="icon-btn" data-budget-nav="-1" aria-label="前一天">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 6 9 12 15 18"></polyline></svg>
+          </button>
+          <span class="day-budget-date tabular">
+            ${escapeHtml(formatLedgerDate(date))}${tripDay ? `<span class="ledger-day-tag">DAY ${tripDay.id}</span>` : ""}${isToday ? `<span class="day-budget-today">今天</span>` : ""}
+          </span>
+          <button type="button" class="icon-btn" data-budget-nav="1" aria-label="後一天">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"></polyline></svg>
+          </button>
+          ${isToday ? "" : `<button type="button" class="btn btn-ghost day-budget-jump" data-budget-nav="today">回到今天</button>`}
+        </div>
+        <button type="button" class="btn btn-ghost" data-action="edit-day-budget">${cap > 0 ? "調整預算" : "設定預算"}</button>
+      </div>
+      <div class="day-budget-body">
+        <div class="ring-wrap" role="img" aria-label="${isToday ? "今天" : "這天"}花了 ${formatJpy(total)}${cap > 0 ? `，預算 ${formatJpy(cap)}，${over ? `超支 ${formatJpy(total - cap)}` : `剩 ${formatJpy(cap - total)}`}` : ""}">
+          ${renderBudgetRing(segments, base, over)}
+          <div class="ring-center tabular">
+            <span class="ring-center-label">${isToday ? "今天花了" : "這天花了"}</span>
+            <span class="ring-center-value">${formatJpy(total)}</span>
+            ${cap > 0 ? `<span class="ring-center-cap">/ ${formatJpy(cap)}${custom ? " 另設" : ""}</span>` : ""}
+            ${centerSub}
+          </div>
+        </div>
+        <div class="day-budget-side">
+          ${
+            cap > 0
+              ? `<p class="day-budget-summary tabular">${over ? `<strong class="is-over">已用 ${pct}%</strong>` : `<strong>已用 ${pct}%</strong>`} · 約 ${formatTwd(total)}</p>`
+              : `<p class="day-budget-empty">還沒設每日預算。按「設定預算」填金額，圓環就會顯示用掉多少。</p>`
+          }
+          ${
+            legend
+              ? renderFold(
+                  "day-cats",
+                  `<span class="fold-title">分類明細</span>
+                   <span class="fold-swatches" aria-hidden="true">${cats
+                     .filter((c) => byCat.get(c) > 0)
+                     .map((c) => `<span class="cat-swatch" style="background: ${categoryColor(c)}"></span>`)
+                     .join("")}</span>
+                   <span class="fold-peek">${cats.length} 類${
+                     overCats ? `<span class="fold-alert"> · ${overCats} 類超支</span>` : ""
+                   }</span>`,
+                  `<div class="day-budget-cats">${legend}</div>`
+                )
+              : `<p class="day-budget-none">這天還沒有記帳。</p>`
+          }
+          <p class="day-budget-basis">計算${basisText}</p>
+        </div>
+      </div>
+    `;
+  }
+
+  function openLedgerBudgetModal() {
+    const form = document.getElementById("ledgerBudgetForm");
+    const date = ledgerBudgetDate || todayIso();
+    const budget = getLedgerBudget();
+    form.elements.currency.value = "JPY";
+    form.elements.amount.value = budget.daily > 0 ? Math.round(budget.daily) : "";
+    const override = Number(budget.days[date]) || 0;
+    form.elements.dayAmount.value = override > 0 ? Math.round(override) : "";
+    document.getElementById("ledgerBudgetDayLabel").textContent = formatLedgerDate(date);
+    const tripDay = getTripDayForDate(date);
+    const est = tripDay ? tripDay.stops.reduce((sum, st) => sum + (Number(st.cost) || 0), 0) : 0;
+    document.getElementById("ledgerBudgetDayHint").textContent = tripDay
+      ? `參考：DAY ${tripDay.id} 行程裡各站的預估花費合計 ${formatJpy(est)}`
+      : "";
+    form.elements.basis.value = budget.basis;
+    form.querySelectorAll('input[name="cat"]').forEach((input) => {
+      const v = Number(budget.categories[input.dataset.cat]) || 0;
+      input.value = v > 0 ? Math.round(v) : "";
+    });
+    updateAmountHint(form);
+    openModal("ledgerBudgetModal");
   }
 
   // ---------- Ledger sheets: edit entry / repayment / fixed expense ----------
@@ -2686,6 +2976,19 @@
       });
     }
 
+    // Collapsible bar lists remember their state
+    document.addEventListener(
+      "toggle",
+      (e) => {
+        const fold = e.target;
+        if (!(fold instanceof HTMLDetailsElement) || !fold.dataset.fold) return;
+        if (fold.open) foldOpen[fold.dataset.fold] = true;
+        else delete foldOpen[fold.dataset.fold];
+        saveFoldState();
+      },
+      true
+    );
+
     // Travel Ledger Events
     const ledgerForm = document.getElementById("ledgerForm");
     const ledgerEditForm = document.getElementById("ledgerEditForm");
@@ -2739,7 +3042,8 @@
       ledgerEditForm,
       ledgerSettleForm,
       document.getElementById("expenseEditForm"),
-      document.getElementById("budgetCapForm")
+      document.getElementById("budgetCapForm"),
+      document.getElementById("ledgerBudgetForm")
     ].forEach((form) => {
       const refresh = () => {
         updateAmountHint(form);
@@ -2865,6 +3169,50 @@
       const btn = e.target.closest('[data-action="settle-transfer"]');
       if (!btn) return;
       openSettleModal({ from: btn.dataset.from, to: btn.dataset.to, jpy: Number(btn.dataset.jpy) });
+    });
+
+    document.getElementById("ledgerDayBudget").addEventListener("click", (e) => {
+      const nav = e.target.closest("[data-budget-nav]");
+      if (nav) {
+        const step = nav.dataset.budgetNav;
+        ledgerBudgetDate = step === "today" ? null : shiftIsoDate(ledgerBudgetDate || todayIso(), Number(step));
+        if (ledgerBudgetDate === todayIso()) ledgerBudgetDate = null;
+        renderLedgerDayBudget();
+        return;
+      }
+      if (e.target.closest('[data-action="edit-day-budget"]')) openLedgerBudgetModal();
+    });
+
+    document.getElementById("ledgerBudgetForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const date = ledgerBudgetDate || todayIso();
+      const { currency, amount } = readAmount(form);
+      const daily = amount > 0 ? (currency === "TWD" ? Math.round(amount / getRate()) : amount) : 0;
+      const prev = getLedgerBudget();
+      const days = { ...prev.days };
+      const dayAmount = Math.round(Number(form.elements.dayAmount.value)) || 0;
+      if (dayAmount > 0) days[date] = dayAmount;
+      else delete days[date];
+      const categories = {};
+      form.querySelectorAll('input[name="cat"]').forEach((input) => {
+        const v = Math.round(Number(input.value)) || 0;
+        if (v > 0) categories[input.dataset.cat] = v;
+      });
+      state.ledger.budget = { daily, basis: form.elements.basis.value === "mine" ? "mine" : "all", categories, days };
+      saveState();
+      closeModal("ledgerBudgetModal");
+      renderLedgerDayBudget();
+      showToast(daily > 0 || dayAmount > 0 ? "已更新每日預算" : "已清除每日預算");
+    });
+
+    // When a day header in the list is tapped, show that day's budget
+    document.getElementById("ledgerEntries").addEventListener("click", (e) => {
+      const head = e.target.closest("[data-budget-date]");
+      if (!head) return;
+      ledgerBudgetDate = head.dataset.budgetDate === todayIso() ? null : head.dataset.budgetDate;
+      renderLedgerDayBudget();
+      document.getElementById("ledgerDayBudget").scrollIntoView({ behavior: "smooth", block: "center" });
     });
 
     document.getElementById("ledgerAddSettleBtn").addEventListener("click", () => {
@@ -3090,6 +3438,7 @@
       state = cloneDefault();
       activeDayId = 1;
       ledgerSplit.ledgerForm = null;
+      ledgerBudgetDate = null;
       ledgerFilter = { ...EMPTY_LEDGER_FILTER };
       document.getElementById("ledgerSearchInput").value = "";
       closeStaleLedgerSheets();
