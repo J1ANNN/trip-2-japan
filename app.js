@@ -1642,6 +1642,44 @@
       .join("");
   }
 
+  // ---------- Collapsible bar lists (收折) ----------
+  // Bar lists start folded; what the user opens stays open across re-renders and visits.
+  const UI_KEY = "trip2japan_ui_v1";
+  let foldOpen = (() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(UI_KEY));
+      return saved && typeof saved.open === "object" && saved.open ? saved.open : {};
+    } catch {
+      return {};
+    }
+  })();
+
+  function saveFoldState() {
+    try {
+      localStorage.setItem(UI_KEY, JSON.stringify({ open: foldOpen }));
+    } catch {
+      /* private mode: folds just reset next visit */
+    }
+  }
+
+  function renderFold(key, summaryHtml, bodyHtml) {
+    return `
+      <details class="fold" data-fold="${escapeHtml(key)}"${foldOpen[key] ? " open" : ""}>
+        <summary class="fold-summary">
+          <span class="fold-summary-main">${summaryHtml}</span>
+          <svg class="fold-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </summary>
+        <div class="fold-body">${bodyHtml}</div>
+      </details>`;
+  }
+
+  function foldTop(rows, total) {
+    if (!rows.length) return "";
+    const [label, value] = rows[0];
+    const pct = total > 0 ? Math.round((value / total) * 100) : 0;
+    return `<span class="fold-peek">最多：${escapeHtml(label)} ${pct}%${rows.length > 1 ? ` · 共 ${rows.length} 項` : ""}</span>`;
+  }
+
   function renderStatBars(rows, total, colorFor) {
     return `<div class="stat-bars">${rows
       .map(([label, value]) => {
@@ -1698,13 +1736,15 @@
         </div>
       </div>
       <p class="stat-note">單筆最高：${escapeHtml(biggest.title)} ${formatJpy(entryJpy(biggest))}</p>
-      <p class="stat-group-title">依分類</p>
-      ${renderStatBars(sortDesc(byCat), total, categoryColor)}
-      <p class="stat-group-title">依付款方式</p>
-      ${renderStatBars(sortDesc(byMethod), total)}
+      ${renderFold("stats-cat", `<span class="fold-title">依分類</span>${foldTop(sortDesc(byCat), total)}`, renderStatBars(sortDesc(byCat), total, categoryColor))}
+      ${renderFold("stats-method", `<span class="fold-title">依付款方式</span>${foldTop(sortDesc(byMethod), total)}`, renderStatBars(sortDesc(byMethod), total))}
       ${
         byTag.size
-          ? `<p class="stat-group-title">依標籤<span class="stat-group-hint">一筆有多個標籤時會分別計入</span></p>${renderStatBars(sortDesc(byTag), total)}`
+          ? renderFold(
+              "stats-tag",
+              `<span class="fold-title">依標籤</span>${foldTop(sortDesc(byTag), total)}`,
+              `<p class="stat-group-hint fold-hint">一筆有多個標籤時會分別計入</p>${renderStatBars(sortDesc(byTag), total)}`
+            )
           : ""
       }
     `;
@@ -1896,6 +1936,10 @@
         : `<span class="ring-center-note">剩 ${formatJpy(cap - total)}</span>`
       : `<span class="ring-center-note">未設預算</span>`;
 
+    const overCats = cats.filter((c) => {
+      const catCap = Number(budget.categories[c]) || 0;
+      return catCap > 0 && (byCat.get(c) || 0) > catCap + 0.5;
+    }).length;
     const legend = cats
       .map((c) => {
         const spent = byCat.get(c) || 0;
@@ -1957,7 +2001,22 @@
               ? `<p class="day-budget-summary tabular">${over ? `<strong class="is-over">已用 ${pct}%</strong>` : `<strong>已用 ${pct}%</strong>`} · 約 ${formatTwd(total)}</p>`
               : `<p class="day-budget-empty">還沒設每日預算。按「設定預算」填金額，圓環就會顯示用掉多少。</p>`
           }
-          ${legend ? `<div class="day-budget-cats">${legend}</div>` : `<p class="day-budget-none">這天還沒有記帳。</p>`}
+          ${
+            legend
+              ? renderFold(
+                  "day-cats",
+                  `<span class="fold-title">分類明細</span>
+                   <span class="fold-swatches" aria-hidden="true">${cats
+                     .filter((c) => byCat.get(c) > 0)
+                     .map((c) => `<span class="cat-swatch" style="background: ${categoryColor(c)}"></span>`)
+                     .join("")}</span>
+                   <span class="fold-peek">${cats.length} 類${
+                     overCats ? `<span class="fold-alert"> · ${overCats} 類超支</span>` : ""
+                   }</span>`,
+                  `<div class="day-budget-cats">${legend}</div>`
+                )
+              : `<p class="day-budget-none">這天還沒有記帳。</p>`
+          }
           <p class="day-budget-basis">計算${basisText}</p>
         </div>
       </div>
@@ -2893,6 +2952,19 @@
         }
       });
     }
+
+    // Collapsible bar lists remember their state
+    document.addEventListener(
+      "toggle",
+      (e) => {
+        const fold = e.target;
+        if (!(fold instanceof HTMLDetailsElement) || !fold.dataset.fold) return;
+        if (fold.open) foldOpen[fold.dataset.fold] = true;
+        else delete foldOpen[fold.dataset.fold];
+        saveFoldState();
+      },
+      true
+    );
 
     // Travel Ledger Events
     const ledgerForm = document.getElementById("ledgerForm");

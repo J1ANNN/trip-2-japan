@@ -5082,3 +5082,94 @@ button.ledger-day-head:hover .ledger-day-date {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Collapsible bar lists (收折) */
+.fold {
+  border-top: 1px solid var(--border-hairline);
+}
+
+.fold + .fold {
+  border-top: 1px solid var(--border-hairline);
+}
+
+.fold-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 0;
+  cursor: pointer;
+  list-style: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.fold-summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold-summary-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.fold-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.fold-peek {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.fold-alert {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.fold-swatches {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.fold-swatches .cat-swatch {
+  margin-right: 0;
+}
+
+.fold-chevron {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  transition: transform 0.2s var(--ease-apple);
+}
+
+.fold[open] .fold-chevron {
+  transform: rotate(180deg);
+}
+
+.fold-summary:hover .fold-title {
+  color: var(--accent);
+}
+
+.fold-body {
+  padding-bottom: 12px;
+}
+
+.fold-body .stat-bars {
+  margin-bottom: 0;
+}
+
+.fold-hint {
+  margin: 0 0 8px;
+}
+
+.day-budget-side .fold {
+  margin-top: 10px;
+}
+
+.day-budget-side .day-budget-cats {
+  margin-top: 0;
+}
