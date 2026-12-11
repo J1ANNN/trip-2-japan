@@ -1886,29 +1886,52 @@
 
   // Ring: the full circle is the day's budget (or the day's total when there is
   // no budget / it is exceeded); each category is one segment, in fixed order.
+  const RING_LABELS = { 門票體驗: "門票" }; // short names that fit on a segment
+
   function renderBudgetRing(segments, base, over) {
-    const R = 50;
+    const R = 49;
     const C = 2 * Math.PI * R;
-    const GAP = 1.6; // ≈2px surface gap between segments at the rendered size
+    const GAP = 1.4; // ≈2px surface gap between segments at the rendered size
+    const LABEL_SIZE = 7.2; // viewBox units (≈11px at the rendered size)
+    // Label point on the ring's centre line, from the arc's start and length.
+    const labelAt = (start, len) => {
+      const angle = ((start + len / 2) / C) * 2 * Math.PI - Math.PI / 2;
+      return { x: 60 + R * Math.cos(angle), y: 60 + R * Math.sin(angle) };
+    };
+    const fits = (text, len) => len >= text.length * LABEL_SIZE + 6;
+
     let offset = 0;
-    const arcs = base > 0
-      ? segments
-          .map(({ cat, value }) => {
-            const len = (value / base) * C;
-            const drawn = Math.max(0, len - (segments.length > 1 ? GAP : 0));
-            const arc = `<circle class="ring-seg" cx="60" cy="60" r="${R}" stroke="${categoryColor(cat)}"
-              stroke-dasharray="${drawn.toFixed(2)} ${(C - drawn).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}">
-              <title>${escapeHtml(cat)} ${formatJpy(value)}</title></circle>`;
-            offset += len;
-            return drawn > 0 ? arc : "";
-          })
-          .join("")
-      : "";
+    const arcs = [];
+    const labels = [];
+    if (base > 0) {
+      segments.forEach(({ cat, value }) => {
+        const len = (value / base) * C;
+        const drawn = Math.max(0, len - (segments.length > 1 ? GAP : 0));
+        if (drawn > 0) {
+          arcs.push(`<circle class="ring-seg" cx="60" cy="60" r="${R}" stroke="${categoryColor(cat)}"
+            stroke-dasharray="${drawn.toFixed(2)} ${(C - drawn).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}">
+            <title>${escapeHtml(cat)} ${formatJpy(value)}</title></circle>`);
+          const text = RING_LABELS[cat] || cat;
+          if (fits(text, drawn)) {
+            const { x, y } = labelAt(offset, drawn);
+            labels.push(`<text class="ring-label" x="${x.toFixed(2)}" y="${y.toFixed(2)}">${escapeHtml(text)}</text>`);
+          }
+        }
+        offset += len;
+      });
+      // Unspent budget (the grey track) gets a quiet label too.
+      const left = C - offset;
+      if (!over && left > 0 && fits("剩餘", left)) {
+        const { x, y } = labelAt(offset, left);
+        labels.push(`<text class="ring-label is-left" x="${x.toFixed(2)}" y="${y.toFixed(2)}">剩餘</text>`);
+      }
+    }
     return `
       <svg class="budget-ring${over ? " is-over" : ""}" viewBox="0 0 120 120" aria-hidden="true">
-        ${over ? `<circle class="ring-over" cx="60" cy="60" r="58.5"></circle>` : ""}
+        ${over ? `<circle class="ring-over" cx="60" cy="60" r="59.1"></circle>` : ""}
         <circle class="ring-track" cx="60" cy="60" r="${R}"></circle>
-        <g transform="rotate(-90 60 60)">${arcs}</g>
+        <g transform="rotate(-90 60 60)">${arcs.join("")}</g>
+        <g class="ring-labels" style="font-size: ${LABEL_SIZE}px">${labels.join("")}</g>
       </svg>`;
   }
 

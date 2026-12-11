@@ -4876,15 +4876,15 @@ body {
 
 .day-budget-body {
   display: grid;
-  grid-template-columns: 176px minmax(0, 1fr);
+  grid-template-columns: 188px minmax(0, 1fr);
   gap: 24px;
   align-items: center;
 }
 
 .ring-wrap {
   position: relative;
-  width: 176px;
-  height: 176px;
+  width: 188px;
+  height: 188px;
 }
 
 .budget-ring {
@@ -4896,19 +4896,43 @@ body {
 .ring-track {
   fill: none;
   stroke: var(--bg-control);
-  stroke-width: 13;
+  stroke-width: 17;
 }
 
 .ring-seg {
   fill: none;
-  stroke-width: 13;
+  stroke-width: 17;
   transition: stroke-dasharray 0.4s var(--ease-apple), stroke-dashoffset 0.4s var(--ease-apple);
 }
 
 .ring-over {
   fill: none;
   stroke: var(--red);
-  stroke-width: 2;
+  stroke-width: 1.6;
+}
+
+/* Category names sitting on their segments: soft white, never louder than the figures */
+.ring-label {
+  fill: #fff;
+  fill-opacity: 0.88;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+  /* faint dark halo keeps the soft white legible on the lighter gold / cyan */
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.22);
+  stroke-width: 1px;
+  stroke-linejoin: round;
+}
+
+.ring-label.is-left {
+  fill: var(--text-tertiary);
+  fill-opacity: 1;
+  font-weight: 500;
+  stroke: none;
 }
 
 .ring-center {
@@ -5070,8 +5094,8 @@ button.ledger-day-head:hover .ledger-day-date {
   }
 
   .ring-wrap {
-    width: 196px;
-    height: 196px;
+    width: 212px;
+    height: 212px;
   }
 
   .ring-center-value {
