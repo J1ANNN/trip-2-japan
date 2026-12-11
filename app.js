@@ -21,6 +21,8 @@
   let activeDayId = 1;
   let activeCategory = "all";
   let searchQuery = "";
+  let itinFiltersOpen = false;
+  let itinMapOpen = false; // phones / tablets only: the map stays tucked away until asked for
   let activeChecklistTab = "全部";
   let toastTimer = null;
 
@@ -325,26 +327,51 @@
 
   // ---------- Rendering: Itinerary ----------
 
+  function getTodayTripDayId() {
+    const day = getTripDayForDate(todayIso());
+    return day ? day.id : null;
+  }
+
   function renderDayStrip() {
     const strip = document.getElementById("dayStrip");
+    const todayId = getTodayTripDayId();
     strip.innerHTML = state.days
       .map((day) => {
-        const activeClass = day.id === activeDayId ? " is-active" : "";
-        const dayLabel = day.date ? `DAY ${day.id} · ${escapeHtml(day.date)}` : `DAY ${day.id}`;
+        const isActive = day.id === activeDayId;
+        const isToday = day.id === todayId;
+        const allDone = day.stops.length > 0 && day.stops.every((s) => s.done);
+        const classes = ["day-pill", isActive ? "is-active" : "", isToday ? "is-today" : "", allDone ? "is-complete" : ""]
+          .filter(Boolean)
+          .join(" ");
+        const dateLabel = day.date ? escapeHtml(day.date) : "";
         return `
           <button
-            class="day-pill${activeClass}"
+            class="${classes}"
             type="button"
             role="tab"
-            aria-selected="${day.id === activeDayId}"
+            aria-selected="${isActive}"
+            tabindex="${isActive ? "0" : "-1"}"
             data-day-id="${day.id}"
           >
-            <span class="day-pill-num tabular">${dayLabel}</span>
-            <span class="day-pill-title">${escapeHtml(day.shortTitle)}</span>
+            <span class="day-pill-num tabular">DAY ${day.id}${dateLabel ? ` · ${dateLabel}` : ""}</span>
+            <span class="day-pill-title">${escapeHtml(day.shortTitle)}${isToday ? '<span class="day-pill-today">今天</span>' : ""}</span>
           </button>
         `;
       })
       .join("");
+  }
+
+  // Centre the active day inside the strip without moving the page itself.
+  function scrollActiveDayPill(behavior = "smooth") {
+    const strip = document.getElementById("dayStrip");
+    const pill = strip && strip.querySelector(".day-pill.is-active");
+    if (!pill || !strip.clientWidth) return;
+    const left = pill.offsetLeft - (strip.clientWidth - pill.offsetWidth) / 2;
+    strip.scrollTo({ left: Math.max(0, left), behavior });
+  }
+
+  function isItinFiltered() {
+    return activeCategory !== "all" || searchQuery.trim() !== "";
   }
 
   function renderDayBanner() {
@@ -353,45 +380,73 @@
     const dayCost = day.stops.reduce((sum, s) => sum + (Number(s.cost) || 0), 0);
     const doneCount = day.stops.filter((s) => s.done).length;
     const hasPhoto = Boolean(day.photo);
-    const dayLabel = day.date ? `DAY ${day.id} · ${escapeHtml(day.date)}` : `DAY ${day.id}`;
+    const isToday = day.id === getTodayTripDayId();
+    const metaParts = [`DAY ${day.id}`, day.date, day.area].filter(Boolean).map(escapeHtml);
     const hl = day.highlights || {};
-    const chips = [
-      hl.photo ? `<span class="highlight-chip"><strong>拍照</strong> ${escapeHtml(hl.photo)}</span>` : "",
-      hl.shop ? `<span class="highlight-chip"><strong>購物</strong> ${escapeHtml(hl.shop)}</span>` : "",
-      hl.tip ? `<span class="highlight-chip"><strong>提醒</strong> ${escapeHtml(hl.tip)}</span>` : ""
+    const tips = [
+      ["拍照", hl.photo],
+      ["購物", hl.shop],
+      ["提醒", hl.tip]
+    ]
+      .filter(([, text]) => text)
+      .map(([label, text]) => `<li class="day-tip"><span class="day-tip-label">${label}</span>${escapeHtml(text)}</li>`);
+
+    const facts = [
+      `<span class="day-fact">完成 <strong class="tabular">${doneCount}/${day.stops.length}</strong></span>`,
+      dayCost > 0
+        ? `<span class="day-fact">預估 <strong class="tabular">${formatJpy(dayCost)}</strong> <span class="day-fact-sub tabular">約 ${formatTwd(dayCost)}</span></span>`
+        : ""
     ].filter(Boolean);
+
+    const filtered = isItinFiltered();
 
     banner.innerHTML = `
       <div class="day-banner-inner${hasPhoto ? " has-photo" : ""}">
         <div class="day-banner-copy">
-          <div>
-            <div class="day-banner-meta">
-              <span class="tabular">${dayLabel}</span>
-              <span>·</span>
-              <span>${escapeHtml(day.area)}</span>
-            </div>
-            <h3 class="day-banner-title">${escapeHtml(day.title)}</h3>
-            <p class="day-banner-summary">${escapeHtml(day.summary)}</p>
-            ${chips.length ? `<div class="day-highlights">${chips.join("")}</div>` : ""}
+          <div class="day-banner-meta">
+            <span class="tabular">${metaParts.join(" · ")}</span>
+            ${isToday ? `<span class="day-today-badge">今天</span>` : ""}
           </div>
+          <h3 class="day-banner-title">${escapeHtml(day.title)}</h3>
+          ${day.summary ? `<p class="day-banner-summary">${escapeHtml(day.summary)}</p>` : ""}
+          ${tips.length ? `<ul class="day-tips">${tips.join("")}</ul>` : ""}
           <div class="day-banner-footer">
-            <div class="day-stats tabular">
-              <div class="day-stat">
-                <span class="day-stat-label">當日預估花費</span>
-                <span class="day-stat-value">${formatJpy(dayCost)}</span>
-                <span class="day-stat-sub">約 ${formatTwd(dayCost)}</span>
-              </div>
-              <div class="day-stat">
-                <span class="day-stat-label">已完成</span>
-                <span class="day-stat-value">${doneCount}<span class="day-stat-of">/${day.stops.length}</span></span>
-                <span class="day-stat-sub">個點</span>
-              </div>
+            <p class="day-facts">${facts.join("")}</p>
+            <div class="day-tools">
+              <button
+                type="button"
+                class="day-tool-btn${itinFiltersOpen ? " is-active" : ""}${filtered ? " has-dot" : ""}"
+                data-action="toggle-filters"
+                aria-expanded="${itinFiltersOpen}"
+                aria-controls="itinToolbar"
+                aria-label="搜尋與篩選"
+                title="搜尋與篩選"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                  <circle cx="11" cy="11" r="7"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="day-tool-btn day-tool-map${itinMapOpen ? " is-active" : ""}"
+                data-action="toggle-map"
+                aria-expanded="${itinMapOpen}"
+                aria-controls="dayMapPanel"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
+                  <line x1="8" y1="2" x2="8" y2="18"></line>
+                  <line x1="16" y1="6" x2="16" y2="22"></line>
+                </svg>
+                <span>${itinMapOpen ? "收起地圖" : "地圖"}</span>
+              </button>
             </div>
           </div>
         </div>
         ${
           hasPhoto
-            ? `<div class="day-banner-photo"><img src="${escapeHtml(day.photo)}" alt="${escapeHtml(day.title)}" loading="eager" />${
+            ? `<div class="day-banner-photo"><img src="${escapeHtml(day.photo)}" alt="${escapeHtml(day.title)}" loading="lazy" />${
                 day.photoCaption
                   ? `<span class="day-banner-photo-caption">${escapeHtml(day.photoCaption)}</span>`
                   : ""
@@ -400,6 +455,25 @@
         }
       </div>
     `;
+  }
+
+  function renderDayPager() {
+    const pager = document.getElementById("dayPager");
+    if (!pager) return;
+    const idx = state.days.findIndex((d) => d.id === activeDayId);
+    const prev = idx > 0 ? state.days[idx - 1] : null;
+    const next = idx >= 0 && idx < state.days.length - 1 ? state.days[idx + 1] : null;
+    const btn = (day, dir) => {
+      if (!day) return `<span class="day-pager-spacer"></span>`;
+      const label = dir === "prev" ? `← 前一天 · DAY ${day.id}` : `下一天 · DAY ${day.id} →`;
+      return `
+        <button type="button" class="day-pager-btn is-${dir}" data-day-id="${day.id}" data-dir="${dir}">
+          <span class="day-pager-label tabular">${label}</span>
+          <span class="day-pager-title">${escapeHtml(day.shortTitle)}</span>
+        </button>
+      `;
+    };
+    pager.innerHTML = btn(prev, "prev") + btn(next, "next");
   }
 
   function renderStopNotesHtml(note) {
@@ -432,9 +506,19 @@
   function renderTimeline() {
     const list = document.getElementById("timelineList");
     const filtered = getFilteredStops();
+    const addRow = `
+      <button type="button" class="timeline-add" data-action="add-stop">
+        <span class="timeline-add-icon" aria-hidden="true">＋</span>
+        <span>新增景點到這天</span>
+      </button>
+    `;
 
     if (!filtered.length) {
-      list.innerHTML = `<div class="empty-state">找不到符合條件的行程，你可以切換分類或新增景點。</div>`;
+      const day = getActiveDay();
+      const message = day.stops.length && isItinFiltered()
+        ? `沒有符合條件的行程。<button type="button" class="empty-state-link" data-action="clear-filters">清除篩選</button>`
+        : "這天還沒有排行程。";
+      list.innerHTML = `<div class="empty-state">${message}</div>${addRow}`;
       renderDayMap([]);
       return;
     }
@@ -444,91 +528,163 @@
       selectedStopId = (firstPlotted || filtered[0]).id;
     }
 
-    list.innerHTML = filtered
-      .map((stop, idx) => {
-        const catLabel = CATEGORY_LABELS[stop.category] || "景點";
-        const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-          stop.mapQuery || stop.title + " Tokyo"
-        )}`;
-        const cost = Number(stop.cost) || 0;
-        const costHtml =
-          cost > 0
-            ? `<button type="button" class="stop-cost" data-action="edit-stop-cost" data-stop-id="${escapeHtml(stop.id)}" aria-label="修改預估花費 ${formatJpy(cost)}">
-                <span class="stop-cost-label">預估</span>
-                <span class="stop-cost-jpy tabular">${formatJpy(cost)}</span>
-                <span class="stop-cost-twd tabular">約 ${formatTwd(cost)}</span>
-              </button>`
-            : `<button type="button" class="stop-cost is-empty" data-action="edit-stop-cost" data-stop-id="${escapeHtml(stop.id)}">＋ 填預估花費</button>`;
-        const isSelected = stop.id === selectedStopId;
+    list.innerHTML =
+      filtered
+        .map((stop, idx) => {
+          const catLabel = CATEGORY_LABELS[stop.category] || "景點";
+          const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+            stop.mapQuery || stop.title + " Tokyo"
+          )}`;
+          const cost = Number(stop.cost) || 0;
+          const costHtml =
+            cost > 0
+              ? `<button type="button" class="stop-cost" data-action="edit-stop-cost" data-stop-id="${escapeHtml(stop.id)}" aria-label="修改預估花費 ${formatJpy(cost)}">
+                  <span class="stop-cost-jpy tabular">${formatJpy(cost)}</span>
+                  <span class="stop-cost-twd tabular">約 ${formatTwd(cost)}</span>
+                </button>`
+              : `<button type="button" class="stop-cost is-empty" data-action="edit-stop-cost" data-stop-id="${escapeHtml(stop.id)}">＋ 預估花費</button>`;
+          const isSelected = stop.id === selectedStopId;
 
-        return `
-          <article class="timeline-item${stop.done ? " is-done" : ""}${isSelected ? " is-selected" : ""}" data-stop-id="${escapeHtml(stop.id)}">
-            <button
-              class="check-circle${stop.done ? " is-checked" : ""}"
-              type="button"
-              data-action="toggle-stop"
-              data-stop-id="${escapeHtml(stop.id)}"
-              aria-label="${stop.done ? "取消完成" : "標記完成"} ${escapeHtml(stop.title)}"
-            >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="20 6 9 17 4 12"></polyline>
-              </svg>
-            </button>
-
-            <time class="stop-time tabular">${escapeHtml(stop.time)}</time>
-
-            <div class="stop-body">
-              <div class="stop-head">
+          return `
+            <article class="timeline-item${stop.done ? " is-done" : ""}${isSelected ? " is-selected" : ""}${idx === filtered.length - 1 ? " is-last" : ""}" data-stop-id="${escapeHtml(stop.id)}">
+              <div class="stop-rail" aria-hidden="true">
                 <span class="stop-pin-badge" title="地圖編號 ${idx + 1}">${idx + 1}</span>
-                <h4 class="stop-title">${escapeHtml(stop.title)}</h4>
-                <span class="tag" data-cat="${escapeHtml(stop.category)}">${catLabel}</span>
               </div>
-              ${renderStopNotesHtml(stop.note)}
-              ${costHtml}
-              <div class="stop-meta">
-                ${stop.transit ? `<span>${escapeHtml(stop.transit)}</span>` : ""}
-                <a class="stop-map-link" href="${mapUrl}" target="_blank" rel="noopener noreferrer">
-                  Google Maps ↗
-                </a>
-              </div>
-            </div>
 
-            <div class="stop-actions">
+              <div class="stop-body">
+                <div class="stop-kicker">
+                  <time class="stop-time tabular">${escapeHtml(stop.time)}</time>
+                  <span class="stop-cat" data-cat="${escapeHtml(stop.category)}">${catLabel}</span>
+                </div>
+                <h4 class="stop-title">${escapeHtml(stop.title)}</h4>
+                ${renderStopNotesHtml(stop.note)}
+                ${
+                  stop.transit
+                    ? `<p class="stop-transit"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 10 20 15 15 20"></polyline><path d="M4 4v7a4 4 0 0 0 4 4h12"></path></svg><span>${escapeHtml(stop.transit)}</span></p>`
+                    : ""
+                }
+                <div class="stop-foot">
+                  ${costHtml}
+                  <div class="stop-actions">
+                    <a class="stop-map-link" href="${mapUrl}" target="_blank" rel="noopener noreferrer" aria-label="在 Google Maps 導航到 ${escapeHtml(stop.title)}">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
+                      </svg>
+                      <span>導航</span>
+                    </a>
+                    <button
+                      class="stop-edit-btn"
+                      type="button"
+                      data-action="edit-stop"
+                      data-stop-id="${escapeHtml(stop.id)}"
+                      aria-label="編輯 ${escapeHtml(stop.title)}"
+                      title="編輯"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 20h9"></path>
+                        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               <button
-                class="icon-btn"
+                class="check-circle${stop.done ? " is-checked" : ""}"
                 type="button"
-                data-action="edit-stop"
+                data-action="toggle-stop"
                 data-stop-id="${escapeHtml(stop.id)}"
-                aria-label="編輯行程"
-                title="編輯"
+                aria-pressed="${stop.done}"
+                aria-label="${stop.done ? "取消完成" : "標記完成"} ${escapeHtml(stop.title)}"
               >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 20h9"></path>
-                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12"></polyline>
                 </svg>
               </button>
-              <button
-                class="icon-btn"
-                type="button"
-                data-action="delete-stop"
-                data-stop-id="${escapeHtml(stop.id)}"
-                aria-label="刪除行程"
-                title="刪除"
-              >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="3 6 5 6 21 6"></polyline>
-                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
-                  <path d="M10 11v6"></path>
-                  <path d="M14 11v6"></path>
-                </svg>
-              </button>
-            </div>
-          </article>
-        `;
-      })
-      .join("");
+            </article>
+          `;
+        })
+        .join("") + addRow;
 
     renderDayMap(filtered);
+  }
+
+  // Everything that changes when another day is picked, in one place.
+  function setActiveDay(dayId, options = {}) {
+    const { direction = 0, scroll = true } = options;
+    if (!state.days.some((d) => d.id === dayId)) return;
+    const changed = dayId !== activeDayId;
+    activeDayId = dayId;
+    renderDayStrip();
+    renderDayBanner();
+    renderTimeline();
+    renderDayPager();
+    scrollActiveDayPill();
+    if (!changed) return;
+
+    if (direction) {
+      const cls = direction > 0 ? "is-entering-next" : "is-entering-prev";
+      ["dayBanner", "timelineList"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.remove("is-entering-next", "is-entering-prev");
+        void el.offsetWidth; // restart the animation
+        el.classList.add(cls);
+      });
+    }
+
+    if (scroll && activeView === "itinerary") {
+      // If the reader has scrolled down into the list, bring the new day's header back into view.
+      const dayEl = document.getElementById("itinDay");
+      const nav = document.querySelector(".navbar");
+      const stripWrap = document.querySelector(".day-strip-wrap");
+      if (dayEl) {
+        const offset = (nav ? nav.offsetHeight : 0) + (stripWrap ? stripWrap.offsetHeight : 0) + 8;
+        const top = dayEl.getBoundingClientRect().top + window.scrollY - offset;
+        if (window.scrollY > top + 4) window.scrollTo({ top, behavior: "smooth" });
+      }
+    }
+  }
+
+  function stepActiveDay(delta) {
+    const idx = state.days.findIndex((d) => d.id === activeDayId);
+    const next = state.days[idx + delta];
+    if (next) setActiveDay(next.id, { direction: delta });
+    return Boolean(next);
+  }
+
+  function setItinFiltersOpen(open) {
+    itinFiltersOpen = open;
+    const toolbar = document.getElementById("itinToolbar");
+    if (toolbar) toolbar.hidden = !open;
+    if (!open && isItinFiltered()) {
+      // Closing the panel drops the filter, so stops never stay hidden out of sight.
+      activeCategory = "all";
+      searchQuery = "";
+      document.getElementById("stopSearchInput").value = "";
+      document.querySelectorAll("#categoryFilter .filter-pill").forEach((el) => {
+        el.classList.toggle("is-active", el.dataset.filter === "all");
+      });
+      renderTimeline();
+    }
+    renderDayBanner();
+    // Jump straight into the search box with a mouse; on phones the pop-up keyboard would hide the list
+    if (open && window.matchMedia("(hover: hover)").matches) {
+      document.getElementById("stopSearchInput").focus({ preventScroll: true });
+    }
+  }
+
+  function setItinMapOpen(open) {
+    itinMapOpen = open;
+    const section = document.getElementById("itinerary");
+    if (section) section.classList.toggle("is-map-open", open);
+    renderDayBanner();
+    if (open) {
+      requestAnimationFrame(() => {
+        if (leafletMap) leafletMap.invalidateSize();
+        renderDayMap(getFilteredStops(), { refit: true });
+      });
+    }
   }
 
   // ---------- Rendering: Daily Interactive Map & Virtual Route Map ----------
@@ -566,15 +722,11 @@
       return;
     }
     const num = idx >= 0 ? idx + 1 : 1;
-    const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-      stop.mapQuery || stop.title + " Tokyo"
-    )}`;
     focusEl.innerHTML = `
       <div class="day-map-focus-info">
-        <div class="day-map-focus-title">#${num} ${escapeHtml(stop.time)} · ${escapeHtml(stop.title)}</div>
-        <div class="day-map-focus-sub">${escapeHtml(stop.transit || "點擊地圖標記或左側行程可切換焦點")}</div>
+        <div class="day-map-focus-title"><span class="day-map-focus-num">${num}</span>${escapeHtml(stop.time)} · ${escapeHtml(stop.title)}</div>
+        ${stop.transit ? `<div class="day-map-focus-sub">${escapeHtml(stop.transit)}</div>` : ""}
       </div>
-      <a class="day-map-focus-link" href="${mapUrl}" target="_blank" rel="noopener noreferrer">導航 ↗</a>
     `;
   }
 
@@ -851,7 +1003,6 @@
   }
 
   function renderDayMap(filteredStops, options = {}) {
-    const day = getActiveDay();
     const titleEl = document.getElementById("dayMapTitle");
     const routeBtn = document.getElementById("dayRouteGmapsBtn");
     const leafletEl = document.getElementById("dayLeafletMap");
@@ -866,7 +1017,7 @@
     });
 
     if (titleEl) {
-      titleEl.textContent = `Day ${day.id} · ${day.shortTitle}（${plottedStops.length} 處）`;
+      titleEl.textContent = `路線地圖 · ${plottedStops.length} 處`;
     }
     if (routeBtn) {
       routeBtn.href = buildDayRouteUrl(plottedStops);
@@ -2706,6 +2857,7 @@
     if (fab) fab.hidden = viewId !== "budget";
     if (viewId === "itinerary") {
       requestAnimationFrame(() => {
+        scrollActiveDayPill("instant");
         if (leafletMap && mapMode === "real") {
           leafletMap.invalidateSize();
           renderDayMap(getFilteredStops(), { refit: true });
@@ -2733,6 +2885,7 @@
     renderDayStrip();
     renderDayBanner();
     renderTimeline();
+    renderDayPager();
     renderBudget();
     renderLedger();
     syncConverterFromJpy();
@@ -2756,10 +2909,7 @@
   }
 
   function goToDay(dayId) {
-    activeDayId = dayId;
-    renderDayStrip();
-    renderDayBanner();
-    renderTimeline();
+    setActiveDay(dayId, { scroll: false });
     switchView("itinerary");
   }
 
@@ -2817,6 +2967,7 @@
     updateStopCostHint();
     document.getElementById("stopTransitInput").value = "";
     document.getElementById("stopNoteInput").value = "";
+    document.getElementById("stopDeleteBtn").hidden = true;
     openModal("stopModal");
   }
 
@@ -2839,6 +2990,7 @@
     updateStopCostHint();
     document.getElementById("stopTransitInput").value = stop.transit || "";
     document.getElementById("stopNoteInput").value = stop.note || "";
+    document.getElementById("stopDeleteBtn").hidden = false;
     openModal("stopModal");
   }
 
@@ -2967,17 +3119,73 @@
     });
 
     // Day Strip Selection
-    document.getElementById("dayStrip").addEventListener("click", (e) => {
+    const dayStripEl = document.getElementById("dayStrip");
+    dayStripEl.addEventListener("click", (e) => {
       const pill = e.target.closest(".day-pill");
       if (!pill) return;
-      activeDayId = Number(pill.dataset.dayId);
-      renderDayStrip();
-      renderDayBanner();
-      renderTimeline();
-      const activeEl = document.querySelector(`#dayStrip .day-pill[data-day-id="${activeDayId}"]`);
-      if (activeEl) {
-        activeEl.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      const dayId = Number(pill.dataset.dayId);
+      const from = state.days.findIndex((d) => d.id === activeDayId);
+      const to = state.days.findIndex((d) => d.id === dayId);
+      setActiveDay(dayId, { direction: Math.sign(to - from) });
+    });
+
+    // Arrow keys move between days inside the tab strip
+    dayStripEl.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      if (stepActiveDay(e.key === "ArrowRight" ? 1 : -1)) {
+        const pill = dayStripEl.querySelector(".day-pill.is-active");
+        if (pill) pill.focus({ preventScroll: true });
       }
+    });
+
+    // Previous / next day buttons under the list
+    document.getElementById("dayPager").addEventListener("click", (e) => {
+      const btn = e.target.closest(".day-pager-btn[data-day-id]");
+      if (!btn) return;
+      setActiveDay(Number(btn.dataset.dayId), { direction: btn.dataset.dir === "next" ? 1 : -1 });
+    });
+
+    // Banner tools: search & filter panel, and the map on phones
+    document.getElementById("dayBanner").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-action]");
+      if (!btn) return;
+      if (btn.dataset.action === "toggle-filters") setItinFiltersOpen(!itinFiltersOpen);
+      if (btn.dataset.action === "toggle-map") setItinMapOpen(!itinMapOpen);
+    });
+
+    // Swipe left / right on the day's content to change day (touch screens)
+    const itinDayEl = document.getElementById("itinDay");
+    let swipe = null;
+    itinDayEl.addEventListener(
+      "touchstart",
+      (e) => {
+        swipe = null;
+        if (e.touches.length !== 1) return;
+        if (e.target.closest(".day-map-card, .itin-toolbar, input, textarea, select")) return;
+        const t = e.touches[0];
+        // Leave the screen edges to the system back / forward gestures
+        if (t.clientX < 24 || t.clientX > window.innerWidth - 24) return;
+        swipe = { x: t.clientX, y: t.clientY, time: Date.now() };
+      },
+      { passive: true }
+    );
+    itinDayEl.addEventListener(
+      "touchend",
+      (e) => {
+        if (!swipe) return;
+        const t = e.changedTouches[0];
+        const dx = t.clientX - swipe.x;
+        const dy = t.clientY - swipe.y;
+        const elapsed = Date.now() - swipe.time;
+        swipe = null;
+        if (elapsed > 700 || Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+        stepActiveDay(dx < 0 ? 1 : -1);
+      },
+      { passive: true }
+    );
+    itinDayEl.addEventListener("touchcancel", () => {
+      swipe = null;
     });
 
     // Category Filter
@@ -2989,12 +3197,19 @@
         el.classList.toggle("is-active", el === btn);
       });
       renderTimeline();
+      renderDayBanner();
     });
 
     // Search Stops
-    document.getElementById("stopSearchInput").addEventListener("input", (e) => {
+    const stopSearchInput = document.getElementById("stopSearchInput");
+    stopSearchInput.addEventListener("input", (e) => {
+      const wasFiltered = isItinFiltered();
       searchQuery = e.target.value;
       renderTimeline();
+      if (wasFiltered !== isItinFiltered()) renderDayBanner();
+    });
+    stopSearchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") setItinFiltersOpen(false);
     });
 
     // Timeline Actions (Toggle, Edit, Delete, and Select on Map)
@@ -3011,9 +3226,14 @@
             stop.done = !stop.done;
             saveState();
             renderOverview();
+            renderDayStrip();
             renderDayBanner();
             renderTimeline();
           }
+        } else if (action === "add-stop") {
+          openAddStopModal();
+        } else if (action === "clear-filters") {
+          setItinFiltersOpen(false);
         } else if (action === "edit-stop") {
           openEditStopModal(stopId);
         } else if (action === "edit-stop-cost") {
@@ -3021,14 +3241,6 @@
           const costInput = document.getElementById("stopCostInput");
           costInput.focus({ preventScroll: true });
           costInput.select();
-        } else if (action === "delete-stop") {
-          day.stops = day.stops.filter((s) => s.id !== stopId);
-          saveState();
-          renderOverview();
-          renderDayBanner();
-          renderTimeline();
-          renderBudget();
-          showToast("已移除該行程");
         }
         return;
       }
@@ -3071,7 +3283,25 @@
 
     // Open Add Stop Modals
     document.getElementById("openAddStopNavBtn").addEventListener("click", openAddStopModal);
-    document.getElementById("addStopSectionBtn").addEventListener("click", openAddStopModal);
+
+    // Delete lives in the edit sheet (with a confirm) instead of on every card
+    document.getElementById("stopDeleteBtn").addEventListener("click", () => {
+      const editId = document.getElementById("stopEditId").value;
+      if (!editId) return;
+      const owner = state.days.find((d) => d.stops.some((s) => s.id === editId));
+      if (!owner) return;
+      const stop = owner.stops.find((s) => s.id === editId);
+      if (!confirm(`刪除「${stop.title}」？`)) return;
+      owner.stops = owner.stops.filter((s) => s.id !== editId);
+      saveState();
+      closeModal("stopModal");
+      renderOverview();
+      renderDayStrip();
+      renderDayBanner();
+      renderTimeline();
+      renderBudget();
+      showToast("已刪除該行程");
+    });
 
     document.getElementById("stopCostInput").addEventListener("input", updateStopCostHint);
 
@@ -3095,15 +3325,21 @@
       if (!stopData.title) return;
 
       if (editId) {
-        let wasDone = false;
         state.days.forEach((d) => {
           const existing = d.stops.find((s) => s.id === editId);
           if (existing) {
-            wasDone = existing.done;
+            stopData.done = existing.done;
+            // Keep the map pin and any hand-tuned Google Maps query unless the place itself changed
+            if (existing.title === stopData.title) {
+              if (existing.mapQuery) stopData.mapQuery = existing.mapQuery;
+              if (typeof existing.lat === "number" && typeof existing.lng === "number") {
+                stopData.lat = existing.lat;
+                stopData.lng = existing.lng;
+              }
+            }
             d.stops = d.stops.filter((s) => s.id !== editId);
           }
         });
-        stopData.done = wasDone;
       }
 
       const targetDay = state.days.find((d) => d.id === targetDayId) || state.days[0];
@@ -3113,7 +3349,11 @@
       saveState();
       closeModal("stopModal");
       renderAll();
-      switchView("itinerary");
+      if (activeView === "itinerary") {
+        scrollActiveDayPill();
+      } else {
+        switchView("itinerary");
+      }
       showToast(editId ? "已更新行程" : `已新增至 Day ${targetDay.id}`);
     });
 
@@ -3792,6 +4032,9 @@
   };
 
   // ---------- Init ----------
+  // During the trip, open the itinerary on today's day
+  const todayTripDayId = getTodayTripDayId();
+  if (todayTripDayId) activeDayId = todayTripDayId;
   initTheme();
   initLedgerSelects();
   renderAll();
