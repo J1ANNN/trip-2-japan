@@ -1014,6 +1014,13 @@
   const LEDGER_METHODS = ["現金", "信用卡", "Suica", "PayPay", "其他"];
   const SETTLE_METHODS = ["現金", "銀行轉帳", "LINE Pay", "街口支付", "其他"];
   const SETTLE_FILTER = "__settle";
+  // Each category keeps one color everywhere (ring, legend, stats). Validated
+  // for color-blind separation in light and dark, including the ring's wrap-around.
+  const CATEGORY_COLOR_KEYS = { 餐飲: "food", 交通: "transit", 購物: "shop", 門票體驗: "ticket", 住宿: "stay", 其他: "other" };
+
+  function categoryColor(cat) {
+    return `var(--cat-${CATEGORY_COLOR_KEYS[cat] || "other"})`;
+  }
 
   function todayIso() {
     const d = new Date();
@@ -1635,9 +1642,10 @@
       .join("");
   }
 
-  function renderStatBars(rows, total) {
+  function renderStatBars(rows, total, colorFor) {
     return `<div class="stat-bars">${rows
       .map(([label, value]) => {
+        const fillStyle = colorFor ? ` background: ${colorFor(label)};` : "";
         const pct = total > 0 ? (value / total) * 100 : 0;
         const pctText = pct >= 1 || pct === 0 ? `${Math.round(pct)}%` : "<1%";
         return `
@@ -1646,7 +1654,7 @@
               <span class="stat-bar-name">${escapeHtml(label)}</span>
               <span class="stat-bar-value tabular">${formatJpy(value)}<span class="stat-bar-pct">${pctText}</span></span>
             </div>
-            <div class="stat-bar-track"><div class="stat-bar-fill" style="width: ${pct.toFixed(1)}%"></div></div>
+            <div class="stat-bar-track"><div class="stat-bar-fill" style="width: ${pct.toFixed(1)}%;${fillStyle}"></div></div>
           </div>`;
       })
       .join("")}</div>`;
@@ -1691,7 +1699,7 @@
       </div>
       <p class="stat-note">單筆最高：${escapeHtml(biggest.title)} ${formatJpy(entryJpy(biggest))}</p>
       <p class="stat-group-title">依分類</p>
-      ${renderStatBars(sortDesc(byCat), total)}
+      ${renderStatBars(sortDesc(byCat), total, categoryColor)}
       <p class="stat-group-title">依付款方式</p>
       ${renderStatBars(sortDesc(byMethod), total)}
       ${
@@ -1836,6 +1844,34 @@
     return { total, byCat };
   }
 
+  // Ring: the full circle is the day's budget (or the day's total when there is
+  // no budget / it is exceeded); each category is one segment, in fixed order.
+  function renderBudgetRing(segments, base, over) {
+    const R = 50;
+    const C = 2 * Math.PI * R;
+    const GAP = 1.6; // ≈2px surface gap between segments at the rendered size
+    let offset = 0;
+    const arcs = base > 0
+      ? segments
+          .map(({ cat, value }) => {
+            const len = (value / base) * C;
+            const drawn = Math.max(0, len - (segments.length > 1 ? GAP : 0));
+            const arc = `<circle class="ring-seg" cx="60" cy="60" r="${R}" stroke="${categoryColor(cat)}"
+              stroke-dasharray="${drawn.toFixed(2)} ${(C - drawn).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}">
+              <title>${escapeHtml(cat)} ${formatJpy(value)}</title></circle>`;
+            offset += len;
+            return drawn > 0 ? arc : "";
+          })
+          .join("")
+      : "";
+    return `
+      <svg class="budget-ring${over ? " is-over" : ""}" viewBox="0 0 120 120" aria-hidden="true">
+        ${over ? `<circle class="ring-over" cx="60" cy="60" r="58.5"></circle>` : ""}
+        <circle class="ring-track" cx="60" cy="60" r="${R}"></circle>
+        <g transform="rotate(-90 60 60)">${arcs}</g>
+      </svg>`;
+  }
+
   function renderLedgerDayBudget() {
     const el = document.getElementById("ledgerDayBudget");
     if (!el) return;
@@ -1846,46 +1882,49 @@
     const { total, byCat } = getDaySpending(date, budget.basis);
     const tripDay = getTripDayForDate(date);
     const over = cap > 0 && total > cap + 0.5;
-    const pct = cap > 0 ? Math.min(100, (total / cap) * 100) : 0;
 
-    let status = "";
-    if (cap > 0) {
-      status = over
-        ? `<span class="day-budget-left is-over">超支 ${formatJpy(total - cap)}</span>`
-        : `<span class="day-budget-left">還可以花 ${formatJpy(cap - total)}</span>`;
-    }
-
-    // Categories: in the fixed category order, any with spending or a budget.
     const cats = [
       ...LEDGER_CATEGORIES,
       ...[...byCat.keys()].filter((c) => !LEDGER_CATEGORIES.includes(c))
     ].filter((c) => byCat.has(c) || Number(budget.categories[c]) > 0);
-    const catRows = cats
+    const segments = cats.filter((c) => byCat.get(c) > 0).map((c) => ({ cat: c, value: byCat.get(c) }));
+    const base = cap > 0 ? Math.max(cap, total) : total;
+
+    const centerSub = cap > 0
+      ? over
+        ? `<span class="ring-center-note is-over">超支 ${formatJpy(total - cap)}</span>`
+        : `<span class="ring-center-note">剩 ${formatJpy(cap - total)}</span>`
+      : `<span class="ring-center-note">未設預算</span>`;
+
+    const legend = cats
       .map((c) => {
         const spent = byCat.get(c) || 0;
         const catCap = Number(budget.categories[c]) || 0;
         const catOver = catCap > 0 && spent > catCap + 0.5;
-        const width = catCap > 0 ? Math.min(100, (spent / catCap) * 100) : total > 0 ? (spent / total) * 100 : 0;
-        const right = catCap > 0
-          ? `${formatJpy(spent)}<span class="day-budget-cat-cap"> / ${formatJpy(catCap)}</span>`
-          : formatJpy(spent);
+        const share = total > 0 ? Math.round((spent / total) * 100) : 0;
         const note = catCap > 0
           ? catOver
             ? `<span class="day-budget-cat-note is-over">超支 ${formatJpy(spent - catCap)}</span>`
             : `<span class="day-budget-cat-note">剩 ${formatJpy(catCap - spent)}</span>`
+          : spent > 0
+            ? `<span class="day-budget-cat-note">${share}%</span>`
+            : "";
+        const bar = catCap > 0
+          ? `<div class="stat-bar-track has-cap"><div class="stat-bar-fill" style="width: ${Math.min(100, (spent / catCap) * 100).toFixed(1)}%; background: ${catOver ? "var(--red)" : categoryColor(c)}"></div></div>`
           : "";
         return `
           <div class="day-budget-cat${catOver ? " is-over" : ""}" title="${escapeHtml(c)} ${formatJpy(spent)}${catCap > 0 ? ` / 預算 ${formatJpy(catCap)}` : ""}">
             <div class="stat-bar-label">
-              <span class="stat-bar-name">${escapeHtml(c)}${note}</span>
-              <span class="stat-bar-value tabular">${right}</span>
+              <span class="stat-bar-name"><span class="cat-swatch" style="background: ${categoryColor(c)}"></span>${escapeHtml(c)}${note}</span>
+              <span class="stat-bar-value tabular">${formatJpy(spent)}${catCap > 0 ? `<span class="day-budget-cat-cap"> / ${formatJpy(catCap)}</span>` : ""}</span>
             </div>
-            <div class="stat-bar-track${catCap > 0 ? " has-cap" : ""}"><div class="stat-bar-fill" style="width: ${width.toFixed(1)}%"></div></div>
+            ${bar}
           </div>`;
       })
       .join("");
 
     const basisText = budget.basis === "mine" ? `只算${escapeHtml(getLedgerMembers()[0]?.name || "我")}的分攤` : "全部成員的花費";
+    const pct = cap > 0 ? Math.round((total / cap) * 100) : null;
     el.innerHTML = `
       <div class="day-budget-head">
         <div class="day-budget-nav">
@@ -1902,21 +1941,26 @@
         </div>
         <button type="button" class="btn btn-ghost" data-action="edit-day-budget">${cap > 0 ? "調整預算" : "設定預算"}</button>
       </div>
-      <div class="day-budget-figures tabular">
-        <span class="day-budget-label">${isToday ? "今天" : "這天"}花了</span>
-        <span class="day-budget-spent">${formatJpy(total)}</span>
-        ${cap > 0 ? `<span class="day-budget-of">/ ${formatJpy(cap)}${custom ? "（這天另設）" : ""}</span>` : ""}
-        ${status}
+      <div class="day-budget-body">
+        <div class="ring-wrap" role="img" aria-label="${isToday ? "今天" : "這天"}花了 ${formatJpy(total)}${cap > 0 ? `，預算 ${formatJpy(cap)}，${over ? `超支 ${formatJpy(total - cap)}` : `剩 ${formatJpy(cap - total)}`}` : ""}">
+          ${renderBudgetRing(segments, base, over)}
+          <div class="ring-center tabular">
+            <span class="ring-center-label">${isToday ? "今天花了" : "這天花了"}</span>
+            <span class="ring-center-value">${formatJpy(total)}</span>
+            ${cap > 0 ? `<span class="ring-center-cap">/ ${formatJpy(cap)}${custom ? " 另設" : ""}</span>` : ""}
+            ${centerSub}
+          </div>
+        </div>
+        <div class="day-budget-side">
+          ${
+            cap > 0
+              ? `<p class="day-budget-summary tabular">${over ? `<strong class="is-over">已用 ${pct}%</strong>` : `<strong>已用 ${pct}%</strong>`} · 約 ${formatTwd(total)}</p>`
+              : `<p class="day-budget-empty">還沒設每日預算。按「設定預算」填金額，圓環就會顯示用掉多少。</p>`
+          }
+          ${legend ? `<div class="day-budget-cats">${legend}</div>` : `<p class="day-budget-none">這天還沒有記帳。</p>`}
+          <p class="day-budget-basis">計算${basisText}</p>
+        </div>
       </div>
-      ${
-        cap > 0
-          ? `<div class="day-budget-track" role="progressbar" aria-valuemin="0" aria-valuemax="${Math.round(cap)}" aria-valuenow="${Math.round(total)}" aria-label="當天預算使用進度">
-              <div class="day-budget-fill${over ? " is-over" : ""}" style="width: ${pct.toFixed(1)}%"></div>
-            </div>`
-          : `<p class="day-budget-empty">還沒設每日預算。按「設定預算」填一個金額，這裡就會出現進度條。</p>`
-      }
-      <p class="day-budget-basis">約 ${formatTwd(total)} · 計算${basisText}</p>
-      ${catRows ? `<div class="day-budget-cats">${catRows}</div>` : `<p class="day-budget-none">這天還沒有記帳。</p>`}
     `;
   }
 
