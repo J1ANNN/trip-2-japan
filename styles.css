@@ -4911,28 +4911,27 @@ body {
   stroke-width: 1.6;
 }
 
-/* Category names sitting on their segments: soft white, never louder than the figures */
+/* Category names sitting on their segments: soft white serif, never louder than the figures */
 .ring-label {
   fill: #fff;
-  fill-opacity: 0.88;
-  font-family: var(--font-sans);
+  fill-opacity: 0.94;
+  font-family: var(--font-serif);
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.12em;
   text-anchor: middle;
   dominant-baseline: central;
   pointer-events: none;
-  /* faint dark halo keeps the soft white legible on the lighter gold / cyan */
-  paint-order: stroke;
-  stroke: rgba(0, 0, 0, 0.22);
-  stroke-width: 1px;
-  stroke-linejoin: round;
 }
 
 .ring-label.is-left {
   fill: var(--text-tertiary);
   fill-opacity: 1;
   font-weight: 500;
-  stroke: none;
+}
+
+/* Dark mode: no outer over-budget ring (the centre already says 超支) */
+[data-theme="dark"] .ring-over {
+  display: none;
 }
 
 .ring-center {
