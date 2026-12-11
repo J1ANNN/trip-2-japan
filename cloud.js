@@ -19,6 +19,8 @@ const BACKUP_KEY = "trip2japan_state_backup_v1";
 const PUSH_DELAY_MS = 700;
 // If the server has not answered by then, ask it directly and show why.
 const STALL_MS = 12000;
+// A server probe that has not answered by then counts as no answer.
+const PROBE_TIMEOUT_MS = 10000;
 // Set when Firestore itself answers but the SDK's streaming channel never does
 // (VPNs, content blockers, some carrier/corporate networks): use long polling.
 const LONG_POLL_KEY = "trip2japan_force_long_polling_v1";
@@ -115,7 +117,9 @@ function describeError(err) {
       "連不到雲端資料庫。若網路正常，最常見的原因是 Firebase 專案還沒建立 Firestore 資料庫（Firebase Console → Build → Firestore Database → 建立資料庫）。",
     "not-found": "Firebase 專案裡找不到 Firestore 資料庫：請到 Firebase Console → Build → Firestore Database 建立（名稱維持預設）。",
     "failed-precondition": "Firestore 資料庫無法使用：請確認建立的是 Firestore「原生模式」資料庫。",
-    "deadline-exceeded": "雲端資料庫回應逾時，網路可能不穩，稍後會自動重試。"
+    "deadline-exceeded": "雲端資料庫回應逾時，網路可能不穩，稍後會自動重試。",
+    "probe-timeout":
+      "雲端資料庫一直沒有回應。常見原因是網路不穩，或 iPhone 在背景中斷了連線。可以按「重新連線」，或把 App 完全關掉再打開。"
   };
   return messages[code] || `${code || "未知錯誤"}${err && err.message ? `：${err.message}` : ""}`;
 }
@@ -162,15 +166,17 @@ async function main() {
   }
   const transport = forceLongPolling ? { experimentalForceLongPolling: true } : {};
 
+  // Each tab / home-screen app keeps its own connection and an in-memory cache.
+  // The shared multi-tab IndexedDB cache let one tab own the connection for all
+  // of them; when iOS froze that tab in the background, every other one waited
+  // forever on "connecting". Offline safety does not depend on Firestore's cache:
+  // app.js keeps everything in localStorage, and reconcile() uploads edits made
+  // offline (or while the app was closed) on the next connection.
   let db;
   try {
-    // Offline cache: edits made in the subway are queued and sent later.
-    db = fs.initializeFirestore(app, {
-      ...transport,
-      localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() })
-    });
+    db = fs.initializeFirestore(app, { ...transport, localCache: fs.memoryLocalCache() });
   } catch (err) {
-    console.warn("Firestore offline cache unavailable, using memory cache:", err);
+    console.warn("Firestore memory cache option unavailable, using defaults:", err);
     db = forceLongPolling ? fs.initializeFirestore(app, transport) : fs.getFirestore(app);
   }
 
@@ -181,6 +187,7 @@ async function main() {
   let pushTimer = null;
   let pendingState = null;
   let stallTimer = null;
+  let probeMisses = 0; // probes in a row that got no answer at all
 
   // Waiting on the server ("connecting" / "syncing"): if it stays silent,
   // probe it once so the sheet can say what is wrong instead of spinning.
@@ -198,7 +205,17 @@ async function main() {
   function setSettled(next, extra) {
     clearTimeout(stallTimer);
     stallTimer = null;
+    if (next === "synced") probeMisses = 0;
     setStatus(next, extra);
+  }
+
+  function withTimeout(promise, ms) {
+    return Promise.race([
+      promise,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(Object.assign(new Error("probe timed out"), { code: "probe-timeout" })), ms)
+      )
+    ]);
   }
 
   // The SDK only reports "unavailable" when it cannot reach the backend, which
@@ -274,17 +291,38 @@ async function main() {
     if (!docRef || status.status === "synced") return;
     const ref = docRef;
     try {
-      await fs.getDocFromServer(ref);
-      // The server answers; the listener just has not caught up yet.
+      await withTimeout(fs.getDocFromServer(ref), PROBE_TIMEOUT_MS);
+      probeMisses = 0;
+      // The server answers; the listener just has not caught up yet. Restart it.
+      if (ref !== docRef || status.status === "synced") return;
+      await restartNetwork();
       if (ref === docRef && status.status !== "synced") stallTimer = setTimeout(probeServer, STALL_MS);
     } catch (err) {
       if (ref !== docRef || status.status === "synced") return;
-      console.warn("Firestore server probe failed:", err);
       const code = (err && err.code) || "";
+      console.warn("Firestore server probe failed:", err);
+      if (code === "probe-timeout" && probeMisses === 0) {
+        // First silence: quietly rebuild the connection once before bothering the user.
+        probeMisses = 1;
+        await restartNetwork();
+        stallTimer = setTimeout(probeServer, STALL_MS);
+        return;
+      }
+      probeMisses += 1;
+      // Still nothing: ask the REST API why, so the sheet can name the real cause.
       const message = code === "permission-denied" ? describeError(err) : await diagnose(err);
       if (ref !== docRef || status.status === "synced") return;
       setStatus(code === "permission-denied" ? "error" : "stalled", { message });
       stallTimer = setTimeout(probeServer, STALL_MS * 2);
+    }
+  }
+
+  async function restartNetwork() {
+    try {
+      await fs.disableNetwork(db);
+      await fs.enableNetwork(db);
+    } catch (err) {
+      console.warn("Network restart failed:", err);
     }
   }
 
@@ -302,12 +340,8 @@ async function main() {
       return;
     }
     setStatus(navigator.onLine ? "connecting" : "offline", { message: "" });
-    try {
-      await fs.disableNetwork(db);
-      await fs.enableNetwork(db);
-    } catch (err) {
-      console.warn("Reconnect failed:", err);
-    }
+    probeMisses = 0;
+    await restartNetwork();
     clearTimeout(stallTimer);
     stallTimer = null;
     setWaiting("connecting");
@@ -511,6 +545,23 @@ async function main() {
   });
   window.addEventListener("offline", () => {
     if (docRef) setSettled("offline");
+  });
+
+  // iOS often drops the connection while the app sits in the background; when it
+  // comes back without being in sync, rebuild the connection instead of waiting.
+  let resumeTimer = null;
+  function onResume() {
+    clearTimeout(resumeTimer);
+    resumeTimer = setTimeout(() => {
+      if (document.visibilityState !== "visible" || !docRef || !navigator.onLine) return;
+      if (["connecting", "syncing", "stalled", "error"].includes(status.status)) reconnect();
+    }, 1500);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") onResume();
+  });
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) onResume();
   });
 
   authMod.getRedirectResult(auth).catch((err) => {

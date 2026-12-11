@@ -1035,6 +1035,13 @@
     return `${d.getMonth() + 1}/${d.getDate()} (${WEEKDAYS_ZH[d.getDay()]})`;
   }
 
+  // "2027-01-08" → "2027/01/08 星期五" (day cards)
+  function formatCardDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+    if (!m) return "未填日期";
+    return `${m[1]}/${m[2]}/${m[3]} 星期${WEEKDAYS_ZH[new Date(+m[1], +m[2] - 1, +m[3]).getDay()]}`;
+  }
+
   function formatStamp(ts) {
     if (!ts) return "";
     return new Date(ts).toLocaleString("zh-TW", {
@@ -1208,7 +1215,7 @@
   }
 
   // Split selection per entry form (add form / edit sheet); null = everyone.
-  const ledgerSplit = { ledgerForm: null, ledgerEditForm: null };
+  const ledgerSplit = { ledgerForm: null };
 
   function getSplitSelection(form) {
     const ids = getLedgerMembers().map((m) => m.id);
@@ -1296,28 +1303,30 @@
       )
       .join("");
     updateSplitHint(form);
+    if (form.id === "ledgerForm") updateDetailsSummary();
   }
 
   function renderEntryForm(form) {
     renderMemberSelect(form.elements.paidBy);
+    renderMemberSelect(form.querySelector("[data-settle-from]"));
+    renderMemberSelect(form.elements.to);
     renderSplitChips(form);
     renderTagField(form);
     if (!form.elements.date.value) form.elements.date.value = todayIso();
+    renderSheetDate();
     updateAmountHint(form);
   }
 
-  // Reads an add/edit form into entry fields; null (and focus) when invalid.
+  // Reads the entry sheet into expense fields; null (and a hint) when invalid.
   function readEntryForm(form) {
-    const title = form.elements.title.value.trim();
+    commitKeypad();
     const { currency, amount } = readAmount(form);
-    if (!title) {
-      form.elements.title.focus();
-      return null;
-    }
     if (!(amount > 0)) {
-      form.elements.amount.focus();
+      showToast("請先用鍵盤輸入金額");
       return null;
     }
+    const category = form.elements.category.value || "其他";
+    const title = form.elements.title.value.trim() || category; // the category name when left blank
     const note = form.elements.note.value.trim();
     const tags = readFormTags(form);
     return {
@@ -1325,7 +1334,7 @@
       title,
       jpy: currency === "TWD" ? Math.round(amount / getRate()) : amount,
       ...(currency === "TWD" ? { currency: "TWD", twd: amount } : {}),
-      category: form.elements.category.value,
+      category,
       paidBy: form.elements.paidBy.value,
       method: form.elements.method.value,
       split: [...getSplitSelection(form)],
@@ -1346,7 +1355,8 @@
     renderEntryForm(form);
     form.elements.title.value = entry.title || "";
     fillAmount(form, entry);
-    setSelectValue(form.elements.category, entry.category || "其他");
+    keypadExpr = String(form.elements.amount.value || "");
+    form.elements.category.value = entry.category || "其他";
     setSelectValue(form.elements.method, entry.method || "現金");
     if (getLedgerMembers().some((m) => m.id === entry.paidBy)) form.elements.paidBy.value = entry.paidBy;
     form.elements.note.value = entry.note || "";
@@ -1454,22 +1464,23 @@
       const meta = ["還款", entry.method].filter(Boolean).map(escapeHtml).join(" · ");
       return `
         <button type="button" class="ledger-row is-settle" data-ledger-id="${escapeHtml(entry.id)}" aria-label="編輯還款紀錄">
+          ${categoryIconHtml("還款")}
           <span class="ledger-row-main">
             <span class="ledger-row-title">${escapeHtml(getMemberName(entry.paidBy))}<span class="settle-arrow" aria-hidden="true">→</span>${escapeHtml(getMemberName(getSettleTo(entry)))}</span>
             <span class="ledger-row-meta">${meta}</span>
             ${note}
           </span>
           ${amountHtml}
-          ${CHEVRON_SVG}
         </button>`;
     }
 
-    const meta = [entry.category, `${getMemberName(entry.paidBy)}付`, describeSplit(entry), entry.method]
+    const meta = [entry.title !== entry.category ? entry.category : "", `${getMemberName(entry.paidBy)}付`, describeSplit(entry), entry.method]
       .filter(Boolean)
       .map(escapeHtml)
       .join(" · ");
     return `
       <button type="button" class="ledger-row" data-ledger-id="${escapeHtml(entry.id)}" aria-label="編輯「${escapeHtml(entry.title)}」">
+        ${categoryIconHtml(entry.category)}
         <span class="ledger-row-main">
           <span class="ledger-row-title">${escapeHtml(entry.title)}</span>
           <span class="ledger-row-meta">${meta}</span>
@@ -1477,7 +1488,6 @@
           ${renderTagPills(entry.tags)}
         </span>
         ${amountHtml}
-        ${CHEVRON_SVG}
       </button>`;
   }
 
@@ -1633,7 +1643,7 @@
         return `
           <div class="ledger-day">
             <button type="button" class="ledger-day-head" data-budget-date="${escapeHtml(date)}" title="看這天的預算與分類">
-              <span class="ledger-day-date tabular">${escapeHtml(formatLedgerDate(date))}${tripDay ? `<span class="ledger-day-tag">DAY ${tripDay.id}</span>` : ""}</span>
+              <span class="ledger-day-date tabular">${escapeHtml(formatCardDate(date))}${tripDay ? `<span class="ledger-day-tag">DAY ${tripDay.id}</span>` : ""}</span>
               <span class="ledger-day-total tabular">${dayTotal > 0 ? formatJpy(dayTotal) : ""}</span>
             </button>
             ${list.map(renderLedgerRow).join("")}
@@ -1802,6 +1812,7 @@
 
     renderLedgerStats();
     renderLedgerDayBudget();
+    renderLedgerTripRing();
 
     // Members
     document.getElementById("ledgerMembers").innerHTML = getLedgerMembers()
@@ -1825,11 +1836,294 @@
     form.elements.amount.value = "";
     form.elements.note.value = "";
     form.elements.currency.value = "JPY";
+    keypadExpr = "";
     setFormTags(form, []);
+    updateAmountHint(form);
+    updateSplitHint(form);
+    renderSheetAmount();
+  }
+
+  // ---------- Entry sheet (記一筆): category grid + keypad, for add / edit / repayment ----------
+
+  const ICON_PATHS = {
+    餐飲: '<path d="M7 3v7.5M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M7 11v10"/><path d="M17.5 21V3c-2.4 1.4-3.5 4.4-3.5 8.5h3.5"/>',
+    交通: '<rect x="5" y="3" width="14" height="14" rx="3.5"/><path d="M5 10.5h14M8.5 21l1.6-4M15.5 21l-1.6-4"/><circle cx="9" cy="13.8" r="0.9" fill="currentColor"/><circle cx="15" cy="13.8" r="0.9" fill="currentColor"/>',
+    購物: '<path d="M5 8.5h14l-1.2 12.5H6.2z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/>',
+    門票體驗: '<path d="M3.5 7h17v3.2a1.8 1.8 0 0 0 0 3.6V17h-17v-3.2a1.8 1.8 0 0 0 0-3.6z"/><path d="M14.5 7.5v1.6M14.5 11.2v1.6M14.5 14.9v1.6"/>',
+    住宿: '<path d="M3 19V6.5M3 15h18v4M21 15v-2.5a3 3 0 0 0-3-3h-7.5V15"/><circle cx="6.8" cy="11.8" r="1.9"/>',
+    其他: '<circle cx="6" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="18" cy="12" r="1.6" fill="currentColor"/>',
+    還款: '<path d="M4 8.5h14.5L15 5M20 15.5H5.5L9 19"/>'
+  };
+
+  function categoryIconSvg(cat, size = 26) {
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[cat] || ICON_PATHS["其他"]}</svg>`;
+  }
+
+  // Ink icon over a soft dot in the category's color (the same color as the ring).
+  function categoryIconHtml(cat, size = 26) {
+    const color = cat === "還款" ? "var(--green)" : categoryColor(cat);
+    return `<span class="cat-icon" style="--dot: ${color}">${categoryIconSvg(cat, size)}</span>`;
+  }
+
+  let keypadExpr = "";
+  let sheetKind = "expense";
+
+  // Tiny arithmetic for the keypad: numbers with + - * / (× ÷ first), nothing else.
+  function evalKeypad(expr) {
+    const tokens = String(expr).match(/\d+(?:\.\d*)?|\.\d+|[+\-*/]/g);
+    if (!tokens) return 0;
+    while (tokens.length && /[+\-*/]/.test(tokens[tokens.length - 1])) tokens.pop();
+    if (!tokens.length) return 0;
+    const out = [Number(tokens[0]) || 0];
+    const ops = [];
+    for (let i = 1; i < tokens.length; i += 2) {
+      const op = tokens[i];
+      const n = Number(tokens[i + 1]) || 0;
+      if (op === "*") out[out.length - 1] *= n;
+      else if (op === "/") out[out.length - 1] = n ? out[out.length - 1] / n : out[out.length - 1];
+      else {
+        ops.push(op);
+        out.push(n);
+      }
+    }
+    return out.reduce((sum, n, i) => (i === 0 ? n : ops[i - 1] === "+" ? sum + n : sum - n), 0);
+  }
+
+  function keypadValue() {
+    return Math.max(0, Math.round(evalKeypad(keypadExpr)));
+  }
+
+  function commitKeypad() {
+    const form = document.getElementById("ledgerForm");
+    const v = keypadValue();
+    form.elements.amount.value = v > 0 ? v : "";
+  }
+
+  function pressKey(key) {
+    const isOp = /^[+\-*/]$/.test(key);
+    if (key === "AC") keypadExpr = "";
+    else if (key === "back") keypadExpr = keypadExpr.slice(0, -1);
+    else if (isOp) {
+      if (!keypadExpr) return;
+      keypadExpr = /[+\-*/]$/.test(keypadExpr) ? keypadExpr.slice(0, -1) + key : keypadExpr + key;
+    } else if (key === ".") {
+      const last = keypadExpr.split(/[+\-*/]/).pop();
+      if (last.includes(".")) return;
+      keypadExpr += last ? "." : "0.";
+    } else {
+      if (keypadExpr.replace(/[^\d]/g, "").length >= 12) return;
+      keypadExpr += key;
+    }
+    commitKeypad();
+    renderSheetAmount();
+  }
+
+  const OP_GLYPH = { "*": "×", "/": "÷", "-": "−", "+": "+" };
+
+  function renderSheetAmount() {
+    const form = document.getElementById("ledgerForm");
+    const currency = form.elements.currency.value === "TWD" ? "TWD" : "JPY";
+    const value = keypadValue();
+    const hasOp = /[+\-*/]/.test(keypadExpr.replace(/^-/, ""));
+    form.querySelector("[data-entry-amount]").textContent =
+      `${currency === "TWD" ? "NT$" : "¥"}${value.toLocaleString("en-US")}`;
+    form.querySelector("[data-entry-expr]").textContent = hasOp
+      ? keypadExpr.replace(/[+\-*/]/g, (op) => ` ${OP_GLYPH[op]} `)
+      : "";
+    form.querySelector("[data-currency-toggle]").textContent = currency;
     updateAmountHint(form);
     updateSplitHint(form);
   }
 
+  function renderSheetDate() {
+    const form = document.getElementById("ledgerForm");
+    const date = form.elements.date.value || todayIso();
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+    const text = m ? `${m[1]}/${m[2]}/${m[3]} 星期${WEEKDAYS_ZH[new Date(+m[1], +m[2] - 1, +m[3]).getDay()]}` : date;
+    const tripDay = getTripDayForDate(date);
+    form.querySelector("[data-date-text]").textContent =
+      `${date === todayIso() ? "今日 " : ""}${text}${tripDay ? ` · DAY ${tripDay.id}` : ""}`;
+  }
+
+  function renderSheetCats() {
+    const form = document.getElementById("ledgerForm");
+    const current = form.elements.category.value;
+    form.querySelector('[data-entry-panel="cats"]').innerHTML = LEDGER_CATEGORIES.map(
+      (c) => `
+        <button type="button" class="lt-cat${c === current ? " is-on" : ""}" data-cat="${escapeHtml(c)}" role="radio" aria-checked="${c === current}">
+          ${categoryIconHtml(c, 30)}
+          <span class="lt-cat-name">${escapeHtml(c)}</span>
+        </button>`
+    ).join("");
+    form.querySelector("[data-entry-icon]").innerHTML =
+      sheetKind === "settle" ? categoryIconHtml("還款", 30) : categoryIconHtml(current || "其他", 30);
+  }
+
+  // Quick chips: the titles used most often, each remembering its category.
+  function renderSheetChips() {
+    const form = document.getElementById("ledgerForm");
+    const el = form.querySelector("[data-entry-chips]");
+    if (sheetKind === "settle") {
+      el.innerHTML = "";
+      return;
+    }
+    const counts = new Map();
+    state.ledger.entries.forEach((e) => {
+      if (isSettle(e) || !e.title || e.title === e.category) return;
+      const prev = counts.get(e.title) || { n: 0, category: e.category };
+      counts.set(e.title, { n: prev.n + 1, category: e.category });
+    });
+    const top = [...counts.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 8);
+    el.innerHTML =
+      top
+        .map(([title, { category }]) =>
+          `<button type="button" class="lt-chip" data-chip-title="${escapeHtml(title)}" data-chip-cat="${escapeHtml(category)}">${escapeHtml(title)}</button>`
+        )
+        .join("") +
+      `<button type="button" class="lt-chip is-more" data-open-details aria-label="詳細設定：誰付的、分攤、付款方式、標籤、備註"><span data-details-summary></span> <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg></button>`;
+  }
+
+  // "我付 · 全員 2 人分攤" on the 詳細設定 chip, so the split is never hidden.
+  function updateDetailsSummary() {
+    const form = document.getElementById("ledgerForm");
+    const el = form.querySelector("[data-details-summary]");
+    if (!el) return;
+    const payer = form.elements.paidBy.value;
+    const split = [...getSplitSelection(form)];
+    el.textContent = `${getMemberName(payer)}付 · ${describeSplit({ paidBy: payer, split })}`;
+  }
+
+  function showSheetPanel(name) {
+    const form = document.getElementById("ledgerForm");
+    const panel = name || (sheetKind === "settle" ? "settle" : "cats");
+    form.querySelectorAll("[data-entry-panel]").forEach((el) => {
+      el.hidden = el.dataset.entryPanel !== panel;
+    });
+    document.getElementById("ledgerSheetMore").setAttribute("aria-expanded", String(panel === "details"));
+    form.querySelector(".lt-sheet-scroll").scrollTop = 0;
+  }
+
+  function setSheetKind(kind) {
+    const form = document.getElementById("ledgerForm");
+    sheetKind = kind === "settle" ? "settle" : "expense";
+    form.elements.kind.value = sheetKind;
+    form.querySelectorAll("[data-kind]").forEach((btn) => {
+      const on = btn.dataset.kind === sheetKind;
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-selected", String(on));
+    });
+    form.querySelectorAll("[data-expense-only]").forEach((el) => {
+      el.hidden = sheetKind === "settle";
+    });
+    const method = form.elements.method;
+    const keep = method.value;
+    const list = sheetKind === "settle" ? SETTLE_METHODS : LEDGER_METHODS;
+    method.innerHTML = list.map((v) => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
+    method.value = list.includes(keep) ? keep : list[0];
+    form.elements.title.placeholder = sheetKind === "settle" ? "備註（選填）" : "輸入項目";
+    form.elements.title.hidden = sheetKind === "settle";
+    renderSheetCats();
+    renderSheetChips();
+    updateDetailsSummary();
+    showSheetPanel();
+  }
+
+  // entry: edit it (expense or repayment). Otherwise kind "settle" starts a repayment
+  // (optionally prefilled from a settlement suggestion), anything else a new expense.
+  function openLedgerSheet({ entry = null, kind = "expense", from = "", to = "", jpy = 0 } = {}) {
+    const form = document.getElementById("ledgerForm");
+    const members = getLedgerMembers();
+    ledgerEditingId = entry ? entry.id : null;
+    if (entry) {
+      fillEntryForm(form, entry);
+      setSheetKind(isSettle(entry) ? "settle" : "expense");
+      if (isSettle(entry)) {
+        form.querySelector("[data-settle-from]").value = entry.paidBy;
+        form.elements.to.value = getSettleTo(entry);
+        form.elements.title.value = "";
+        setSelectValue(form.elements.method, entry.method || SETTLE_METHODS[0]);
+      }
+      renderEntryStamp(entry);
+    } else {
+      ledgerSplit.ledgerForm = null; // a new expense starts split among everyone
+      resetLedgerForm();
+      setSheetKind(kind);
+      renderEntryForm(form);
+      if (kind === "settle") {
+        form.querySelector("[data-settle-from]").value = from || (members[1] || members[0]).id;
+        form.elements.to.value = to || members[0].id;
+        if (jpy > 0) {
+          keypadExpr = String(Math.round(jpy));
+          commitKeypad();
+        }
+      }
+      document.getElementById("ledgerEntryStamp").textContent = "";
+    }
+    updateDetailsSummary();
+    document.getElementById("ledgerSheetDelete").hidden = !entry;
+    document.getElementById("ledgerEntryDuplicateBtn").hidden = !entry || isSettle(entry);
+    renderSheetDate();
+    renderSheetAmount();
+    openModal("ledgerSheet");
+  }
+
+  function saveLedgerSheet() {
+    const form = document.getElementById("ledgerForm");
+    const editing = ledgerEditingId ? state.ledger.entries.findIndex((x) => x.id === ledgerEditingId) : -1;
+    if (ledgerEditingId && editing < 0) {
+      closeModal("ledgerSheet");
+      showToast("這筆記帳已不存在（可能已在其他裝置刪除）");
+      return;
+    }
+    let fields;
+    if (sheetKind === "settle") {
+      commitKeypad();
+      const from = form.querySelector("[data-settle-from]").value;
+      const to = form.elements.to.value;
+      const { currency, amount } = readAmount(form);
+      if (from === to) {
+        showToast("還錢的人和收款人不能是同一位");
+        return;
+      }
+      if (!(amount > 0)) {
+        showToast("請先用鍵盤輸入金額");
+        return;
+      }
+      const note = form.elements.note.value.trim();
+      fields = {
+        kind: "settle",
+        date: form.elements.date.value || todayIso(),
+        title: "還款",
+        jpy: currency === "TWD" ? Math.round(amount / getRate()) : amount,
+        ...(currency === "TWD" ? { currency: "TWD", twd: amount } : {}),
+        category: "還款",
+        paidBy: from,
+        method: form.elements.method.value,
+        split: [to],
+        ...(note ? { note } : {})
+      };
+    } else {
+      fields = readEntryForm(form);
+      if (!fields) return;
+    }
+    if (editing >= 0) {
+      const prev = state.ledger.entries[editing];
+      state.ledger.entries[editing] = { id: prev.id, createdAt: prev.createdAt, ...fields, updatedAt: Date.now() };
+      showToast(sheetKind === "settle" ? "已更新還款紀錄" : "已更新這筆記帳");
+    } else {
+      state.ledger.entries.push({ id: makeId(sheetKind === "settle" ? "set" : "led"), createdAt: Date.now(), ...fields });
+      showToast(
+        sheetKind === "settle"
+          ? `已記錄 ${getMemberName(fields.paidBy)} 還給 ${getMemberName(fields.split[0])}`
+          : fields.currency === "TWD"
+            ? `已記帳 ${formatTwdAmount(fields.twd)}`
+            : `已記帳 ${formatJpy(fields.jpy)}`
+      );
+    }
+    saveState();
+    closeModal("ledgerSheet");
+    renderLedger();
+  }
 
   // ---------- Day budget (當天預算): progress bar + per-category breakdown ----------
 
@@ -1931,6 +2225,8 @@
         ${over ? `<circle class="ring-over" cx="60" cy="60" r="59.1"></circle>` : ""}
         <circle class="ring-track" cx="60" cy="60" r="${R}"></circle>
         <g transform="rotate(-90 60 60)">${arcs.join("")}</g>
+        <circle class="ring-edge" cx="60" cy="60" r="${R + 8.5}"></circle>
+        <circle class="ring-edge" cx="60" cy="60" r="${R - 8.5}"></circle>
         <g class="ring-labels" style="font-size: ${LABEL_SIZE}px">${labels.join("")}</g>
       </svg>`;
   }
@@ -2046,6 +2342,55 @@
     `;
   }
 
+  // Slide 2: the whole trip so far, one segment per category.
+  function renderLedgerTripRing() {
+    const el = document.getElementById("ledgerTripRing");
+    if (!el) return;
+    const byCat = new Map();
+    let total = 0;
+    const days = new Set();
+    state.ledger.entries.forEach((e) => {
+      if (isSettle(e)) return;
+      const v = entryJpy(e);
+      total += v;
+      days.add(e.date);
+      byCat.set(e.category || "其他", (byCat.get(e.category || "其他") || 0) + v);
+    });
+    const cats = [...LEDGER_CATEGORIES, ...[...byCat.keys()].filter((c) => !LEDGER_CATEGORIES.includes(c))].filter((c) => byCat.get(c) > 0);
+    const segments = cats.map((c) => ({ cat: c, value: byCat.get(c) }));
+    const legend = cats
+      .map((c) => {
+        const v = byCat.get(c);
+        return `
+          <div class="day-budget-cat">
+            <div class="stat-bar-label">
+              <span class="stat-bar-name"><span class="cat-swatch" style="background: ${categoryColor(c)}"></span>${escapeHtml(c)}<span class="day-budget-cat-note">${Math.round((v / total) * 100)}%</span></span>
+              <span class="stat-bar-value tabular">${formatJpy(v)}</span>
+            </div>
+          </div>`;
+      })
+      .join("");
+    el.innerHTML = `
+      <div class="day-budget-head">
+        <span class="day-budget-date">整趟旅程</span>
+        <span class="day-budget-today">${days.size ? `記帳 ${days.size} 天` : ""}</span>
+      </div>
+      <div class="day-budget-body">
+        <div class="ring-wrap" role="img" aria-label="整趟旅程花了 ${formatJpy(total)}">
+          ${renderBudgetRing(segments, total, false)}
+          <div class="ring-center tabular">
+            <span class="ring-center-label">旅程總支出</span>
+            <span class="ring-center-value">${formatJpy(total)}</span>
+            <span class="ring-center-cap">約 ${formatTwd(total)}</span>
+            ${days.size ? `<span class="ring-center-note is-muted">日均 ${formatJpy(total / days.size)}</span>` : ""}
+          </div>
+        </div>
+        <div class="day-budget-side">
+          ${legend ? `<div class="day-budget-cats">${legend}</div>` : `<p class="day-budget-none">還沒有記帳。按下方的 ＋ 記第一筆。</p>`}
+        </div>
+      </div>`;
+  }
+
   function openLedgerBudgetModal() {
     const form = document.getElementById("ledgerBudgetForm");
     const date = ledgerBudgetDate || todayIso();
@@ -2072,7 +2417,6 @@
   // ---------- Ledger sheets: edit entry / repayment / fixed expense ----------
 
   let ledgerEditingId = null;
-  let settleEditingId = null;
   let expenseEditingId = null;
 
   function findLedgerEntry(id) {
@@ -2084,47 +2428,6 @@
     if (entry.createdAt) parts.push(`建立於 ${formatStamp(entry.createdAt)}`);
     if (entry.updatedAt) parts.push(`最後修改 ${formatStamp(entry.updatedAt)}`);
     document.getElementById("ledgerEntryStamp").textContent = parts.join(" · ");
-  }
-
-  function openLedgerEntryModal(id) {
-    const entry = findLedgerEntry(id);
-    if (!entry) return;
-    if (isSettle(entry)) {
-      openSettleModal({ entry });
-      return;
-    }
-    ledgerEditingId = id;
-    fillEntryForm(document.getElementById("ledgerEditForm"), entry);
-    renderEntryStamp(entry);
-    openModal("ledgerEntryModal");
-  }
-
-  function openSettleModal({ entry = null, from = "", to = "", jpy = 0 } = {}) {
-    const form = document.getElementById("ledgerSettleForm");
-    const members = getLedgerMembers();
-    settleEditingId = entry ? entry.id : null;
-    form.elements.paidBy.value = "";
-    form.elements.to.value = "";
-    if (entry) {
-      renderMemberSelect(form.elements.paidBy, entry.paidBy);
-      renderMemberSelect(form.elements.to, getSettleTo(entry));
-      fillAmount(form, entry);
-      form.elements.date.value = entry.date || todayIso();
-      setSelectValue(form.elements.method, entry.method || "現金");
-      form.elements.note.value = entry.note || "";
-    } else {
-      renderMemberSelect(form.elements.paidBy, from || (members[1] || members[0]).id);
-      renderMemberSelect(form.elements.to, to || members[0].id);
-      form.elements.currency.value = "JPY";
-      form.elements.amount.value = jpy > 0 ? Math.round(jpy) : "";
-      form.elements.date.value = todayIso();
-      form.elements.method.value = SETTLE_METHODS[0];
-      form.elements.note.value = "";
-    }
-    document.getElementById("ledgerSettleModalTitle").textContent = entry ? "編輯還款" : "記錄還款";
-    document.getElementById("ledgerSettleDeleteBtn").hidden = !entry;
-    updateAmountHint(form);
-    openModal("ledgerSettleModal");
   }
 
   // id = edit that fixed expense; no id = add a new one
@@ -2162,11 +2465,7 @@
   function closeStaleLedgerSheets() {
     let closed = false;
     if (ledgerEditingId && !findLedgerEntry(ledgerEditingId)) {
-      closeModal("ledgerEntryModal");
-      closed = true;
-    }
-    if (settleEditingId && !findLedgerEntry(settleEditingId)) {
-      closeModal("ledgerSettleModal");
+      closeModal("ledgerSheet");
       closed = true;
     }
     if (expenseEditingId && !state.expenses.some((x) => x.id === expenseEditingId)) {
@@ -2403,6 +2702,8 @@
       btn.classList.toggle("is-active", btn.dataset.tab === viewId);
     });
     window.scrollTo({ top: 0, behavior: "instant" });
+    const fab = document.getElementById("ledgerFab");
+    if (fab) fab.hidden = viewId !== "budget";
     if (viewId === "itinerary") {
       requestAnimationFrame(() => {
         if (leafletMap && mapMode === "real") {
@@ -2450,8 +2751,7 @@
   function closeModal(id) {
     document.getElementById(id).classList.remove("is-open");
     document.body.style.overflow = "";
-    if (id === "ledgerEntryModal") ledgerEditingId = null;
-    if (id === "ledgerSettleModal") settleEditingId = null;
+    if (id === "ledgerSheet") ledgerEditingId = null;
     if (id === "expenseModal") expenseEditingId = null;
   }
 
@@ -2989,58 +3289,130 @@
       true
     );
 
-    // Travel Ledger Events
+    // Travel Ledger Events: the entry sheet (記一筆)
     const ledgerForm = document.getElementById("ledgerForm");
-    const ledgerEditForm = document.getElementById("ledgerEditForm");
-    const ledgerSettleForm = document.getElementById("ledgerSettleForm");
 
-    // Shared by the quick-add form and the edit sheet
-    [ledgerForm, ledgerEditForm].forEach((form) => {
-      form.addEventListener("click", (e) => {
-        const chip = e.target.closest("[data-split-member]");
-        if (chip) {
-          const selection = getSplitSelection(form);
-          const id = chip.dataset.splitMember;
-          if (selection.has(id)) {
-            if (selection.size === 1) {
-              showToast("至少要有一位分攤成員");
-              return;
-            }
-            selection.delete(id);
-          } else {
-            selection.add(id);
+    ledgerForm.addEventListener("click", (e) => {
+      const chip = e.target.closest("[data-split-member]");
+      if (chip) {
+        const selection = getSplitSelection(ledgerForm);
+        const id = chip.dataset.splitMember;
+        if (selection.has(id)) {
+          if (selection.size === 1) {
+            showToast("至少要有一位分攤成員");
+            return;
           }
-          ledgerSplit[form.id] = selection;
-          renderSplitChips(form);
+          selection.delete(id);
+        } else {
+          selection.add(id);
+        }
+        ledgerSplit.ledgerForm = selection;
+        renderSplitChips(ledgerForm);
+        return;
+      }
+      const preset = e.target.closest("[data-split-preset]");
+      if (preset) {
+        ledgerSplit.ledgerForm =
+          preset.dataset.splitPreset === "payer" ? new Set([ledgerForm.elements.paidBy.value]) : null;
+        renderSplitChips(ledgerForm);
+        return;
+      }
+      const key = e.target.closest("[data-key]");
+      if (key) {
+        pressKey(key.dataset.key);
+        return;
+      }
+      const cat = e.target.closest("[data-cat]");
+      if (cat) {
+        ledgerForm.elements.category.value = cat.dataset.cat;
+        renderSheetCats();
+        return;
+      }
+      const kind = e.target.closest("[data-kind]");
+      if (kind) {
+        if (kind.dataset.kind === "settle" && getLedgerMembers().length < 2) {
+          showToast("至少要有兩位成員才能記錄還款");
           return;
         }
-        const preset = e.target.closest("[data-split-preset]");
-        if (preset) {
-          ledgerSplit[form.id] =
-            preset.dataset.splitPreset === "payer" ? new Set([form.elements.paidBy.value]) : null;
-          renderSplitChips(form);
+        setSheetKind(kind.dataset.kind);
+        if (sheetKind === "settle") {
+          const members = getLedgerMembers();
+          const from = ledgerForm.querySelector("[data-settle-from]");
+          if (from.value === ledgerForm.elements.to.value) ledgerForm.elements.to.value = (members.find((m) => m.id !== from.value) || members[0]).id;
         }
-      });
+        return;
+      }
+      const step = e.target.closest("[data-date-step]");
+      if (step) {
+        ledgerForm.elements.date.value = shiftIsoDate(ledgerForm.elements.date.value || todayIso(), Number(step.dataset.dateStep));
+        renderSheetDate();
+        return;
+      }
+      if (e.target.closest("[data-currency-toggle]")) {
+        ledgerForm.elements.currency.value = ledgerForm.elements.currency.value === "TWD" ? "JPY" : "TWD";
+        renderSheetAmount();
+        return;
+      }
+      const quick = e.target.closest("[data-chip-title]");
+      if (quick) {
+        ledgerForm.elements.title.value = quick.dataset.chipTitle;
+        if (LEDGER_CATEGORIES.includes(quick.dataset.chipCat)) ledgerForm.elements.category.value = quick.dataset.chipCat;
+        renderSheetCats();
+        return;
+      }
+      if (e.target.closest("[data-open-details]")) {
+        showSheetPanel("details");
+        return;
+      }
+      if (e.target.closest("[data-panel-done]")) showSheetPanel();
+    });
 
-      // "只有付款人" follows the payer when the payer changes
-      let lastPaidBy = form.elements.paidBy.value;
-      form.elements.paidBy.addEventListener("focus", () => {
-        lastPaidBy = form.elements.paidBy.value;
-      });
-      form.elements.paidBy.addEventListener("change", () => {
-        const selection = getSplitSelection(form);
-        if (selection.size === 1 && selection.has(lastPaidBy)) {
-          ledgerSplit[form.id] = new Set([form.elements.paidBy.value]);
-          renderSplitChips(form);
-        }
-        lastPaidBy = form.elements.paidBy.value;
-      });
+    document.getElementById("ledgerSheetMore").addEventListener("click", () => {
+      const open = !document.querySelector('#ledgerForm [data-entry-panel="details"]').hidden;
+      showSheetPanel(open ? null : "details");
+    });
+
+    ledgerForm.elements.date.addEventListener("change", renderSheetDate);
+
+    // Physical keyboard on a computer: digits and + − × ÷ go to the keypad.
+    document.addEventListener("keydown", (e) => {
+      if (!document.getElementById("ledgerSheet").classList.contains("is-open")) return;
+      if (e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
+      const map = { Backspace: "back", Delete: "AC", x: "*", X: "*", "×": "*", "÷": "/" };
+      const key = map[e.key] || e.key;
+      if (/^[0-9.+\-*/]$/.test(key) || key === "back" || key === "AC") {
+        e.preventDefault();
+        pressKey(key);
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        saveLedgerSheet();
+      }
+    });
+
+    // Enter in the title box saves, like OK
+    ledgerForm.elements.title.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        saveLedgerSheet();
+      }
+    });
+
+    // "只有付款人" follows the payer when the payer changes
+    let lastPaidBy = ledgerForm.elements.paidBy.value;
+    ledgerForm.elements.paidBy.addEventListener("focus", () => {
+      lastPaidBy = ledgerForm.elements.paidBy.value;
+    });
+    ledgerForm.elements.paidBy.addEventListener("change", () => {
+      const selection = getSplitSelection(ledgerForm);
+      if (selection.size === 1 && selection.has(lastPaidBy)) {
+        ledgerSplit.ledgerForm = new Set([ledgerForm.elements.paidBy.value]);
+        renderSplitChips(ledgerForm);
+      }
+      lastPaidBy = ledgerForm.elements.paidBy.value;
+      updateDetailsSummary();
     });
 
     [
-      ledgerForm,
-      ledgerEditForm,
-      ledgerSettleForm,
       document.getElementById("expenseEditForm"),
       document.getElementById("budgetCapForm"),
       document.getElementById("ledgerBudgetForm")
@@ -3055,37 +3427,11 @@
 
     ledgerForm.addEventListener("submit", (e) => {
       e.preventDefault();
-      const fields = readEntryForm(ledgerForm);
-      if (!fields) return;
-      state.ledger.entries.push({ id: makeId("led"), createdAt: Date.now(), ...fields });
-      showToast(
-        fields.currency === "TWD" ? `已記帳 ${formatTwdAmount(fields.twd)}` : `已記帳 ${formatJpy(fields.jpy)}`
-      );
-      resetLedgerForm();
-      saveState();
-      renderLedger();
-    });
-
-    ledgerEditForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const fields = readEntryForm(ledgerEditForm);
-      if (!fields) return;
-      const idx = state.ledger.entries.findIndex((x) => x.id === ledgerEditingId);
-      if (idx < 0) {
-        closeModal("ledgerEntryModal");
-        showToast("這筆記帳已不存在（可能已在其他裝置刪除）");
-        return;
-      }
-      const prev = state.ledger.entries[idx];
-      state.ledger.entries[idx] = { id: prev.id, createdAt: prev.createdAt, ...fields, updatedAt: Date.now() };
-      saveState();
-      closeModal("ledgerEntryModal");
-      renderLedger();
-      showToast("已更新這筆記帳");
+      saveLedgerSheet();
     });
 
     document.getElementById("ledgerEntryDuplicateBtn").addEventListener("click", () => {
-      const fields = readEntryForm(ledgerEditForm);
+      const fields = readEntryForm(ledgerForm);
       if (!fields) return;
       const copy = { id: makeId("led"), createdAt: Date.now(), ...fields };
       state.ledger.entries.push(copy);
@@ -3096,79 +3442,41 @@
       showToast("已複製成新的一筆，原本那筆不變");
     });
 
-    document.getElementById("ledgerEntryDeleteBtn").addEventListener("click", () => {
+    document.getElementById("ledgerSheetDelete").addEventListener("click", () => {
       const entry = findLedgerEntry(ledgerEditingId);
       if (!entry) {
-        closeModal("ledgerEntryModal");
+        closeModal("ledgerSheet");
         return;
       }
-      if (!confirm(`刪除「${entry.title}」${formatEntryAmount(entry).main}？`)) return;
+      const label = isSettle(entry)
+        ? `還款紀錄「${getMemberName(entry.paidBy)} → ${getMemberName(getSettleTo(entry))}」`
+        : `「${entry.title}」`;
+      if (!confirm(`刪除${label}${formatEntryAmount(entry).main}？`)) return;
       state.ledger.entries = state.ledger.entries.filter((x) => x.id !== entry.id);
       saveState();
-      closeModal("ledgerEntryModal");
+      closeModal("ledgerSheet");
       renderLedger();
-      showToast("已刪除這筆記帳");
+      showToast(isSettle(entry) ? "已刪除還款紀錄" : "已刪除這筆記帳");
     });
 
-    ledgerSettleForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const from = ledgerSettleForm.elements.paidBy.value;
-      const to = ledgerSettleForm.elements.to.value;
-      const { currency, amount } = readAmount(ledgerSettleForm);
-      if (from === to) {
-        showToast("還錢的人和收款人不能是同一位");
-        return;
-      }
-      if (!(amount > 0)) {
-        ledgerSettleForm.elements.amount.focus();
-        return;
-      }
-      const note = ledgerSettleForm.elements.note.value.trim();
-      const fields = {
-        kind: "settle",
-        date: ledgerSettleForm.elements.date.value || todayIso(),
-        title: "還款",
-        jpy: currency === "TWD" ? Math.round(amount / getRate()) : amount,
-        ...(currency === "TWD" ? { currency: "TWD", twd: amount } : {}),
-        category: "還款",
-        paidBy: from,
-        method: ledgerSettleForm.elements.method.value,
-        split: [to],
-        ...(note ? { note } : {})
-      };
-      const idx = settleEditingId ? state.ledger.entries.findIndex((x) => x.id === settleEditingId) : -1;
-      if (idx >= 0) {
-        const prev = state.ledger.entries[idx];
-        state.ledger.entries[idx] = { id: prev.id, createdAt: prev.createdAt, ...fields, updatedAt: Date.now() };
-        showToast("已更新還款紀錄");
-      } else {
-        state.ledger.entries.push({ id: makeId("set"), createdAt: Date.now(), ...fields });
-        showToast(`已記錄 ${getMemberName(from)} 還給 ${getMemberName(to)}`);
-      }
-      saveState();
-      closeModal("ledgerSettleModal");
-      renderLedger();
-    });
+    document.getElementById("ledgerFab").addEventListener("click", () => openLedgerSheet());
 
-    document.getElementById("ledgerSettleDeleteBtn").addEventListener("click", () => {
-      const entry = findLedgerEntry(settleEditingId);
-      if (!entry) {
-        closeModal("ledgerSettleModal");
-        return;
-      }
-      const label = `${getMemberName(entry.paidBy)} → ${getMemberName(getSettleTo(entry))}`;
-      if (!confirm(`刪除還款紀錄「${label}」${formatEntryAmount(entry).main}？`)) return;
-      state.ledger.entries = state.ledger.entries.filter((x) => x.id !== entry.id);
-      saveState();
-      closeModal("ledgerSettleModal");
-      renderLedger();
-      showToast("已刪除還款紀錄");
+    // Carousel dots (當天預算 / 整趟旅程)
+    const carousel = document.getElementById("ledgerCarousel");
+    const syncDots = () => {
+      const idx = Math.round(carousel.scrollLeft / Math.max(1, carousel.clientWidth));
+      document.querySelectorAll("#ledgerCarouselDots .lt-dot").forEach((dot, i) => dot.classList.toggle("is-on", i === idx));
+    };
+    carousel.addEventListener("scroll", () => requestAnimationFrame(syncDots), { passive: true });
+    document.getElementById("ledgerCarouselDots").addEventListener("click", (e) => {
+      const dot = e.target.closest("[data-slide]");
+      if (dot) carousel.scrollTo({ left: Number(dot.dataset.slide) * carousel.clientWidth, behavior: "smooth" });
     });
 
     document.getElementById("ledgerSettlement").addEventListener("click", (e) => {
       const btn = e.target.closest('[data-action="settle-transfer"]');
       if (!btn) return;
-      openSettleModal({ from: btn.dataset.from, to: btn.dataset.to, jpy: Number(btn.dataset.jpy) });
+      openLedgerSheet({ kind: "settle", from: btn.dataset.from, to: btn.dataset.to, jpy: Number(btn.dataset.jpy) });
     });
 
     document.getElementById("ledgerDayBudget").addEventListener("click", (e) => {
@@ -3220,12 +3528,12 @@
         showToast("至少要有兩位成員才能記錄還款");
         return;
       }
-      openSettleModal();
+      openLedgerSheet({ kind: "settle" });
     });
 
     document.getElementById("ledgerEntries").addEventListener("click", (e) => {
       const row = e.target.closest(".ledger-row[data-ledger-id]");
-      if (row) openLedgerEntryModal(row.dataset.ledgerId);
+      if (row) openLedgerSheet({ entry: findLedgerEntry(row.dataset.ledgerId) });
     });
 
     // Ledger list filters
@@ -3361,7 +3669,7 @@
       showToast("已刪除支出項目");
     });
 
-    [ledgerForm, ledgerEditForm, expenseForm].forEach(bindTagField);
+    [ledgerForm, expenseForm].forEach(bindTagField);
 
     // Cloud Sync (Firebase) — the actual work lives in cloud.js
     document.getElementById("cloudBtn").addEventListener("click", () => {
@@ -3487,6 +3795,7 @@
   initTheme();
   initLedgerSelects();
   renderAll();
+  setSheetKind("expense");
   switchView(activeView);
   bindEvents();
   registerServiceWorker();
