@@ -21,6 +21,9 @@ const PUSH_DELAY_MS = 700;
 const STALL_MS = 12000;
 // A server probe that has not answered by then counts as no answer.
 const PROBE_TIMEOUT_MS = 10000;
+// Set when Firestore itself answers but the SDK's streaming channel never does
+// (VPNs, content blockers, some carrier/corporate networks): use long polling.
+const LONG_POLL_KEY = "trip2japan_force_long_polling_v1";
 
 const tripApp = window.TripApp;
 let status = { status: "loading", user: null, lastSyncedAt: null, message: "" };
@@ -114,7 +117,9 @@ function describeError(err) {
       "連不到雲端資料庫。若網路正常，最常見的原因是 Firebase 專案還沒建立 Firestore 資料庫（Firebase Console → Build → Firestore Database → 建立資料庫）。",
     "not-found": "Firebase 專案裡找不到 Firestore 資料庫：請到 Firebase Console → Build → Firestore Database 建立（名稱維持預設）。",
     "failed-precondition": "Firestore 資料庫無法使用：請確認建立的是 Firestore「原生模式」資料庫。",
-    "deadline-exceeded": "雲端資料庫回應逾時，網路可能不穩，稍後會自動重試。"
+    "deadline-exceeded": "雲端資料庫回應逾時，網路可能不穩，稍後會自動重試。",
+    "probe-timeout":
+      "雲端資料庫一直沒有回應。常見原因是網路不穩，或 iPhone 在背景中斷了連線。可以按「重新連線」，或把 App 完全關掉再打開。"
   };
   return messages[code] || `${code || "未知錯誤"}${err && err.message ? `：${err.message}` : ""}`;
 }
@@ -153,6 +158,14 @@ async function main() {
     popupRedirectResolver: authMod.browserPopupRedirectResolver
   });
 
+  let forceLongPolling = false;
+  try {
+    forceLongPolling = localStorage.getItem(LONG_POLL_KEY) === "1";
+  } catch {
+    /* ignore */
+  }
+  const transport = forceLongPolling ? { experimentalForceLongPolling: true } : {};
+
   // Each tab / home-screen app keeps its own connection and an in-memory cache.
   // The shared multi-tab IndexedDB cache let one tab own the connection for all
   // of them; when iOS froze that tab in the background, every other one waited
@@ -161,10 +174,10 @@ async function main() {
   // offline (or while the app was closed) on the next connection.
   let db;
   try {
-    db = fs.initializeFirestore(app, { localCache: fs.memoryLocalCache() });
+    db = fs.initializeFirestore(app, { ...transport, localCache: fs.memoryLocalCache() });
   } catch (err) {
     console.warn("Firestore memory cache option unavailable, using defaults:", err);
-    db = fs.getFirestore(app);
+    db = forceLongPolling ? fs.initializeFirestore(app, transport) : fs.getFirestore(app);
   }
 
   let docRef = null;
@@ -205,6 +218,74 @@ async function main() {
     ]);
   }
 
+  // The SDK only reports "unavailable" when it cannot reach the backend, which
+  // hides the real cause. Ask the REST API the same question: its answer says
+  // whether the database exists, the API is enabled, or the network is the problem.
+  async function diagnose(err) {
+    const user = auth.currentUser;
+    if (!user || !docRef) return describeError(err);
+    const url =
+      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}` +
+      `/databases/(default)/documents/${docRef.path}`;
+    let res;
+    let body = {};
+    try {
+      const token = await user.getIdToken();
+      res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+      body = await res.json().catch(() => ({}));
+    } catch (fetchErr) {
+      console.warn("Firestore REST diagnosis failed:", fetchErr);
+      return (
+        "這台裝置連不到 Firestore 伺服器（firestore.googleapis.com）。" +
+        "常見原因：VPN、廣告／內容阻擋器、iCloud 私密轉送、DNS 過濾或公司／學校網路擋住了 Google 的服務。" +
+        "請先關掉這些再按「重新連線」，或換一個網路（例如改用行動數據）試試。"
+      );
+    }
+    const e = body.error || {};
+    const text = String(e.message || "");
+    const reasons = (e.details || []).map((d) => d && d.reason).filter(Boolean);
+    console.info("Firestore REST diagnosis:", res.status, e.status || "OK", text);
+
+    if (res.ok || (res.status === 404 && !/database/i.test(text))) {
+      // The database answers; only the SDK's streaming connection is blocked.
+      if (!forceLongPolling) {
+        try {
+          localStorage.setItem(LONG_POLL_KEY, "1");
+        } catch {
+          /* ignore */
+        }
+        return (
+          "雲端資料庫本身正常，但這個網路擋住了即時同步用的連線（常見於 VPN、內容阻擋器或部分電信／公司網路）。" +
+          "已改成相容連線模式：請按「重新連線」，頁面會重新載入後再試。"
+        );
+      }
+      return "雲端資料庫本身正常，但即使用相容連線模式還是連不上。請換個網路，或關掉 VPN／內容阻擋器後再試。";
+    }
+    if (res.status === 404) {
+      return (
+        `Firebase 專案「${config.projectId}」裡沒有名稱為 (default) 的 Firestore 資料庫。` +
+        "請到 Firebase Console → Build → Firestore Database → 建立資料庫（資料庫 ID 維持預設的 (default)，地區選 asia-northeast1，以正式版模式開始），" +
+        "建立後到「規則」分頁貼上 firestore.rules 並發布。若你建的資料庫 ID 不是 (default)，請刪掉重建或另建一個 (default)。"
+      );
+    }
+    if (reasons.includes("SERVICE_DISABLED") || /has not been used|is disabled/i.test(text)) {
+      return (
+        `專案「${config.projectId}」尚未啟用 Cloud Firestore API。` +
+        "請到 Firebase Console → Build → Firestore Database 建立資料庫（會自動啟用），或到 Google Cloud Console 啟用 Cloud Firestore API，等幾分鐘再按「重新連線」。"
+      );
+    }
+    if (reasons.some((r) => /^API_KEY_/.test(r))) {
+      return "firebase-config.js 的 API 金鑰在 Google Cloud Console 設了限制，擋住了 Firestore：請到 API 和服務 → 憑證，允許這把金鑰使用 Cloud Firestore API 與目前的網域。";
+    }
+    if (res.status === 403) {
+      return "Firestore 拒絕存取：請到 Firebase Console → Firestore Database → 規則，貼上本專案 firestore.rules 的內容並按「發布」。";
+    }
+    if (res.status === 400 && /datastore mode|Datastore Mode/i.test(text)) {
+      return "這個專案的資料庫是 Datastore 模式，App 需要 Firestore「原生模式」：請另建一個原生模式的 (default) 資料庫。";
+    }
+    return `${describeError(err)}（伺服器回應 ${res.status}${text ? `：${text}` : ""}）`;
+  }
+
   async function probeServer() {
     stallTimer = null;
     if (!docRef || status.status === "synced") return;
@@ -228,10 +309,9 @@ async function main() {
         return;
       }
       probeMisses += 1;
-      const message =
-        code === "probe-timeout"
-          ? "雲端資料庫一直沒有回應。常見原因是網路不穩，或 iPhone 在背景中斷了連線。可以按「重新連線」，或把 App 完全關掉再打開。"
-          : describeError(err);
+      // Still nothing: ask the REST API why, so the sheet can name the real cause.
+      const message = code === "permission-denied" ? describeError(err) : await diagnose(err);
+      if (ref !== docRef || status.status === "synced") return;
       setStatus(code === "permission-denied" ? "error" : "stalled", { message });
       stallTimer = setTimeout(probeServer, STALL_MS * 2);
     }
@@ -248,6 +328,17 @@ async function main() {
 
   async function reconnect() {
     if (!docRef) return;
+    let wantLongPolling = forceLongPolling;
+    try {
+      wantLongPolling = localStorage.getItem(LONG_POLL_KEY) === "1";
+    } catch {
+      /* ignore */
+    }
+    // The transport is fixed when Firestore starts, so switching needs a reload.
+    if (wantLongPolling !== forceLongPolling) {
+      location.reload();
+      return;
+    }
     setStatus(navigator.onLine ? "connecting" : "offline", { message: "" });
     probeMisses = 0;
     await restartNetwork();
