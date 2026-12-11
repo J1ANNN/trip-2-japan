@@ -180,81 +180,76 @@
     </section>
 
     <!-- 8-Day Itinerary Section -->
-    <section id="itinerary" class="section section-subtle">
+    <section id="itinerary" class="section section-subtle itin">
       <div class="container">
-        <div class="section-header">
+        <div class="section-header itin-header">
           <div>
             <p class="section-kicker">Itinerary</p>
-            <h2 class="section-title">每日行程規劃</h2>
-            <p class="section-desc">點選日期切換每日路線，可直接勾選完成、開啟 Google Maps 或自由增減景點。</p>
+            <h2 class="section-title">每日行程</h2>
           </div>
-          <button id="addStopSectionBtn" class="btn btn-secondary" type="button">+ 新增本日景點</button>
         </div>
 
-        <!-- Horizontal 8-Day Selector -->
+        <!-- Sticky 8-Day Selector -->
         <div class="day-strip-wrap">
           <div id="dayStrip" class="day-strip" role="tablist" aria-label="選擇行程天數"></div>
         </div>
 
-        <!-- Active Day Editorial Banner -->
-        <div id="dayBanner" class="day-banner"></div>
+        <!-- Active day (swipe left / right to change day on touch screens) -->
+        <div id="itinDay" class="itin-day">
+          <div id="dayBanner" class="day-banner"></div>
 
-        <!-- Category Filter & Search Toolbar -->
-        <div class="toolbar">
-          <div id="categoryFilter" class="filter-pills" role="group" aria-label="依分類篩選">
-            <button class="filter-pill is-active" type="button" data-filter="all">全部</button>
-            <button class="filter-pill" type="button" data-filter="sight">景點</button>
-            <button class="filter-pill" type="button" data-filter="food">餐飲</button>
-            <button class="filter-pill" type="button" data-filter="shop">購物</button>
-            <button class="filter-pill" type="button" data-filter="transit">交通</button>
-            <button class="filter-pill" type="button" data-filter="stay">住宿</button>
+          <!-- Category filter & search: tucked away until the search button is tapped -->
+          <div id="itinToolbar" class="toolbar itin-toolbar" hidden>
+            <div class="search-box">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                <circle cx="11" cy="11" r="7"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input
+                id="stopSearchInput"
+                class="search-input"
+                type="search"
+                placeholder="搜尋本日景點、美食或交通..."
+                aria-label="搜尋本日行程"
+              />
+            </div>
+            <div id="categoryFilter" class="filter-pills" role="group" aria-label="依分類篩選">
+              <button class="filter-pill is-active" type="button" data-filter="all">全部</button>
+              <button class="filter-pill" type="button" data-filter="sight">景點</button>
+              <button class="filter-pill" type="button" data-filter="food">餐飲</button>
+              <button class="filter-pill" type="button" data-filter="shop">購物</button>
+              <button class="filter-pill" type="button" data-filter="transit">交通</button>
+              <button class="filter-pill" type="button" data-filter="stay">住宿</button>
+            </div>
           </div>
 
-          <div class="search-box">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-              <circle cx="11" cy="11" r="7"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-            <input
-              id="stopSearchInput"
-              class="search-input"
-              type="search"
-              placeholder="搜尋本日景點、美食或交通..."
-              aria-label="搜尋本日行程"
-            />
+          <!-- Timeline + Interactive Route Map -->
+          <div class="itinerary-workspace">
+            <div class="itin-main">
+              <div id="timelineList" class="timeline"></div>
+              <nav id="dayPager" class="day-pager" aria-label="切換前後一天"></nav>
+            </div>
+
+            <aside id="dayMapPanel" class="day-map-card" aria-label="每日路線地圖">
+              <div class="day-map-head">
+                <h3 id="dayMapTitle" class="day-map-title">路線地圖</h3>
+                <div class="day-map-mode" role="group" aria-label="地圖檢視模式">
+                  <button type="button" class="map-mode-btn is-active" data-map-mode="real">地圖</button>
+                  <button type="button" class="map-mode-btn" data-map-mode="virtual">路線圖</button>
+                </div>
+              </div>
+
+              <div class="day-map-stage">
+                <div id="dayLeafletMap" class="day-leaflet-map"></div>
+                <div id="dayVirtualMap" class="day-virtual-map" hidden></div>
+              </div>
+
+              <div class="day-map-foot">
+                <div id="dayMapFocus" class="day-map-focus"></div>
+                <a id="dayRouteGmapsBtn" class="day-route-link" href="#" target="_blank" rel="noopener noreferrer">完整路線 ↗</a>
+              </div>
+            </aside>
           </div>
-        </div>
-
-        <!-- Timeline + Interactive Virtual Route Map -->
-        <div class="itinerary-workspace">
-          <div id="timelineList" class="timeline"></div>
-
-          <aside id="dayMapPanel" class="day-map-card" aria-label="每日路線地圖">
-            <div class="day-map-head">
-              <div class="day-map-title-wrap">
-                <span class="day-map-kicker">Route Map</span>
-                <h3 id="dayMapTitle" class="day-map-title">本日路線地圖</h3>
-              </div>
-              <div class="day-map-mode" role="group" aria-label="地圖檢視模式">
-                <button type="button" class="map-mode-btn is-active" data-map-mode="real">地圖</button>
-                <button type="button" class="map-mode-btn" data-map-mode="virtual">路線圖</button>
-              </div>
-            </div>
-
-            <div class="day-map-stage">
-              <div id="dayLeafletMap" class="day-leaflet-map"></div>
-              <div id="dayVirtualMap" class="day-virtual-map" hidden></div>
-            </div>
-
-            <div id="dayMapFocus" class="day-map-focus"></div>
-
-            <div class="day-map-foot">
-              <span id="dayMapMeta" class="day-map-meta">座標為約略位置 · 點擊編號連動行程</span>
-              <a id="dayRouteGmapsBtn" class="day-route-link" href="#" target="_blank" rel="noopener noreferrer">
-                Google Maps 完整路線 ↗
-              </a>
-            </div>
-          </aside>
         </div>
       </div>
     </section>
@@ -715,6 +710,7 @@
           </div>
         </div>
         <div class="modal-footer">
+          <button id="stopDeleteBtn" class="btn btn-danger-ghost modal-footer-start" type="button" hidden>刪除</button>
           <button class="btn btn-secondary" type="button" data-close-modal="stopModal">取消</button>
           <button class="btn btn-primary" type="submit">儲存行程</button>
         </div>
