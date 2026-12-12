@@ -6926,3 +6926,307 @@ button.ledger-day-head:hover .ledger-day-date {
     display: none;
   }
 }
+
+/* ==========================================================================
+   Itinerary — round 2
+   Next-stop marker, folded finished stops, quieter transit track,
+   taller desktop map and a pinned map on phones.
+   ========================================================================== */
+
+/* The meta line can wrap; the 今天 badge stays in one piece */
+.day-today-badge {
+  flex-shrink: 0;
+  align-self: flex-start;
+  white-space: nowrap;
+}
+
+/* ---------- "下一站" chip in the day header ---------- */
+.day-next-slot {
+  margin-top: 12px;
+}
+
+.day-next {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  max-width: 560px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  text-align: left;
+  transition: background-color 0.18s var(--ease-apple);
+}
+
+.day-next-label {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.day-next-time {
+  flex-shrink: 0;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.day-next-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.day-next-until {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+/* ---------- "下一站" in the list ---------- */
+#itinerary .timeline .timeline-item.is-next .stop-pin-badge {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+#itinerary .timeline-item.is-next .stop-kicker::after {
+  content: "下一站";
+  align-self: center;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  letter-spacing: 0.06em;
+}
+
+/* Stops scrolled to (下一站, map pins) land below the sticky day row */
+#itinerary .timeline-item {
+  scroll-margin-top: calc(var(--itin-top, 140px) + 12px);
+}
+
+/* ---------- Finished stops fold to one line ---------- */
+#itinerary .timeline-item.is-collapsed {
+  --pad-y: 12px;
+}
+
+#itinerary .timeline-item.is-collapsed .stop-bullets,
+#itinerary .timeline-item.is-collapsed .stop-transit,
+#itinerary .timeline-item.is-collapsed .transit-lane,
+#itinerary .timeline-item.is-collapsed .stop-foot {
+  display: none;
+}
+
+#itinerary .timeline-item.is-collapsed .stop-title {
+  font-size: 15px;
+}
+
+/* A small chevron says "tap to open" (inline-block, so the strike-through skips it) */
+#itinerary .timeline-item.is-done .stop-title::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 0 3px 10px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  opacity: 0.6;
+  transform: rotate(45deg);
+  transition: transform 0.18s var(--ease-apple);
+}
+
+#itinerary .timeline-item.is-done:not(.is-collapsed) .stop-title::after {
+  margin-bottom: -1px;
+  transform: rotate(-135deg);
+}
+
+/* ---------- Addresses in notes open Google Maps ---------- */
+.stop-addr {
+  color: inherit;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--text-tertiary);
+  text-underline-offset: 3px;
+}
+
+/* ---------- Transit track: only while something is passing ---------- */
+#itinerary .transit-lane {
+  height: 24px;
+  margin: -2px 0 -8px;
+}
+
+#itinerary .transit-lane + .stop-foot {
+  margin-top: 6px;
+}
+
+#itinerary .transit-track {
+  opacity: 0;
+}
+
+#itinerary .transit-lane.is-playing .transit-track {
+  animation: track-show var(--track-dur, 2.3s) ease both;
+}
+
+@keyframes track-show {
+  0% {
+    opacity: 0;
+  }
+  12%,
+  82% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---------- Day header: phones show two lines, the rest on "更多" ---------- */
+.day-more-btn {
+  display: none;
+}
+
+.day-more-chevron {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 0 3px 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.day-more-btn[aria-expanded="true"] .day-more-chevron {
+  margin-bottom: -1px;
+  transform: rotate(-135deg);
+}
+
+/* ---------- Route diagram: only the chosen stop is named ---------- */
+.vmap-node.is-selected .vmap-label {
+  font-size: 12px;
+  stroke-width: 4.5px;
+}
+
+/* ---------- Pointer hover ---------- */
+@media (hover: hover) {
+  .day-next:hover {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+
+  .stop-addr:hover {
+    color: var(--accent);
+    text-decoration-color: var(--accent);
+  }
+}
+
+/* ---------- Wide screens: the map uses the height it has ---------- */
+@media (min-width: 961px) {
+  #itinerary .day-map-card {
+    top: calc(var(--itin-top, 140px) + 12px);
+  }
+
+  #itinerary .day-map-stage {
+    /* viewport − sticky header − map title & footer rows − breathing room */
+    height: clamp(360px, calc(100vh - var(--itin-top, 140px) - 160px), 680px);
+  }
+}
+
+/* ---------- Narrow screens: an opened map stays pinned above the list ---------- */
+@media (max-width: 960px) {
+  #itinerary.is-map-open .day-map-card {
+    position: sticky;
+    top: calc(var(--itin-top, 127px) + 4px);
+    z-index: 30;
+    box-shadow: var(--shadow-card-hover);
+  }
+
+  #itinerary.is-map-open .timeline-item {
+    scroll-margin-top: calc(var(--itin-top, 127px) + var(--itin-map-h, 240px) + 16px);
+  }
+
+  #itinerary .day-map-stage {
+    height: min(240px, 32vh);
+  }
+}
+
+@media (max-width: 768px) {
+  /* Day header */
+  .day-meta-when {
+    display: none;
+  }
+
+  .day-more:not(.is-expanded) .day-banner-summary {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .day-more:not(.is-expanded) .day-tips {
+    display: none;
+  }
+
+  .day-more-btn {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 4px;
+    padding: 4px 0;
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  #itinerary .day-banner-copy {
+    padding-top: 14px;
+  }
+
+  .day-next {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  /* Pinned map: one slim row (view toggle + full route) above a short map */
+  #itinerary .day-map-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "head foot"
+      "stage stage";
+  }
+
+  #itinerary .day-map-head {
+    grid-area: head;
+    padding: 8px 8px 8px 10px;
+    border-bottom: none;
+  }
+
+  #itinerary .day-map-title {
+    display: none;
+  }
+
+  #itinerary .day-map-foot {
+    grid-area: foot;
+    padding: 0 14px 0 0;
+    border-top: none;
+    background: transparent;
+  }
+
+  #itinerary .day-map-focus {
+    display: none;
+  }
+
+  #itinerary .day-map-stage {
+    grid-area: stage;
+    height: min(200px, 30vh);
+    border-top: 1px solid var(--border-hairline);
+  }
+}
