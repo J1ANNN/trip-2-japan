@@ -576,7 +576,7 @@
               const key = lane.dataset.laneKey;
               if (playedLanes.has(key)) return;
               playedLanes.add(key);
-              setTimeout(() => playLane(lane), 180 + i * 420);
+              setTimeout(() => playLane(lane), 250 + i * 900);
             });
           },
           // ignore the strip under the phone's bottom tab bar (and the top nav)
@@ -620,9 +620,12 @@
       filtered
         .map((stop, idx) => {
           const catLabel = CATEGORY_LABELS[stop.category] || "景點";
-          const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-            stop.mapQuery || stop.title + " Tokyo"
-          )}`;
+          const prevStop = idx > 0 ? filtered[idx - 1] : null;
+          const mapUrl = directionsUrl(prevStop, stop);
+          const legText = prevStop ? `${idx}→${idx + 1}` : `→${idx + 1}`;
+          const legLabel = prevStop
+            ? `從第 ${idx} 站 ${prevStop.title} 導航到第 ${idx + 1} 站 ${stop.title}`
+            : `從目前位置導航到 ${stop.title}`;
           const cost = Number(stop.cost) || 0;
           const costHtml =
             cost > 0
@@ -654,11 +657,11 @@
                 <div class="stop-foot">
                   ${costHtml}
                   <div class="stop-actions">
-                    <a class="stop-map-link" href="${mapUrl}" target="_blank" rel="noopener noreferrer" aria-label="在 Google Maps 導航到 ${escapeHtml(stop.title)}">
+                    <a class="stop-map-link" href="${mapUrl}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(legLabel)}">
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                         <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
                       </svg>
-                      <span>導航</span>
+                      <span>導航</span><span class="nav-leg tabular">${legText}</span>
                     </a>
                     <button
                       class="stop-edit-btn"
@@ -799,6 +802,83 @@
       .map((p) => `${p.lat},${p.lng}`)
       .join("|");
     return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}${waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : ""}&travelmode=transit`;
+  }
+
+  // ---------- Point-to-point directions (點到點導航) ----------
+
+  // What Google Maps should look for: the curated search name if there is one
+  // (shows a real place name), else the pin's coordinates, else the title.
+  function stopPlaceQuery(stop) {
+    if (stop.mapQuery) return stop.mapQuery;
+    if (typeof stop.lat === "number" && typeof stop.lng === "number") return `${stop.lat},${stop.lng}`;
+    return `${stop.title} Tokyo`;
+  }
+
+  // fromStop null = start from wherever the phone is.
+  function directionsUrl(fromStop, toStop, mode = "transit") {
+    const params = new URLSearchParams({ api: "1", destination: stopPlaceQuery(toStop), travelmode: mode });
+    if (fromStop) params.set("origin", stopPlaceQuery(fromStop));
+    return `https://www.google.com/maps/dir/?${params.toString()}`;
+  }
+
+  // Numbers are the map pin numbers (position in the current list). "here" = current location.
+  let routeFrom = "here";
+  let routeTo = "1";
+  let routeMode = "transit";
+  let routeDayId = null; // the day the current choice belongs to
+
+  function setRouteLegFor(stopId, filtered) {
+    const idx = filtered.findIndex((s) => s.id === stopId);
+    if (idx < 0) return;
+    routeTo = String(idx + 1);
+    routeFrom = idx > 0 ? String(idx) : "here";
+  }
+
+  function renderRoutePlanner(filtered) {
+    const panel = document.getElementById("routePlanner");
+    if (!panel) return;
+    panel.hidden = !filtered.length;
+    if (!filtered.length) return;
+    if (routeDayId !== activeDayId) {
+      routeDayId = activeDayId;
+      setRouteLegFor(selectedStopId, filtered);
+    }
+    const max = filtered.length;
+    if (!(Number(routeTo) >= 1 && Number(routeTo) <= max)) routeTo = String(Math.min(max, 2));
+    if (routeFrom !== "here" && !(Number(routeFrom) >= 1 && Number(routeFrom) <= max)) routeFrom = "1";
+
+    const short = (t) => (t.length > 14 ? `${t.slice(0, 14)}…` : t);
+    const options = filtered
+      .map((st, i) => `<option value="${i + 1}">${i + 1}　${escapeHtml(short(st.title))}</option>`)
+      .join("");
+    const fromEl = document.getElementById("routeFrom");
+    const toEl = document.getElementById("routeTo");
+    fromEl.innerHTML = `<option value="here">目前位置</option>${options}`;
+    toEl.innerHTML = options;
+    fromEl.value = routeFrom;
+    toEl.value = routeTo;
+    document.getElementById("routeMode").value = routeMode;
+    updateRouteLink(filtered);
+  }
+
+  function updateRouteLink(filtered = getFilteredStops()) {
+    const go = document.getElementById("routeGoBtn");
+    if (!go || !filtered.length) return;
+    const to = filtered[Number(routeTo) - 1];
+    const from = routeFrom === "here" ? null : filtered[Number(routeFrom) - 1];
+    const same = from && from === to;
+    go.href = to ? directionsUrl(from, to, routeMode) : "#";
+    go.classList.toggle("is-disabled", Boolean(same) || !to);
+    go.setAttribute("aria-disabled", String(Boolean(same) || !to));
+    document.getElementById("routeGoText").textContent = same
+      ? "起點和終點相同"
+      : `導航 ${routeFrom === "here" ? "目前位置" : routeFrom} → ${routeTo}`;
+    if (to) {
+      go.setAttribute(
+        "aria-label",
+        `用 Google Maps 導航：從${from ? `第 ${routeFrom} 站 ${from.title}` : "目前位置"}到第 ${routeTo} 站 ${to.title}`
+      );
+    }
   }
 
   function renderDayMapFocus(filtered) {
@@ -1113,6 +1193,7 @@
     }
 
     renderDayMapFocus(filteredStops);
+    renderRoutePlanner(filteredStops);
 
     const canUseLeaflet = typeof window.L !== "undefined";
     const effectiveMode = mapMode === "real" && canUseLeaflet ? "real" : "virtual";
@@ -1135,6 +1216,7 @@
   function selectStop(stopId, options = {}) {
     selectedStopId = stopId;
     const filtered = getFilteredStops();
+    setRouteLegFor(stopId, filtered);
 
     document.querySelectorAll("#timelineList .timeline-item").forEach((el) => {
       el.classList.toggle("is-selected", el.dataset.stopId === stopId);
@@ -3356,6 +3438,26 @@
       const item = e.target.closest(".timeline-item[data-stop-id]");
       if (item) {
         selectStop(item.dataset.stopId, { panMap: true, scrollToTimeline: false });
+      }
+    });
+
+    // Point-to-point directions
+    document.getElementById("routeFrom").addEventListener("change", (e) => {
+      routeFrom = e.target.value;
+      updateRouteLink();
+    });
+    document.getElementById("routeTo").addEventListener("change", (e) => {
+      routeTo = e.target.value;
+      updateRouteLink();
+    });
+    document.getElementById("routeMode").addEventListener("change", (e) => {
+      routeMode = e.target.value;
+      updateRouteLink();
+    });
+    document.getElementById("routeGoBtn").addEventListener("click", (e) => {
+      if (e.currentTarget.classList.contains("is-disabled")) {
+        e.preventDefault();
+        showToast("請選擇不同的起點和終點");
       }
     });
 

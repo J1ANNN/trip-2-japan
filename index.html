@@ -248,6 +248,26 @@
                 <div id="dayMapFocus" class="day-map-focus"></div>
                 <a id="dayRouteGmapsBtn" class="day-route-link" href="#" target="_blank" rel="noopener noreferrer">完整路線 ↗</a>
               </div>
+
+              <div id="routePlanner" class="route-planner" aria-label="點到點導航">
+                <span class="route-planner-label">點到點導航</span>
+                <div class="route-planner-row">
+                  <select id="routeFrom" class="input-field route-select" aria-label="起點"></select>
+                  <span class="route-arrow" aria-hidden="true">→</span>
+                  <select id="routeTo" class="input-field route-select" aria-label="終點"></select>
+                </div>
+                <div class="route-planner-row">
+                  <select id="routeMode" class="input-field route-mode" aria-label="交通方式">
+                    <option value="transit">大眾運輸</option>
+                    <option value="walking">步行</option>
+                    <option value="driving">開車</option>
+                  </select>
+                  <a id="routeGoBtn" class="btn btn-primary route-go" href="#" target="_blank" rel="noopener noreferrer">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"></polygon></svg>
+                    <span id="routeGoText">導航</span>
+                  </a>
+                </div>
+              </div>
             </aside>
           </div>
         </div>

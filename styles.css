@@ -6716,8 +6716,8 @@ button.ledger-day-head:hover .ledger-day-date {
   color: var(--text-primary);
   transform: translateX(-100px);
   will-change: transform;
-  --dur: 1.6s;
-  --ease: cubic-bezier(0.55, 0.05, 0.3, 1);
+  --dur: 3.2s;
+  --ease: cubic-bezier(0.42, 0, 0.58, 1);
 }
 
 .transit-vehicle svg {
@@ -6762,16 +6762,15 @@ button.ledger-day-head:hover .ledger-day-date {
 }
 
 .transit-vehicle[data-v="express"] {
-  --dur: 1.25s;
+  --dur: 3s;
 }
 
 .transit-vehicle[data-v="train"] {
-  --dur: 1.7s;
+  --dur: 3.4s;
 }
 
 .transit-vehicle[data-v="bus"] {
-  --dur: 2.1s;
-  --ease: cubic-bezier(0.4, 0.1, 0.4, 1);
+  --dur: 4s;
 }
 
 /* Speed lines trailing the express */
@@ -6789,20 +6788,20 @@ button.ledger-day-head:hover .ledger-day-date {
 }
 
 .transit-lane.is-playing .transit-vehicle {
-  animation: lane-run var(--dur) var(--ease) calc(var(--seq, 0) * 1.15s) both;
+  animation: lane-run var(--dur) var(--ease) calc(var(--seq, 0) * 2.4s) both;
 }
 
 .transit-lane.is-playing .transit-vehicle[data-v="express"]::before {
-  animation: speed-lines var(--dur) linear calc(var(--seq, 0) * 1.15s) both;
+  animation: speed-lines var(--dur) linear calc(var(--seq, 0) * 2.4s) both;
 }
 
 .transit-lane.is-playing .transit-vehicle[data-v="bus"] svg {
-  animation: bus-bob 0.28s ease-in-out calc(var(--seq, 0) * 1.15s) 7 alternate;
+  animation: bus-bob 0.36s ease-in-out calc(var(--seq, 0) * 2.4s) 11 alternate;
 }
 
 .transit-lane.is-playing .transit-vehicle[data-v="plane"] {
   animation-name: plane-run;
-  animation-duration: 1.9s;
+  animation-duration: 3.6s;
 }
 
 @keyframes lane-run {
@@ -6870,7 +6869,7 @@ button.ledger-day-head:hover .ledger-day-date {
 }
 
 .transit-lane.is-playing .foot {
-  animation: foot-step 1.9s ease calc(var(--seq, 0) * 1.15s + var(--i) * 0.13s) both;
+  animation: foot-step 2.6s ease calc(var(--seq, 0) * 2.4s + var(--i) * 0.26s) both;
 }
 
 @keyframes foot-step {
@@ -6925,4 +6924,74 @@ button.ledger-day-head:hover .ledger-day-date {
   .transit-feet {
     display: none;
   }
+}
+
+/* Point-to-point directions (點到點導航) under the day map */
+.route-planner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 18px 16px;
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+}
+
+.route-planner[hidden] {
+  display: none;
+}
+
+.route-planner-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.route-planner-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.route-select {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-elevated);
+}
+
+.route-arrow {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.route-mode {
+  flex: 0 0 auto;
+  width: auto;
+  background: var(--bg-elevated);
+}
+
+.route-go {
+  flex: 1;
+  min-width: 0;
+  text-decoration: none;
+}
+
+.route-go span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.route-go.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* "1→2" on each stop's 導航 link */
+.nav-leg {
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  font-size: 11px;
+  font-weight: 600;
 }
