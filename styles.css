@@ -6678,3 +6678,251 @@ button.ledger-day-head:hover .ledger-day-date {
     padding: 12px 14px;
   }
 }
+
+/* ==========================================================================
+   Transit motion (交通動畫): a vehicle passes along a thin dashed track
+   ========================================================================== */
+
+.stop-transit[data-action="play-transit"] {
+  cursor: pointer;
+}
+
+.stop-transit[data-action="play-transit"]:hover {
+  color: var(--text-primary);
+}
+
+.transit-lane {
+  position: relative;
+  display: block;
+  height: 24px;
+  margin: 0 0 8px;
+  overflow: hidden;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.transit-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 3px;
+  border-top: 1px dashed var(--border-strong);
+}
+
+.transit-vehicle {
+  position: absolute;
+  left: 0;
+  bottom: 3px;
+  color: var(--text-primary);
+  transform: translateX(-100px);
+  will-change: transform;
+  --dur: 1.6s;
+  --ease: cubic-bezier(0.55, 0.05, 0.3, 1);
+}
+
+.transit-vehicle svg {
+  display: block;
+  overflow: visible;
+}
+
+.v-body {
+  fill: var(--bg-elevated);
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.v-ink {
+  fill: currentColor;
+}
+
+.v-windows {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-dasharray: 3.4 2.4;
+}
+
+.v-stripe {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.4;
+}
+
+.v-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 0.9;
+}
+
+.v-wheel {
+  fill: currentColor;
+  stroke: var(--bg-elevated);
+  stroke-width: 1;
+}
+
+.transit-vehicle[data-v="express"] {
+  --dur: 1.25s;
+}
+
+.transit-vehicle[data-v="train"] {
+  --dur: 1.7s;
+}
+
+.transit-vehicle[data-v="bus"] {
+  --dur: 2.1s;
+  --ease: cubic-bezier(0.4, 0.1, 0.4, 1);
+}
+
+/* Speed lines trailing the express */
+.transit-vehicle[data-v="express"]::before {
+  content: "";
+  position: absolute;
+  right: 100%;
+  top: 6px;
+  width: 46px;
+  height: 9px;
+  background:
+    linear-gradient(to left, var(--text-tertiary), transparent) top right / 100% 1px no-repeat,
+    linear-gradient(to left, var(--text-tertiary), transparent) bottom right / 62% 1px no-repeat;
+  opacity: 0;
+}
+
+.transit-lane.is-playing .transit-vehicle {
+  animation: lane-run var(--dur) var(--ease) calc(var(--seq, 0) * 1.15s) both;
+}
+
+.transit-lane.is-playing .transit-vehicle[data-v="express"]::before {
+  animation: speed-lines var(--dur) linear calc(var(--seq, 0) * 1.15s) both;
+}
+
+.transit-lane.is-playing .transit-vehicle[data-v="bus"] svg {
+  animation: bus-bob 0.28s ease-in-out calc(var(--seq, 0) * 1.15s) 7 alternate;
+}
+
+.transit-lane.is-playing .transit-vehicle[data-v="plane"] {
+  animation-name: plane-run;
+  animation-duration: 1.9s;
+}
+
+@keyframes lane-run {
+  from {
+    transform: translateX(-100px);
+  }
+  to {
+    transform: translateX(var(--travel, 420px));
+  }
+}
+
+@keyframes plane-run {
+  from {
+    transform: translateX(-100px) translateY(4px) rotate(-1deg);
+  }
+  to {
+    transform: translateX(var(--travel, 420px)) translateY(-8px) rotate(-7deg);
+  }
+}
+
+@keyframes speed-lines {
+  0%,
+  15% {
+    opacity: 0;
+  }
+  35%,
+  75% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes bus-bob {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-1.2px);
+  }
+}
+
+/* Walking: footprints appear one after another along the track */
+.transit-feet {
+  position: absolute;
+  inset: 0;
+}
+
+.foot {
+  position: absolute;
+  bottom: 7px;
+  left: calc(4% + var(--i) * 10.8%);
+  width: 5px;
+  height: 8px;
+  border-radius: 50% 50% 45% 45%;
+  background: var(--text-secondary);
+  opacity: 0;
+  transform: rotate(8deg);
+}
+
+.foot.is-right {
+  bottom: 12px;
+  transform: rotate(-8deg);
+}
+
+.transit-lane.is-playing .foot {
+  animation: foot-step 1.9s ease calc(var(--seq, 0) * 1.15s + var(--i) * 0.13s) both;
+}
+
+@keyframes foot-step {
+  0% {
+    opacity: 0;
+    scale: 0.6;
+  }
+  14% {
+    opacity: 0.85;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Day preview: the day's vehicles one after another */
+.day-preview-lane {
+  margin-top: -2px;
+}
+
+.transit-lane.is-wide {
+  height: 30px;
+  margin-bottom: 4px;
+}
+
+.day-preview-modes {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+/* Entry sheet: a small express zips past when 交通 is picked */
+.lt-cat-lane {
+  grid-column: 1 / -1;
+  height: 22px;
+  margin: 2px 0 0;
+  pointer-events: none;
+}
+
+.lt-cat-lane .transit-track {
+  opacity: 0;
+}
+
+@media (max-width: 768px) and (max-height: 620px) {
+  .lt-cat-lane {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .transit-vehicle,
+  .transit-feet {
+    display: none;
+  }
+}

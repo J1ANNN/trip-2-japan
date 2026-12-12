@@ -503,6 +503,94 @@
       });
   }
 
+  // ---------- Transit motion (交通動畫): a vehicle passes along a thin track ----------
+
+  // Which vehicle a transit note describes. Order matters: 成田特快 is express, not a plain line.
+  function transitVehicle(text) {
+    const t = String(text || "");
+    if (/航空|航班|JX\s?\d|飛機|班機/.test(t)) return "plane";
+    if (/新幹線|特快|特急|N'?EX|Skyliner|快速/.test(t)) return "express";
+    if (/巴士|Busta|[Bb]us|公車/.test(t)) return "bus";
+    if (/線|JR|TX|電車|地鐵|地下鐵|轉車|小田急|京急|京成|搭/.test(t)) return "train";
+    if (/步行|走路|徒步/.test(t)) return "walk";
+    return null;
+  }
+
+  const VEHICLE_LABELS = { express: "快速列車", train: "電車", bus: "巴士", plane: "飛機", walk: "步行" };
+
+  // Original line drawings (ink outline, paper fill, a vermilion accent), facing right.
+  const VEHICLE_SVGS = {
+    express:
+      '<svg viewBox="0 0 86 20" width="86" height="20"><path d="M2 6.5h52c11 0 19 4 28 10.5v1H2z" class="v-body"/><path d="M57 8.2c6.5.4 12.5 3 17.5 6.8H57z" class="v-ink"/><path d="M8 10h40" class="v-windows"/><path d="M2 15h76" class="v-stripe"/><path d="M27 6.5v11.5" class="v-line"/></svg>',
+    train:
+      '<svg viewBox="0 0 78 20" width="78" height="20"><rect x="2" y="4" width="34" height="13.5" rx="2.5" class="v-body"/><rect x="39" y="4" width="34" height="13.5" rx="3.5" class="v-body"/><path d="M6 8.5h26M43 8.5h24" class="v-windows"/><path d="M2 14h34M39 14h34" class="v-stripe"/><path d="M68.5 5.5v6.5h4" class="v-line"/></svg>',
+    bus:
+      '<svg viewBox="0 0 60 22" width="60" height="22"><path d="M3 4.5h46a6 6 0 0 1 6 6v6.5H3z" class="v-body"/><path d="M7 8.5h32" class="v-windows"/><path d="M45 8h6.5" class="v-windows"/><path d="M3 14h52" class="v-stripe"/><circle cx="13" cy="17.5" r="2.6" class="v-wheel"/><circle cx="44" cy="17.5" r="2.6" class="v-wheel"/></svg>',
+    plane:
+      '<svg viewBox="0 0 54 22" width="54" height="22"><path d="M3 12.5c0-1.6 1.3-2.5 3-2.5h33l9 2c2.2.5 2.2 2.5 0 3l-9 1H6c-1.7 0-3-1.6-3-3.5z" class="v-body"/><path d="M19 10.5 27 3h4l-4 7.5M21 16l5 5h3.5l-2.5-5M4.5 10 2 5h3l5 5" class="v-body"/><path d="M12 13h22" class="v-windows"/></svg>'
+  };
+
+  function footprintsHtml() {
+    return Array.from(
+      { length: 9 },
+      (_, i) => `<span class="foot${i % 2 ? " is-right" : ""}" style="--i:${i}"></span>`
+    ).join("");
+  }
+
+  // vehicles: one or more in travel order (the day preview chains them).
+  function transitLaneHtml(vehicles, key, extraClass = "") {
+    const list = (Array.isArray(vehicles) ? vehicles : [vehicles]).filter(Boolean);
+    if (!list.length) return "";
+    const inner = list
+      .map((v, i) =>
+        v === "walk"
+          ? `<span class="transit-feet" style="--seq:${i}">${footprintsHtml()}</span>`
+          : `<span class="transit-vehicle" data-v="${v}" style="--seq:${i}">${VEHICLE_SVGS[v]}</span>`
+      )
+      .join("");
+    const label = list.map((v) => VEHICLE_LABELS[v]).join(" → ");
+    return `<span class="transit-lane ${extraClass}" data-lane-key="${escapeHtml(key)}" data-count="${list.length}" title="${escapeHtml(label)}（點一下再看一次）"><span class="transit-track"></span>${inner}</span>`;
+  }
+
+  const prefersReducedMotion = () =>
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function playLane(lane) {
+    if (!lane || prefersReducedMotion()) return;
+    lane.classList.remove("is-playing");
+    void lane.offsetWidth; // restart the CSS animation
+    lane.style.setProperty("--travel", `${lane.clientWidth + 96}px`);
+    lane.classList.add("is-playing");
+  }
+
+  // Each lane plays by itself once per visit, when it scrolls into view; tapping replays it.
+  const playedLanes = new Set();
+  const laneObserver =
+    "IntersectionObserver" in window
+      ? new IntersectionObserver(
+          (entries) => {
+            const visible = entries.filter((en) => en.isIntersecting && en.intersectionRatio >= 0.6);
+            visible.forEach((en, i) => {
+              const lane = en.target;
+              laneObserver.unobserve(lane);
+              const key = lane.dataset.laneKey;
+              if (playedLanes.has(key)) return;
+              playedLanes.add(key);
+              setTimeout(() => playLane(lane), 180 + i * 420);
+            });
+          },
+          // ignore the strip under the phone's bottom tab bar (and the top nav)
+          { threshold: [0.6], rootMargin: "-64px 0px -96px 0px" }
+        )
+      : null;
+
+  function observeLanes(root) {
+    if (!laneObserver || !root) return;
+    root.querySelectorAll(".transit-lane[data-lane-key]").forEach((lane) => {
+      if (!playedLanes.has(lane.dataset.laneKey)) laneObserver.observe(lane);
+    });
+  }
+
   function renderTimeline() {
     const list = document.getElementById("timelineList");
     const filtered = getFilteredStops();
@@ -560,7 +648,7 @@
                 ${renderStopNotesHtml(stop.note)}
                 ${
                   stop.transit
-                    ? `<p class="stop-transit"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 10 20 15 15 20"></polyline><path d="M4 4v7a4 4 0 0 0 4 4h12"></path></svg><span>${escapeHtml(stop.transit)}</span></p>`
+                    ? `<p class="stop-transit"${transitVehicle(stop.transit) ? ` data-action="play-transit" role="button" tabindex="0"` : ""}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 10 20 15 15 20"></polyline><path d="M4 4v7a4 4 0 0 0 4 4h12"></path></svg><span>${escapeHtml(stop.transit)}</span></p>${transitLaneHtml(transitVehicle(stop.transit), `${activeDayId}:${stop.id}`)}`
                     : ""
                 }
                 <div class="stop-foot">
@@ -607,6 +695,7 @@
         .join("") + addRow;
 
     renderDayMap(filtered);
+    observeLanes(list);
   }
 
   // Everything that changes when another day is picked, in one place.
@@ -1052,6 +1141,9 @@
     });
 
     renderDayMap(filtered, { refit: false });
+
+    const item = document.querySelector(`#timelineList .timeline-item[data-stop-id="${CSS.escape(stopId)}"]`);
+    if (item) playLane(item.querySelector(".transit-lane"));
 
     if (options.panMap && mapMode === "real" && leafletMap && leafletMarkersById.has(stopId)) {
       const marker = leafletMarkersById.get(stopId);
@@ -2105,7 +2197,7 @@
           ${categoryIconHtml(c, 30)}
           <span class="lt-cat-name">${escapeHtml(c)}</span>
         </button>`
-    ).join("");
+    ).join("") + transitLaneHtml("express", "", "lt-cat-lane");
     form.querySelector("[data-entry-icon]").innerHTML =
       sheetKind === "settle" ? categoryIconHtml("還款", 30) : categoryIconHtml(current || "其他", 30);
   }
@@ -2942,8 +3034,21 @@
           .join("")
       : `<li class="day-preview-empty">這天還沒有排行程</li>`;
 
+    // The day's ways of getting around, in order (repeats of the same vehicle merged)
+    const vehicles = [];
+    stops.forEach((st) => {
+      const v = transitVehicle(st.transit);
+      if (v && vehicles[vehicles.length - 1] !== v) vehicles.push(v);
+    });
+    const laneWrap = document.getElementById("dayPreviewLane");
+    laneWrap.innerHTML = vehicles.length
+      ? `${transitLaneHtml(vehicles, `preview:${day.id}`, "is-wide")}<p class="day-preview-modes">交通：${vehicles.map((v) => VEHICLE_LABELS[v]).join(" → ")}</p>`
+      : "";
+    laneWrap.hidden = !vehicles.length;
+
     document.getElementById("dayPreviewGoBtn").dataset.dayId = String(day.id);
     openModal("dayPreviewModal");
+    if (vehicles.length) setTimeout(() => playLane(laneWrap.querySelector(".transit-lane")), 320);
   }
 
   function populateDaySelect(selectedDayId) {
@@ -3236,6 +3341,8 @@
           setItinFiltersOpen(false);
         } else if (action === "edit-stop") {
           openEditStopModal(stopId);
+        } else if (action === "play-transit") {
+          playLane(btn.parentElement.querySelector(".transit-lane"));
         } else if (action === "edit-stop-cost") {
           openEditStopModal(stopId);
           const costInput = document.getElementById("stopCostInput");
@@ -3250,6 +3357,20 @@
       if (item) {
         selectStop(item.dataset.stopId, { panMap: true, scrollToTimeline: false });
       }
+    });
+
+    // Keyboard: Enter / Space on a transit line replays its animation
+    document.getElementById("timelineList").addEventListener("keydown", (e) => {
+      const line = e.target.closest('[data-action="play-transit"]');
+      if (!line || (e.key !== "Enter" && e.key !== " ")) return;
+      e.preventDefault();
+      playLane(line.parentElement.querySelector(".transit-lane"));
+    });
+
+    // Tapping the track itself replays too
+    document.getElementById("timelineList").addEventListener("click", (e) => {
+      const lane = e.target.closest(".transit-lane");
+      if (lane) playLane(lane);
     });
 
     // Map Mode Toggle (Real Leaflet Map vs Virtual Schematic Route Map)
@@ -3566,6 +3687,7 @@
       if (cat) {
         ledgerForm.elements.category.value = cat.dataset.cat;
         renderSheetCats();
+        if (cat.dataset.cat === "交通") playLane(ledgerForm.querySelector(".lt-cat-lane"));
         return;
       }
       const kind = e.target.closest("[data-kind]");
