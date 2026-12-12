@@ -23,6 +23,8 @@
   let searchQuery = "";
   let itinFiltersOpen = false;
   let itinMapOpen = false; // phones / tablets only: the map stays tucked away until asked for
+  let itinBannerExpanded = false; // phones: day summary clamped to two lines, tips hidden, until "更多"
+  const expandedDoneStops = new Set(); // finished stops fold to one line unless reopened here
   let activeChecklistTab = "全部";
   let toastTimer = null;
 
@@ -381,7 +383,11 @@
     const doneCount = day.stops.filter((s) => s.done).length;
     const hasPhoto = Boolean(day.photo);
     const isToday = day.id === getTodayTripDayId();
-    const metaParts = [`DAY ${day.id}`, day.date, day.area].filter(Boolean).map(escapeHtml);
+    // DAY + date repeat the day row above, so phones hide that part (.day-meta-when)
+    const whenText = [`DAY ${day.id}`, day.date].filter(Boolean).map(escapeHtml).join(" · ");
+    const metaHtml = day.area
+      ? `<span class="day-meta-when">${whenText} · </span>${escapeHtml(day.area)}`
+      : whenText;
     const hl = day.highlights || {};
     const tips = [
       ["拍照", hl.photo],
@@ -399,17 +405,31 @@
     ].filter(Boolean);
 
     const filtered = isItinFiltered();
+    const summary = day.summary || "";
+    const hasMore = tips.length > 0 || summary.length > 48;
 
     banner.innerHTML = `
       <div class="day-banner-inner${hasPhoto ? " has-photo" : ""}">
         <div class="day-banner-copy">
           <div class="day-banner-meta">
-            <span class="tabular">${metaParts.join(" · ")}</span>
+            <span class="tabular">${metaHtml}</span>
             ${isToday ? `<span class="day-today-badge">今天</span>` : ""}
           </div>
           <h3 class="day-banner-title">${escapeHtml(day.title)}</h3>
-          ${day.summary ? `<p class="day-banner-summary">${escapeHtml(day.summary)}</p>` : ""}
-          ${tips.length ? `<ul class="day-tips">${tips.join("")}</ul>` : ""}
+          <div id="dayNext" class="day-next-slot" hidden></div>
+          ${
+            summary || tips.length
+              ? `<div id="dayMore" class="day-more${itinBannerExpanded ? " is-expanded" : ""}">
+                  ${summary ? `<p class="day-banner-summary">${escapeHtml(summary)}</p>` : ""}
+                  ${tips.length ? `<ul class="day-tips">${tips.join("")}</ul>` : ""}
+                </div>
+                ${
+                  hasMore
+                    ? `<button type="button" class="day-more-btn" data-action="toggle-banner-more" aria-expanded="${itinBannerExpanded}" aria-controls="dayMore">${itinBannerExpanded ? "收起" : "更多"}<span class="day-more-chevron" aria-hidden="true"></span></button>`
+                    : ""
+                }`
+              : ""
+          }
           <div class="day-banner-footer">
             <p class="day-facts">${facts.join("")}</p>
             <div class="day-tools">
@@ -455,6 +475,102 @@
         }
       </div>
     `;
+    updateNextStopUi();
+  }
+
+  // ---------- Today: which stop is next ----------
+
+  function timeToMinutes(time) {
+    const m = /^(\d{1,2}):(\d{2})/.exec(String(time || ""));
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  }
+
+  function nowMinutes() {
+    const d = new Date();
+    return d.getHours() * 60 + d.getMinutes();
+  }
+
+  // The first stop still ahead today that isn't ticked off. Only on the trip day that is today.
+  function getNextStop(day) {
+    if (!day || day.id !== getTodayTripDayId()) return null;
+    const now = nowMinutes();
+    return (
+      [...day.stops]
+        .sort((a, b) => (a.time || "").localeCompare(b.time || ""))
+        .find((s) => {
+          const t = timeToMinutes(s.time);
+          return !s.done && t !== null && t >= now;
+        }) || null
+    );
+  }
+
+  function formatUntil(mins) {
+    if (mins <= 0) return "就是現在";
+    if (mins < 60) return `${mins} 分後`;
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m ? `${h} 小時 ${m} 分後` : `${h} 小時後`;
+  }
+
+  // Cheap refresh (no re-render): the banner chip and the list's "下一站" marker.
+  function updateNextStopUi() {
+    const next = getNextStop(getActiveDay());
+    document.querySelectorAll("#timelineList .timeline-item").forEach((el) => {
+      el.classList.toggle("is-next", Boolean(next) && el.dataset.stopId === next.id);
+    });
+    const slot = document.getElementById("dayNext");
+    if (!slot) return next;
+    if (!next) {
+      slot.hidden = true;
+      slot.innerHTML = "";
+      delete slot.dataset.key;
+      return null;
+    }
+    slot.hidden = false;
+    const until = formatUntil(timeToMinutes(next.time) - nowMinutes());
+    const key = `${next.id}|${next.time}|${next.title}|${until}`;
+    // The 30-second refresh only touches the DOM when something changed (keeps focus on the chip)
+    if (slot.dataset.key === key && slot.firstElementChild) return next;
+    slot.dataset.key = key;
+    slot.innerHTML = `
+      <button type="button" class="day-next" data-action="jump-next" data-stop-id="${escapeHtml(next.id)}">
+        <span class="day-next-label">下一站</span>
+        <span class="day-next-time tabular">${escapeHtml(next.time)}</span>
+        <span class="day-next-title">${escapeHtml(next.title)}</span>
+        <span class="day-next-until tabular">${until}</span>
+      </button>
+    `;
+    return next;
+  }
+
+  function findTimelineItem(stopId) {
+    return document.querySelector(`#timelineList .timeline-item[data-stop-id="${CSS.escape(stopId)}"]`);
+  }
+
+  // Bring a stop to the top of the list (below the sticky day row, and the map when it is pinned).
+  function scrollToStop(stopId, behavior = "smooth") {
+    let item = findTimelineItem(stopId);
+    if (!item && isItinFiltered()) {
+      setItinFiltersOpen(false);
+      item = findTimelineItem(stopId);
+    }
+    if (!item) return;
+    selectStop(stopId, { panMap: true });
+    syncItinOffsets();
+    item.scrollIntoView({ behavior, block: "start" });
+  }
+
+  // Sticky offsets for CSS: the navbar + day row (and the pinned map on narrow screens).
+  function syncItinOffsets() {
+    const section = document.getElementById("itinerary");
+    if (!section || activeView !== "itinerary") return;
+    const nav = document.querySelector(".navbar");
+    const stripWrap = section.querySelector(".day-strip-wrap");
+    const mapCard = document.getElementById("dayMapPanel");
+    const top = (nav ? nav.offsetHeight : 0) + (stripWrap ? stripWrap.offsetHeight : 0);
+    section.style.setProperty("--itin-top", `${top}px`);
+    const mapPinned = itinMapOpen && mapCard && window.matchMedia("(max-width: 960px)").matches;
+    section.style.setProperty("--itin-map-h", `${mapPinned ? mapCard.offsetHeight : 0}px`);
   }
 
   function renderDayPager() {
@@ -483,7 +599,18 @@
       .map((line) => line.trim())
       .filter(Boolean);
     if (!lines.length) return "";
-    return `<ul class="stop-bullets">${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>`;
+    return `<ul class="stop-bullets">${lines.map((l) => `<li>${linkifyAddress(l)}</li>`).join("")}</ul>`;
+  }
+
+  // "地址：神宮前 4-24-14（…）" → the address part opens Google Maps
+  function linkifyAddress(line) {
+    const m = /^(地址\s*[:：]\s*)([^（(，,；;]+)(.*)$/.exec(line);
+    if (!m) return escapeHtml(line);
+    const addr = m[2].trim();
+    if (!addr) return escapeHtml(line);
+    const query = /東京|都|県|府|市/.test(addr) ? addr : `東京都 ${addr}`;
+    const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+    return `${escapeHtml(m[1])}<a class="stop-addr" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="在 Google Maps 開啟 ${escapeHtml(addr)}">${escapeHtml(addr)}</a>${escapeHtml(m[3])}`;
   }
 
   function getFilteredStops() {
@@ -560,6 +687,10 @@
     lane.classList.remove("is-playing");
     void lane.offsetWidth; // restart the CSS animation
     lane.style.setProperty("--travel", `${lane.clientWidth + 96}px`);
+    // How long the dashed track stays visible: the whole run, then it fades away again
+    const count = Number(lane.dataset.count) || 1;
+    const walkOnly = !lane.querySelector(".transit-vehicle");
+    lane.style.setProperty("--track-dur", `${((count - 1) * 1.15 + (walkOnly ? 3.1 : 2.3)).toFixed(2)}s`);
     lane.classList.add("is-playing");
   }
 
@@ -632,9 +763,10 @@
                 </button>`
               : `<button type="button" class="stop-cost is-empty" data-action="edit-stop-cost" data-stop-id="${escapeHtml(stop.id)}">＋ 預估花費</button>`;
           const isSelected = stop.id === selectedStopId;
+          const isCollapsed = stop.done && !expandedDoneStops.has(stop.id);
 
           return `
-            <article class="timeline-item${stop.done ? " is-done" : ""}${isSelected ? " is-selected" : ""}${idx === filtered.length - 1 ? " is-last" : ""}" data-stop-id="${escapeHtml(stop.id)}">
+            <article class="timeline-item${stop.done ? " is-done" : ""}${isCollapsed ? " is-collapsed" : ""}${isSelected ? " is-selected" : ""}${idx === filtered.length - 1 ? " is-last" : ""}" data-stop-id="${escapeHtml(stop.id)}"${stop.done ? ` aria-expanded="${!isCollapsed}"` : ""}>
               <div class="stop-rail" aria-hidden="true">
                 <span class="stop-pin-badge" title="地圖編號 ${idx + 1}">${idx + 1}</span>
               </div>
@@ -696,6 +828,7 @@
 
     renderDayMap(filtered);
     observeLanes(list);
+    updateNextStopUi();
   }
 
   // Everything that changes when another day is picked, in one place.
@@ -768,12 +901,12 @@
     const section = document.getElementById("itinerary");
     if (section) section.classList.toggle("is-map-open", open);
     renderDayBanner();
-    if (open) {
-      requestAnimationFrame(() => {
-        if (leafletMap) leafletMap.invalidateSize();
-        renderDayMap(getFilteredStops(), { refit: true });
-      });
-    }
+    requestAnimationFrame(() => {
+      syncItinOffsets();
+      if (!open) return;
+      if (leafletMap) leafletMap.invalidateSize();
+      renderDayMap(getFilteredStops(), { refit: true });
+    });
   }
 
   // ---------- Rendering: Daily Interactive Map & Virtual Route Map ----------
@@ -828,65 +961,103 @@
       return;
     }
 
+    // Draw to the box's own shape so a tall desktop panel isn't letterboxed
+    const box = container.getBoundingClientRect();
     const W = 380;
-    const H = 300;
-    const padX = 54;
-    const padY = 48;
+    const H = box.width > 0 && box.height > 0 ? Math.round(Math.min(680, Math.max(220, (W * box.height) / box.width))) : 300;
+    const padX = 40;
+    const padY = 40;
 
+    // Half real geography, half rank order: a far-away leg (河口湖 → 東京) no longer
+    // squashes the nearby stops into one blob, but north/east still read correctly.
     const lats = plottedStops.map((p) => p.stop.lat);
     const lngs = plottedStops.map((p) => p.stop.lng);
-    const minLat = Math.min(...lats);
-    const maxLat = Math.max(...lats);
-    const minLng = Math.min(...lngs);
-    const maxLng = Math.max(...lngs);
-    const spanLat = Math.max(maxLat - minLat, 0.006);
-    const spanLng = Math.max(maxLng - minLng, 0.006);
+    const normalize = (vals) => {
+      const min = Math.min(...vals);
+      const span = Math.max(...vals) - min;
+      const uniq = [...new Set(vals.map((v) => v.toFixed(4)))].sort((a, b) => Number(a) - Number(b));
+      return vals.map((v) => {
+        const linear = span > 0.0005 ? (v - min) / span : 0.5;
+        const rank = uniq.length > 1 ? uniq.indexOf(v.toFixed(4)) / (uniq.length - 1) : 0.5;
+        return linear * 0.5 + rank * 0.5;
+      });
+    };
+    const nx = normalize(lngs);
+    const ny = normalize(lats);
 
-    const points = plottedStops.map((item, i) => {
-      let x =
-        plottedStops.length === 1
-          ? W / 2
-          : padX + ((item.stop.lng - minLng) / spanLng) * (W - padX * 2);
-      let y =
-        plottedStops.length === 1
-          ? H / 2
-          : H - padY - ((item.stop.lat - minLat) / spanLat) * (H - padY * 2);
+    const points = plottedStops.map((item, i) => ({
+      ...item,
+      x: plottedStops.length === 1 ? W / 2 : padX + nx[i] * (W - padX * 2),
+      y: plottedStops.length === 1 ? H / 2 : H - padY - ny[i] * (H - padY * 2)
+    }));
 
-      // Gentle radial spread if two stops sit very close together on the schematic
-      for (let j = 0; j < i; j++) {
-        const dx = x - plottedStops[j]._vx;
-        const dy = y - plottedStops[j]._vy;
-        if (Math.hypot(dx, dy) < 28) {
-          const angle = ((i % 6) * Math.PI) / 3 + 0.4;
-          x = Math.min(W - 34, Math.max(34, x + Math.cos(angle) * 28));
-          y = Math.min(H - 30, Math.max(30, y + Math.sin(angle) * 24));
+    // Push apart any stops still sitting on top of each other
+    const MIN_GAP = 32;
+    const clampX = (v) => Math.min(W - 22, Math.max(22, v));
+    const clampY = (v) => Math.min(H - 22, Math.max(22, v));
+    for (let pass = 0; pass < 60; pass++) {
+      let moved = false;
+      for (let i = 0; i < points.length; i++) {
+        for (let j = i + 1; j < points.length; j++) {
+          let dx = points[j].x - points[i].x;
+          let dy = points[j].y - points[i].y;
+          let dist = Math.hypot(dx, dy);
+          if (dist >= MIN_GAP) continue;
+          if (dist < 0.5) {
+            const angle = (j * Math.PI) / 3 + 0.5;
+            dx = Math.cos(angle);
+            dy = Math.sin(angle);
+            dist = 1;
+          }
+          const push = (MIN_GAP - dist) / 2 + 0.5;
+          const ux = dx / dist;
+          const uy = dy / dist;
+          points[i].x = clampX(points[i].x - ux * push);
+          points[i].y = clampY(points[i].y - uy * push);
+          points[j].x = clampX(points[j].x + ux * push);
+          points[j].y = clampY(points[j].y + uy * push);
+          moved = true;
         }
       }
-      item._vx = x;
-      item._vy = y;
-      return { ...item, x, y };
-    });
+      if (!moved) break;
+    }
 
     const pathD = points
       .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
       .join(" ");
 
-    const gridLines = [60, 120, 180, 240]
-      .map((y) => `<line x1="16" y1="${y}" x2="${W - 16}" y2="${y}" stroke="currentColor" stroke-opacity="0.06" stroke-width="1" />`)
-      .join("") +
-      [76, 152, 228, 304]
-        .map((x) => `<line x1="${x}" y1="16" x2="${x}" y2="${H - 16}" stroke="currentColor" stroke-opacity="0.06" stroke-width="1" />`)
+    const gridLines =
+      [1, 2, 3, 4]
+        .map((k) => {
+          const y = ((H / 5) * k).toFixed(1);
+          return `<line x1="16" y1="${y}" x2="${W - 16}" y2="${y}" stroke="currentColor" stroke-opacity="0.06" stroke-width="1" />`;
+        })
+        .join("") +
+      [1, 2, 3, 4]
+        .map((k) => {
+          const x = ((W / 5) * k).toFixed(1);
+          return `<line x1="${x}" y1="16" x2="${x}" y2="${H - 16}" stroke="currentColor" stroke-opacity="0.06" stroke-width="1" />`;
+        })
         .join("");
 
-    const nodesHtml = points
+    // Only the selected stop carries a name, so labels never pile up; the rest show their number.
+    // The selected node is drawn last so its name sits on top.
+    const isSelectedPoint = (p) => (p.stop.id === selectedStopId ? 1 : 0);
+    const nodesHtml = [...points]
+      .sort((a, b) => isSelectedPoint(a) - isSelectedPoint(b))
       .map((p) => {
         const isSel = p.stop.id === selectedStopId;
-        const label = p.stop.title.length > 9 ? p.stop.title.slice(0, 9) + "…" : p.stop.title;
-        const labelY = p.y < 52 ? p.y + 24 : p.y - 18;
-        const anchor = p.x < 80 ? "start" : p.x > W - 80 ? "end" : "middle";
-        const labelX = anchor === "start" ? p.x - 6 : anchor === "end" ? p.x + 6 : p.x;
+        let labelHtml = "";
+        if (isSel) {
+          const label = p.stop.title.length > 14 ? p.stop.title.slice(0, 14) + "…" : p.stop.title;
+          const labelY = p.y < 48 ? p.y + 30 : p.y - 22;
+          const anchor = p.x < 110 ? "start" : p.x > W - 110 ? "end" : "middle";
+          const labelX = anchor === "start" ? p.x - 10 : anchor === "end" ? p.x + 10 : p.x;
+          labelHtml = `<text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="${anchor}" class="vmap-label">${escapeHtml(label)}</text>`;
+        }
         return `
-          <g class="vmap-node" data-stop-id="${escapeHtml(p.stop.id)}" role="button" tabindex="0" aria-label="${escapeHtml(p.stop.title)}">
+          <g class="vmap-node${isSel ? " is-selected" : ""}" data-stop-id="${escapeHtml(p.stop.id)}" role="button" tabindex="0" aria-label="${p.num}. ${escapeHtml(p.stop.title)}">
+            <title>${p.num}. ${escapeHtml(p.stop.time || "")} ${escapeHtml(p.stop.title)}</title>
             ${isSel ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="18" fill="var(--accent)" fill-opacity="0.18" />` : ""}
             <circle
               cx="${p.x.toFixed(1)}"
@@ -905,7 +1076,7 @@
               font-weight="700"
               fill="${isSel ? "#ffffff" : "var(--bg-page)"}"
             >${p.num}</text>
-            <text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="${anchor}" class="vmap-label">${escapeHtml(label)}</text>
+            ${labelHtml}
           </g>
         `;
       })
@@ -2950,11 +3121,16 @@
     if (viewId === "itinerary") {
       requestAnimationFrame(() => {
         scrollActiveDayPill("instant");
+        syncItinOffsets();
         if (leafletMap && mapMode === "real") {
           leafletMap.invalidateSize();
-          renderDayMap(getFilteredStops(), { refit: true });
-        } else {
-          renderDayMap(getFilteredStops(), { refit: true });
+        }
+        renderDayMap(getFilteredStops(), { refit: true });
+        // On today's day, open at the stop that's coming up rather than the top of the page
+        const next = updateNextStopUi();
+        if (next) {
+          const sorted = getFilteredStops();
+          if (sorted.length && sorted[0].id !== next.id) scrollToStop(next.id, "instant");
         }
       });
     }
@@ -3255,8 +3431,36 @@
     document.getElementById("dayBanner").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-action]");
       if (!btn) return;
-      if (btn.dataset.action === "toggle-filters") setItinFiltersOpen(!itinFiltersOpen);
-      if (btn.dataset.action === "toggle-map") setItinMapOpen(!itinMapOpen);
+      const action = btn.dataset.action;
+      if (action === "toggle-filters") setItinFiltersOpen(!itinFiltersOpen);
+      if (action === "toggle-map") setItinMapOpen(!itinMapOpen);
+      if (action === "jump-next") scrollToStop(btn.dataset.stopId);
+      if (action === "toggle-banner-more") {
+        itinBannerExpanded = !itinBannerExpanded;
+        const more = document.getElementById("dayMore");
+        if (more) more.classList.toggle("is-expanded", itinBannerExpanded);
+        btn.setAttribute("aria-expanded", String(itinBannerExpanded));
+        btn.firstChild.textContent = itinBannerExpanded ? "收起" : "更多";
+      }
+    });
+
+    // Keep "下一站" current while the itinerary is open, and when the app comes back to the front
+    setInterval(() => {
+      if (activeView === "itinerary" && !document.hidden) updateNextStopUi();
+    }, 30000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && activeView === "itinerary") updateNextStopUi();
+    });
+
+    let resizeTimer = null;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (activeView !== "itinerary") return;
+        syncItinOffsets();
+        // The schematic route diagram is drawn to the box's shape, so redraw it
+        if (mapMode !== "real" || typeof window.L === "undefined") renderDayMap(getFilteredStops());
+      }, 150);
     });
 
     // Swipe left / right on the day's content to change day (touch screens)
@@ -3329,6 +3533,7 @@
           const stop = day.stops.find((s) => s.id === stopId);
           if (stop) {
             stop.done = !stop.done;
+            expandedDoneStops.delete(stop.id); // freshly ticked stops fold away
             saveState();
             renderOverview();
             renderDayStrip();
@@ -3355,7 +3560,16 @@
       if (e.target.closest("a, button, input")) return;
       const item = e.target.closest(".timeline-item[data-stop-id]");
       if (item) {
-        selectStop(item.dataset.stopId, { panMap: true, scrollToTimeline: false });
+        const stopId = item.dataset.stopId;
+        // A finished stop opens back up (or folds again) when tapped
+        if (item.classList.contains("is-done")) {
+          if (expandedDoneStops.has(stopId)) expandedDoneStops.delete(stopId);
+          else expandedDoneStops.add(stopId);
+          const open = expandedDoneStops.has(stopId);
+          item.classList.toggle("is-collapsed", !open);
+          item.setAttribute("aria-expanded", String(open));
+        }
+        selectStop(stopId, { panMap: true, scrollToTimeline: false });
       }
     });
 
