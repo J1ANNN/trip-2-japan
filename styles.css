@@ -7665,3 +7665,108 @@ body:not([data-view="overview"]):not([data-view="itinerary"]) #openAddStopNavBtn
 [data-theme="dark"] .key-ok:hover {
   background: #fff8ee;
 }
+
+/* ---------- Overview title: Fuji + Tokyo Tower line drawing on the right ---------- */
+#overview .hero-header {
+  max-width: none;
+}
+
+#overview .hero-metrics {
+  max-width: 760px;
+}
+
+.hero-title-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.hero-title-row .hero-title {
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+
+.hero-landmark {
+  flex-shrink: 0;
+  width: auto;
+  height: clamp(92px, 13vw, 170px);
+  margin-bottom: 4px;
+  overflow: visible;
+}
+
+.hero-landmark path,
+.hero-landmark rect {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.lm-fuji path {
+  stroke: var(--text-tertiary);
+  stroke-width: 1.2;
+  opacity: 0.55;
+}
+
+.lm-tower path {
+  stroke: var(--accent);
+  stroke-width: 1.4;
+}
+
+.lm-tower .lm-deck {
+  fill: var(--bg-page);
+  stroke: var(--accent);
+  stroke-width: 1.4;
+}
+
+/* Drawn in once, line by line */
+.hero-landmark path {
+  stroke-dasharray: 400;
+  stroke-dashoffset: 400;
+  animation: lm-draw 1.6s var(--ease-apple) forwards;
+}
+
+.lm-tower path {
+  animation-delay: 0.35s;
+}
+
+.hero-landmark .lm-deck {
+  opacity: 0;
+  animation: lm-fade 0.6s var(--ease-apple) 1.3s forwards;
+}
+
+@keyframes lm-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes lm-fade {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-landmark path {
+    stroke-dashoffset: 0;
+    animation: none;
+  }
+
+  .hero-landmark .lm-deck {
+    opacity: 1;
+    animation: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .hero-title-row {
+    gap: 8px;
+  }
+
+  .hero-landmark {
+    height: 76px;
+    margin-bottom: 2px;
+  }
+}
