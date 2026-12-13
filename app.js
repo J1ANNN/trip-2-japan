@@ -118,14 +118,16 @@
     replaceIfUnchanged(item, freshItem, "text", "查證 Mi-HOTEL ASAKUSA 確切地址、入住時間與最近車站");
   }
 
-  // Shinjuku NUTS address/pin, Mi-HOTEL check-in hours, and Kawaguchiko
-  // sunrise/sunset times verified (2026/12/13). Only replace untouched default text.
+  // Shinjuku NUTS address/pin, Mi-HOTEL check-in hours, Kawaguchiko & Tokyo
+  // sunrise/sunset times, SHIBUYA SKY pricing, store hours, and Nov 2026
+  // tax-free refund rules verified (2026/12/13). Only replace untouched defaults.
   function migrateVerifiedTripDetails(parsed) {
     const defaults = window.DEFAULT_TRIP_DATA;
     const replaceIfUnchanged = (target, source, key, oldValue) => {
       if (target && source && target[key] === oldValue) target[key] = source[key];
     };
 
+    replaceIfUnchanged(parsed.meta, defaults.meta, "exchangeRate", 0.215);
     replaceIfUnchanged(
       parsed.meta.hotel,
       defaults.meta.hotel,
@@ -165,6 +167,9 @@
         transit: "新宿站前往飯店",
         mapQuery: "NUTS Hotel Shinjuku Tokyo"
       },
+      "d2-2": {
+        note: "地址：神宮前 4-24-14（帶護照辦免稅，退稅規定出發前確認）\n今日購買戰利品需自己帶去河口湖（1/8–1/9）\n備案：銀座概念店（銀座 5-6-2）／新宿全球最大旗艦店（新宿 3-11-26）"
+      },
       "d3-1": {
         note: "車程約 2 小時，全程不租車（巴士／大眾運輸／必要時計程車）\n待辦：12/8 訂去程巴士（1/9 回程另訂直達秋葉原班次）"
       },
@@ -179,6 +184,25 @@
       },
       "d4-6": {
         note: "1/9–1/13 連住 4 晚（已確認 NT$9,735）；與朋友會合改 2 人行\n地址：東京都台東区千束 1-15-5（與 LA・PACE ASAKUSA 同棟）\n待查證：入住時間"
+      },
+      "d5-4": {
+        note: "集中逛藥妝並吃晚餐，帶護照辦免稅（消耗品封袋出境前勿拆）"
+      },
+      "d6-2": {
+        note: "地址：道玄坂 2-29-22（11:00–20:00），日本旗艦店可客製刺繡\n當天為成人之日（成人の日），人潮較多步調放慢；帶護照辦免稅"
+      },
+      "d6-3": {
+        note: "需搶票：12/28 0:00 JST（台灣 12/27 23:00，出發前確認官網）\n禁帶三腳架與包包，Oakley 購物袋須先寄置物櫃",
+        cost: 2500
+      },
+      "d7-3": {
+        note: "期間 2026/12/1–2027/2/28，點燈 17:00–20:00，入場約 ¥500\n傍晚先拍江之島日落，接續拍攝燈飾夜景（海邊風大注意保暖）"
+      },
+      "d8-1": {
+        note: "確認護照、免稅消耗品未拆封\nSony a7C II、相機鋰電池與行動電源隨身登機"
+      },
+      "d8-3": {
+        note: "預留充裕時間報到、過安檢與機場免稅伴手禮採買"
       }
     };
     Object.entries(oldStopValues).forEach(([id, fields]) => {
@@ -193,16 +217,24 @@
     });
 
     const checklistMigrations = [
-      { id: "c1", oldText: "12/8 訂 1/8 新宿→河口湖去程巴士；並查 1/9 河口湖→秋葉原直達巴士 1 月時刻表與訂票（Fuji Express / VIP Liner）" },
-      { id: "c3", oldText: "查證 Mi-HOTEL ASAKUSA 入住時間（地址已確認：台東區千束 1-15-5，TX 淺草站步行約 5 分）", markDone: true },
-      { id: "c4", oldText: "查證東京新宿區 NUTS 酒店確切位置（評估 1/6 晚步行宵夜範圍）", markDone: true },
-      { id: "c5", oldText: "確認河口湖 HAOSTAY 確切分館位置（目前圖釘在大池公園一帶）" },
-      { id: "c7", oldText: "出發前確認各店退稅規定、景點營業時間／票價與 1/8–1/9 實際日出日落時間" }
+      { id: "c1", oldTexts: ["12/8 訂 1/8 新宿→河口湖去程巴士；並查 1/9 河口湖→秋葉原直達巴士 1 月時刻表與訂票（Fuji Express / VIP Liner）"] },
+      { id: "c2", oldTexts: ["12/28 0:00 JST（台灣 12/27 23:00）搶 1/11 澀谷 Sky 日落時段（出發前至官網確認開賣日）"] },
+      { id: "c3", oldTexts: ["查證 Mi-HOTEL ASAKUSA 入住時間（地址已確認：台東區千束 1-15-5，TX 淺草站步行約 5 分）"], markDone: true },
+      { id: "c4", oldTexts: ["查證東京新宿區 NUTS 酒店確切位置（評估 1/6 晚步行宵夜範圍）"], markDone: true },
+      { id: "c5", oldTexts: ["確認河口湖 HAOSTAY 確切分館位置（目前圖釘在大池公園一帶）"] },
+      {
+        id: "c7",
+        oldTexts: [
+          "出發前確認各店退稅規定、景點營業時間／票價與 1/8–1/9 實際日出日落時間",
+          "出發前確認各店退稅規定、景點營業時間／票價（1/8 日落 16:48、1/9 日出 06:55 已查證）"
+        ],
+        markDone: true
+      }
     ];
-    checklistMigrations.forEach(({ id, oldText, markDone }) => {
+    checklistMigrations.forEach(({ id, oldTexts, markDone }) => {
       const item = (parsed.checklist || []).find((c) => c.id === id);
       const freshItem = (defaults.checklist || []).find((c) => c.id === id);
-      if (item && freshItem && item.text === oldText) {
+      if (item && freshItem && oldTexts.includes(item.text)) {
         item.text = freshItem.text;
         if (markDone) item.done = true;
       }
@@ -290,7 +322,7 @@
   }
 
   function formatTwd(jpyAmount) {
-    const rate = Number(state.meta.exchangeRate) || 0.215;
+    const rate = Number(state.meta.exchangeRate) || 0.209;
     const twd = Math.round((Number(jpyAmount) || 0) * rate);
     return `NT$${twd.toLocaleString("en-US")}`;
   }
@@ -1530,7 +1562,7 @@
     const jpyInput = document.getElementById("jpyInput");
     const twdInput = document.getElementById("twdInput");
     const taxFree = document.getElementById("taxFreeToggle").checked;
-    const rate = Number(state.meta.exchangeRate) || 0.215;
+    const rate = Number(state.meta.exchangeRate) || 0.209;
 
     const rawJpy = Number(jpyInput.value) || 0;
     const effectiveJpy = taxFree ? rawJpy / 1.1 : rawJpy;
@@ -1547,7 +1579,7 @@
     const jpyInput = document.getElementById("jpyInput");
     const twdInput = document.getElementById("twdInput");
     const taxFree = document.getElementById("taxFreeToggle").checked;
-    const rate = Number(state.meta.exchangeRate) || 0.215;
+    const rate = Number(state.meta.exchangeRate) || 0.209;
 
     const twd = Number(twdInput.value) || 0;
     const baseJpy = rate > 0 ? twd / rate : 0;
@@ -1662,7 +1694,7 @@
   }
 
   function getRate() {
-    return Number(state.meta.exchangeRate) || 0.215;
+    return Number(state.meta.exchangeRate) || 0.209;
   }
 
   function formatTwdAmount(twd) {

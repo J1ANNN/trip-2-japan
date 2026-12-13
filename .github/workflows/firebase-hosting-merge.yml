@@ -21,7 +21,7 @@ jobs:
     env:
       HAS_FIREBASE_SECRET: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_TRIP_2_JAPAN != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Skip (secret not set yet)
         if: env.HAS_FIREBASE_SECRET != 'true'
