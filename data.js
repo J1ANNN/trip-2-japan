@@ -17,8 +17,8 @@ window.DEFAULT_TRIP_DATA = {
     },
     hotel: {
       name: "新宿 NUTS · 河口湖 HAOSTAY · 淺草 Mi-HOTEL",
-      address: "1/6–7 新宿 NUTS 酒店（已確認）｜1/8 河口湖 HAOSTAY（大池公園一帶，分館未確認）",
-      checkIn: "1/9–13 Mi-HOTEL ASAKUSA 浅草（已確認 4 晚 NT$9,735）· 台東區千束 1-15-5（與 LA・PACE 同棟）· TX 淺草站步行約 5 分",
+      address: "1/6–7 新宿 CITY HOTEL N.U.T.S（東京都新宿区新宿 1-16-5，新宿御苑前站 3 號口步行 2–3 分）｜1/8 河口湖 HAOSTAY（大池公園一帶，分館未確認）",
+      checkIn: "1/9–13 Mi-HOTEL ASAKUSA 浅草（已確認 4 晚 NT$9,735）· 台東區千束 1-15-5（與 LA・PACE 同棟）· 入住 16:00–00:00／退房 11:00（自助入住、無電梯）",
       mapQuery: "Mi-HOTEL ASAKUSA 東京都台東区千束1-15-5"
     }
   },
@@ -54,12 +54,12 @@ window.DEFAULT_TRIP_DATA = {
           time: "21:30",
           title: "入住 東京新宿區 NUTS 酒店",
           category: "stay",
-          note: "預估 21:30–22:00 抵達新宿（估計值）\n1/6、1/7 連住兩晚（已確認）；飯店確切位置待查證",
-          transit: "新宿站前往飯店",
+          note: "預估 21:30–22:00 抵達新宿（估計值）\n1/6、1/7 連住兩晚（已確認）；入住 16:00 起（24H 櫃台）／退房 10:00\n地址：東京都新宿区新宿 1-16-5（丸之內線新宿御苑前站 3 號口步行 2–3 分，至歌舞伎町步行約 10–15 分）",
+          transit: "丸之內線新宿御苑前站 3 號口步行 2–3 分",
           cost: 0,
-          mapQuery: "NUTS Hotel Shinjuku Tokyo",
-          lat: 35.6915,
-          lng: 139.7082,
+          mapQuery: "Shinjuku City Hotel N.U.T.S Tokyo 東京都新宿区新宿1-16-5",
+          lat: 35.6898,
+          lng: 139.7108,
           done: false
         },
         {
@@ -167,7 +167,7 @@ window.DEFAULT_TRIP_DATA = {
       summary: "一早新宿搭高速巴士到河口湖（不租車），寄放行李後湖邊慢逛，傍晚看富士山日落。",
       highlights: {
         photo: "河口湖北岸日落",
-        tip: "不租車；12/8 訂去程巴士"
+        tip: "不租車；確認 1/8 去程巴士（12/8 已開賣）"
       },
       photo: "assets/tokyo-fuji.jpg",
       stops: [
@@ -176,7 +176,7 @@ window.DEFAULT_TRIP_DATA = {
           time: "08:00",
           title: "新宿搭高速巴士前往河口湖",
           category: "transit",
-          note: "車程約 2 小時，全程不租車（巴士／大眾運輸／必要時計程車）\n待辦：12/8 訂去程巴士（1/9 回程另訂直達秋葉原班次）",
+          note: "車程約 2 小時，全程不租車（巴士／大眾運輸／必要時計程車）\n待辦：確認是否已訂 1/8 去程巴士（12/8 已開賣；1/9 回程另訂直達秋葉原班次）",
           transit: "Busta 新宿 → 河口湖",
           cost: 2200,
           mapQuery: "Busta Shinjuku Express Bus Terminal",
@@ -202,7 +202,7 @@ window.DEFAULT_TRIP_DATA = {
           time: "16:00",
           title: "河口湖北岸・富士山日落",
           category: "sight",
-          note: "拍照：Tamron 75mm 端拍富士山日落（日落時間出發前查證）\n零下電池掉電快，備用電池放外套內袋保暖",
+          note: "拍照：Tamron 75mm 端拍富士山日落（1/8 日落 16:48，建議 16:00 前到位）\n零下電池掉電快，備用電池放外套內袋保暖",
           transit: "河口湖北岸",
           cost: 0,
           mapQuery: "Oike Park Kawaguchiko",
@@ -215,7 +215,7 @@ window.DEFAULT_TRIP_DATA = {
           time: "18:00",
           title: "入住河口湖 HAOSTAY",
           category: "stay",
-          note: "分館尚未確認，圖釘約在大池公園一帶、離湖約 300 公尺（估計值）\n早點休息，準備隔日 6:25 出門拍日出",
+          note: "分館尚未確認（大池公園周邊常見為船津 251-4 本館或河口 2793 美術館前館，請核對訂房信）\n早點休息，準備隔日 6:25 出門拍日出（1/9 日出 06:55）",
           transit: "大池公園周邊",
           cost: 0,
           mapQuery: "Oike Park Kawaguchiko",
@@ -233,7 +233,7 @@ window.DEFAULT_TRIP_DATA = {
       area: "河口湖 · 忍野八海 → 秋葉原 → 淺草（晚間改 2 人行）",
       summary: "清晨大池公園拍日出、上午忍野八海；下午搭高速巴士直達秋葉原轉筑波快線到淺草（免經新宿、免 JR 轉乘）。",
       highlights: {
-        photo: "大池公園日出 6:50・忍野八海",
+        photo: "大池公園日出 06:55・忍野八海",
         tip: "巴士直達秋葉原轉 TX；住 Mi-HOTEL 淺草"
       },
       photo: "",
@@ -243,7 +243,7 @@ window.DEFAULT_TRIP_DATA = {
           time: "06:25",
           title: "大池公園拍富士山日出",
           category: "sight",
-          note: "6:25 出門步行約 5 分（日出約 6:50 未查證）；75mm 端拍攝、備用電池放內袋\n未定案：是否改走長崎公園日出（步行約 20–30 分估計）",
+          note: "6:25 出門步行約 5 分（1/9 日出 06:55，先拍晨曦藍調）；75mm 端拍攝、備用電池放內袋\n未定案：是否改走長崎公園日出（步行約 20–30 分估計）",
           transit: "HAOSTAY 步行約 5 分",
           cost: 0,
           mapQuery: "Oike Park Kawaguchiko",
@@ -308,7 +308,7 @@ window.DEFAULT_TRIP_DATA = {
           time: "18:30",
           title: "入住 Mi-HOTEL ASAKUSA 浅草",
           category: "stay",
-          note: "1/9–1/13 連住 4 晚（已確認 NT$9,735）；與朋友會合改 2 人行\n地址：東京都台東区千束 1-15-5（與 LA・PACE ASAKUSA 同棟）\n待查證：入住時間",
+          note: "1/9–1/13 連住 4 晚（已確認 NT$9,735）；與朋友會合改 2 人行\n地址：東京都台東区千束 1-15-5（與 LA・PACE ASAKUSA 同棟）\n入住 16:00–00:00／退房 11:00（線上自助入住、無電梯，需事前告知抵達時間）",
           transit: "TX 淺草站步行約 5 分",
           cost: 0,
           mapQuery: "Mi-HOTEL ASAKUSA 東京都台東区千束1-15-5",
@@ -593,13 +593,13 @@ window.DEFAULT_TRIP_DATA = {
     { id: "e4", name: "Suica 市區電車與巴士預估", category: "交通", jpy: 10000 }
   ],
   checklist: [
-    { id: "c1", category: "行前待辦", text: "12/8 訂 1/8 新宿→河口湖去程巴士；並查 1/9 河口湖→秋葉原直達巴士 1 月時刻表與訂票（Fuji Express / VIP Liner）", done: false },
+    { id: "c1", category: "行前待辦", text: "確認 1/8 新宿→河口湖去程巴士（12/8 已開賣）；並查 1/9 河口湖→秋葉原直達巴士 1 月時刻表與訂票（Fuji Express / VIP Liner）", done: false },
     { id: "c2", category: "行前待辦", text: "12/28 0:00 JST（台灣 12/27 23:00）搶 1/11 澀谷 Sky 日落時段（出發前至官網確認開賣日）", done: false },
-    { id: "c3", category: "行前待辦", text: "查證 Mi-HOTEL ASAKUSA 入住時間（地址已確認：台東區千束 1-15-5，TX 淺草站步行約 5 分）", done: false },
-    { id: "c4", category: "行前待辦", text: "查證東京新宿區 NUTS 酒店確切位置（評估 1/6 晚步行宵夜範圍）", done: false },
-    { id: "c5", category: "行前待辦", text: "確認河口湖 HAOSTAY 確切分館位置（目前圖釘在大池公園一帶）", done: false },
+    { id: "c3", category: "行前待辦", text: "已查證 Mi-HOTEL ASAKUSA 入住時間（16:00–00:00 入住／11:00 退房，無電梯、自助入住須事前告知抵達時間）", done: true },
+    { id: "c4", category: "行前待辦", text: "已查證新宿 CITY HOTEL N.U.T.S 地址（東京都新宿区新宿 1-16-5，新宿御苑前站 3 號口步行 2–3 分，至歌舞伎町約 10–15 分）", done: true },
+    { id: "c5", category: "行前待辦", text: "確認河口湖 HAOSTAY 確切分館位置（對照訂房信：船津 251-4 本館或河口 2793 美術館前館）", done: false },
     { id: "c6", category: "行前待辦", text: "決定 1/9 是否改走長崎公園拍日出（步行約 20–30 分估計）或大池公園", done: false },
-    { id: "c7", category: "行前待辦", text: "出發前確認各店退稅規定、景點營業時間／票價與 1/8–1/9 實際日出日落時間", done: false },
+    { id: "c7", category: "行前待辦", text: "出發前確認各店退稅規定、景點營業時間／票價（1/8 日落 16:48、1/9 日出 06:55 已查證）", done: false },
     { id: "c8", category: "證件與票券", text: "護照正本（辦理鬼塚虎／Diptyque／Oakley／藥妝免稅必備）", done: true },
     { id: "c9", category: "證件與票券", text: "星宇 JX804／JX801 機位確認 & Mi-HOTEL 淺草 4 晚確認信", done: true },
     { id: "c10", category: "證件與票券", text: "Visit Japan Web 線上填寫並截圖 QR Code", done: false },

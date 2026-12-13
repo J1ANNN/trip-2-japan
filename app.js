@@ -118,6 +118,97 @@
     replaceIfUnchanged(item, freshItem, "text", "查證 Mi-HOTEL ASAKUSA 確切地址、入住時間與最近車站");
   }
 
+  // Shinjuku NUTS address/pin, Mi-HOTEL check-in hours, and Kawaguchiko
+  // sunrise/sunset times verified (2026/12/13). Only replace untouched default text.
+  function migrateVerifiedTripDetails(parsed) {
+    const defaults = window.DEFAULT_TRIP_DATA;
+    const replaceIfUnchanged = (target, source, key, oldValue) => {
+      if (target && source && target[key] === oldValue) target[key] = source[key];
+    };
+
+    replaceIfUnchanged(
+      parsed.meta.hotel,
+      defaults.meta.hotel,
+      "address",
+      "1/6–7 新宿 NUTS 酒店（已確認）｜1/8 河口湖 HAOSTAY（大池公園一帶，分館未確認）"
+    );
+    replaceIfUnchanged(
+      parsed.meta.hotel,
+      defaults.meta.hotel,
+      "checkIn",
+      "1/9–13 Mi-HOTEL ASAKUSA 浅草（已確認 4 晚 NT$9,735）· 台東區千束 1-15-5（與 LA・PACE 同棟）· TX 淺草站步行約 5 分"
+    );
+
+    const findDay = (data, id) => (data.days || []).find((d) => d.id === id) || null;
+    const findStop = (data, id) => {
+      for (const day of data.days || []) {
+        const stop = (day.stops || []).find((s) => s.id === id);
+        if (stop) return stop;
+      }
+      return null;
+    };
+
+    const day3 = findDay(parsed, 3);
+    const freshDay3 = findDay(defaults, 3);
+    if (day3 && freshDay3 && day3.highlights && freshDay3.highlights) {
+      replaceIfUnchanged(day3.highlights, freshDay3.highlights, "tip", "不租車；12/8 訂去程巴士");
+    }
+    const day4 = findDay(parsed, 4);
+    const freshDay4 = findDay(defaults, 4);
+    if (day4 && freshDay4 && day4.highlights && freshDay4.highlights) {
+      replaceIfUnchanged(day4.highlights, freshDay4.highlights, "photo", "大池公園日出 6:50・忍野八海");
+    }
+
+    const oldStopValues = {
+      "d1-2": {
+        note: "預估 21:30–22:00 抵達新宿（估計值）\n1/6、1/7 連住兩晚（已確認）；飯店確切位置待查證",
+        transit: "新宿站前往飯店",
+        mapQuery: "NUTS Hotel Shinjuku Tokyo"
+      },
+      "d3-1": {
+        note: "車程約 2 小時，全程不租車（巴士／大眾運輸／必要時計程車）\n待辦：12/8 訂去程巴士（1/9 回程另訂直達秋葉原班次）"
+      },
+      "d3-3": {
+        note: "拍照：Tamron 75mm 端拍富士山日落（日落時間出發前查證）\n零下電池掉電快，備用電池放外套內袋保暖"
+      },
+      "d3-4": {
+        note: "分館尚未確認，圖釘約在大池公園一帶、離湖約 300 公尺（估計值）\n早點休息，準備隔日 6:25 出門拍日出"
+      },
+      "d4-1": {
+        note: "6:25 出門步行約 5 分（日出約 6:50 未查證）；75mm 端拍攝、備用電池放內袋\n未定案：是否改走長崎公園日出（步行約 20–30 分估計）"
+      },
+      "d4-6": {
+        note: "1/9–1/13 連住 4 晚（已確認 NT$9,735）；與朋友會合改 2 人行\n地址：東京都台東区千束 1-15-5（與 LA・PACE ASAKUSA 同棟）\n待查證：入住時間"
+      }
+    };
+    Object.entries(oldStopValues).forEach(([id, fields]) => {
+      const stop = findStop(parsed, id);
+      const fresh = findStop(defaults, id);
+      if (!stop || !fresh) return;
+      Object.entries(fields).forEach(([key, oldValue]) => replaceIfUnchanged(stop, fresh, key, oldValue));
+      if (id === "d1-2" && stop.lat === 35.6915 && stop.lng === 139.7082) {
+        stop.lat = fresh.lat;
+        stop.lng = fresh.lng;
+      }
+    });
+
+    const checklistMigrations = [
+      { id: "c1", oldText: "12/8 訂 1/8 新宿→河口湖去程巴士；並查 1/9 河口湖→秋葉原直達巴士 1 月時刻表與訂票（Fuji Express / VIP Liner）" },
+      { id: "c3", oldText: "查證 Mi-HOTEL ASAKUSA 入住時間（地址已確認：台東區千束 1-15-5，TX 淺草站步行約 5 分）", markDone: true },
+      { id: "c4", oldText: "查證東京新宿區 NUTS 酒店確切位置（評估 1/6 晚步行宵夜範圍）", markDone: true },
+      { id: "c5", oldText: "確認河口湖 HAOSTAY 確切分館位置（目前圖釘在大池公園一帶）" },
+      { id: "c7", oldText: "出發前確認各店退稅規定、景點營業時間／票價與 1/8–1/9 實際日出日落時間" }
+    ];
+    checklistMigrations.forEach(({ id, oldText, markDone }) => {
+      const item = (parsed.checklist || []).find((c) => c.id === id);
+      const freshItem = (defaults.checklist || []).find((c) => c.id === id);
+      if (item && freshItem && item.text === oldText) {
+        item.text = freshItem.text;
+        if (markDone) item.done = true;
+      }
+    });
+  }
+
   function ensureLedger(parsed) {
     const defaults = window.DEFAULT_TRIP_DATA.ledger;
     if (!parsed.ledger || typeof parsed.ledger !== "object") {
@@ -153,6 +244,7 @@
     });
     if (!Array.isArray(parsed.checklist)) parsed.checklist = [];
     migrateAsakusaHotel(parsed);
+    migrateVerifiedTripDetails(parsed);
     ensureLedger(parsed);
     return hydrateCoordinates(parsed);
   }
@@ -1137,13 +1229,13 @@
   // renders straight away with the schematic route diagram, and the real map swaps in when ready.
   const MAP_STYLES = [
     { href: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css", integrity: "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" },
-    { href: "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css", integrity: "sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V" }
+    { href: "https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css", integrity: "sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" }
   ];
   const MAP_SCRIPTS = [
     { src: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", integrity: "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=", required: true },
-    // MapLibre GL + Leaflet bridge: the OpenFreeMap vector basemap (raster fallback without them)
-    { src: "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js", integrity: "sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj" },
-    { src: "https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js", integrity: "sha384-4CB9Vtol9LN6lGgBCvmPLbUEZwilrqIvPieSRurgAXAB7FVJaLS9n8WyAIA5wjQ+" }
+    // MapLibre GL 5.x (latest UMD build; v6 is ESM-only) + Leaflet bridge: the OpenFreeMap vector basemap (raster fallback without them)
+    { src: "https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js", integrity: "sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL" },
+    { src: "https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js", integrity: "sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS" }
   ];
   let mapLibsState = typeof window.L !== "undefined" ? "ready" : "idle"; // idle | loading | ready | failed
   let mapLibsPromise = null;
