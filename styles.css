@@ -7665,3 +7665,336 @@ body:not([data-view="overview"]):not([data-view="itinerary"]) #openAddStopNavBtn
 [data-theme="dark"] .key-ok:hover {
   background: #fff8ee;
 }
+
+/* ---------- Overview title: Fuji + Tokyo Tower line drawing on the right ---------- */
+#overview .hero-header {
+  max-width: none;
+}
+
+#overview .hero-metrics {
+  max-width: 760px;
+}
+
+.hero-title-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.hero-title-row .hero-title {
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+
+.hero-landmark {
+  flex-shrink: 0;
+  width: auto;
+  height: clamp(92px, 13vw, 170px);
+  margin-bottom: 4px;
+  overflow: visible;
+}
+
+.hero-landmark path,
+.hero-landmark rect {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.lm-fuji path {
+  stroke: var(--text-tertiary);
+  stroke-width: 1.2;
+  opacity: 0.55;
+}
+
+.lm-tower path {
+  stroke: var(--accent);
+  stroke-width: 1.4;
+}
+
+.lm-tower .lm-deck {
+  fill: var(--bg-page);
+  stroke: var(--accent);
+  stroke-width: 1.4;
+}
+
+/* Drawn in once, line by line */
+.hero-landmark path {
+  stroke-dasharray: 400;
+  stroke-dashoffset: 400;
+  animation: lm-draw 1.6s var(--ease-apple) forwards;
+}
+
+.lm-tower path {
+  animation-delay: 0.35s;
+}
+
+.hero-landmark .lm-deck {
+  opacity: 0;
+  animation: lm-fade 0.6s var(--ease-apple) 1.3s forwards;
+}
+
+@keyframes lm-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes lm-fade {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-landmark path {
+    stroke-dashoffset: 0;
+    animation: none;
+  }
+
+  .hero-landmark .lm-deck {
+    opacity: 1;
+    animation: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .hero-title-row {
+    gap: 8px;
+  }
+
+  .hero-landmark {
+    height: 76px;
+    margin-bottom: 2px;
+  }
+}
+
+/* ==========================================================================
+   Solid app chrome
+   Buttons are physical: a filled face, a hairline edge, a soft drop shadow and a
+   top highlight; they sink 1px when pressed. The phone tab bar is an opaque bar.
+   ========================================================================== */
+:root {
+  --btn-face: #fffdf9;
+  --btn-edge: rgba(52, 42, 26, 0.16);
+  --btn-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 1px rgba(40, 30, 15, 0.08),
+    0 2px 6px -2px rgba(40, 30, 15, 0.16);
+  --btn-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 1px rgba(40, 30, 15, 0.1),
+    0 6px 14px -6px rgba(40, 30, 15, 0.24);
+  --btn-shadow-pressed: inset 0 1px 2px rgba(40, 30, 15, 0.16);
+  --btn-primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 1px rgba(20, 15, 8, 0.2),
+    0 4px 10px -4px rgba(20, 15, 8, 0.45);
+  --tabbar-face: #fbf9f4;
+}
+
+[data-theme="dark"] {
+  --btn-face: #27241f;
+  --btn-edge: rgba(236, 228, 214, 0.12);
+  --btn-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 1px rgba(0, 0, 0, 0.4),
+    0 2px 8px -2px rgba(0, 0, 0, 0.55);
+  --btn-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 1px rgba(0, 0, 0, 0.45),
+    0 6px 16px -6px rgba(0, 0, 0, 0.7);
+  --btn-shadow-pressed: inset 0 1px 3px rgba(0, 0, 0, 0.55);
+  --btn-primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 1px rgba(0, 0, 0, 0.5),
+    0 4px 12px -4px rgba(0, 0, 0, 0.7);
+  --tabbar-face: #1b1a17;
+}
+
+/* ---------- One button system ---------- */
+.btn {
+  min-height: 36px;
+  padding: 8px 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  transition: background-color 0.18s var(--ease-apple), color 0.18s var(--ease-apple),
+    border-color 0.18s var(--ease-apple), box-shadow 0.18s var(--ease-apple), transform 0.12s var(--ease-apple);
+}
+
+.btn-primary {
+  border: 1px solid transparent;
+  box-shadow: var(--btn-primary-shadow);
+}
+
+/* Secondary and the old text-only "ghost" links become raised buttons */
+.btn-secondary,
+.btn-ghost {
+  border: 1px solid var(--btn-edge);
+  background: var(--btn-face);
+  color: var(--text-primary);
+  box-shadow: var(--btn-shadow);
+}
+
+.btn-ghost {
+  min-height: 32px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+}
+
+.btn-danger-ghost {
+  border: 1px solid var(--btn-edge);
+  background: var(--btn-face);
+  box-shadow: var(--btn-shadow);
+}
+
+/* Small raised controls around the app share the same face */
+.day-tool-btn,
+.stop-edit-btn,
+.stop-map-link,
+.stop-cost,
+.ess-index-link,
+.filter-pill:not(.is-active),
+.day-pager-btn,
+#openAddStopNavBtn,
+.check-delete {
+  border: 1px solid var(--btn-edge) !important;
+  background: var(--btn-face) !important;
+  box-shadow: var(--btn-shadow);
+}
+
+#itinerary .stop-map-link {
+  color: var(--text-primary);
+}
+
+#itinerary .stop-map-link svg {
+  color: var(--accent);
+}
+
+#itinerary .stop-cost.is-empty {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+}
+
+.check-delete {
+  width: 30px;
+  height: 30px;
+  opacity: 0.8;
+}
+
+/* Selected / active states stay solid ink */
+.day-tool-btn.is-active,
+.filter-pill.is-active {
+  border-color: var(--text-primary) !important;
+  background: var(--text-primary) !important;
+  color: var(--bg-page) !important;
+  box-shadow: var(--btn-primary-shadow);
+}
+
+#itinerary .day-pill {
+  box-shadow: var(--btn-shadow);
+}
+
+#itinerary .day-pill.is-active {
+  box-shadow: var(--btn-primary-shadow);
+}
+
+.segmented-btn.is-active,
+.map-mode-btn.is-active {
+  background: var(--btn-face);
+  box-shadow: var(--btn-shadow);
+}
+
+/* Hover lifts, press sinks */
+@media (hover: hover) {
+  .btn-secondary:hover,
+  .btn-ghost:hover,
+  .day-tool-btn:not(.is-active):hover,
+  .stop-edit-btn:hover,
+  #itinerary .stop-map-link:hover,
+  .ess-index-link:hover,
+  .filter-pill:not(.is-active):hover,
+  .day-pager-btn:hover {
+    background: var(--btn-face) !important;
+    color: var(--text-primary);
+    box-shadow: var(--btn-shadow-hover);
+  }
+
+  .btn-primary:hover {
+    background: var(--text-primary);
+    color: var(--bg-page);
+    filter: brightness(1.12);
+  }
+}
+
+.btn:active,
+.day-tool-btn:active,
+.stop-edit-btn:active,
+.stop-map-link:active,
+.stop-cost:active,
+.ess-index-link:active,
+.filter-pill:active,
+.day-pager-btn:active,
+.day-pill:active,
+#openAddStopNavBtn:active,
+.check-delete:active {
+  transform: translateY(1px) !important;
+  box-shadow: var(--btn-shadow-pressed) !important;
+}
+
+.btn-primary:active {
+  filter: brightness(0.94);
+}
+
+/* ---------- Phones: a solid tab bar and bigger touch targets ---------- */
+@media (max-width: 768px) {
+  .btn {
+    min-height: 40px;
+  }
+
+  .btn-ghost {
+    min-height: 34px;
+  }
+
+  .mobile-tabbar {
+    background: var(--tabbar-face);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-top: 1px solid var(--btn-edge);
+    box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.5) inset, 0 -8px 24px -16px rgba(40, 30, 15, 0.35);
+    padding-top: 6px;
+  }
+
+  [data-theme="dark"] .mobile-tabbar {
+    box-shadow: 0 -10px 28px -16px rgba(0, 0, 0, 0.8);
+  }
+
+  .tab-item {
+    gap: 4px;
+    color: var(--text-tertiary);
+  }
+
+  /* Active tab: the icon sits in a filled capsule (no thin top line) */
+  .tab-item.is-active::before {
+    display: none;
+  }
+
+  .tab-item svg {
+    box-sizing: content-box;
+    padding: 4px 18px;
+    border-radius: var(--radius-pill);
+    transition: background-color 0.22s var(--ease-apple), transform 0.24s var(--ease-spring);
+  }
+
+  .tab-item.is-active {
+    color: var(--text-primary);
+  }
+
+  .tab-item.is-active svg {
+    background: var(--bg-control-hover);
+    transform: none;
+    animation: tab-pill 0.3s var(--ease-spring);
+  }
+
+  .tab-item.is-active span {
+    font-weight: 700;
+  }
+}
+
+@keyframes tab-pill {
+  from {
+    background-color: transparent;
+    transform: scale(0.8);
+  }
+}
