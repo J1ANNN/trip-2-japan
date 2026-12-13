@@ -2,7 +2,7 @@
    Tokyo 8 Days — Offline-First Service Worker
    ========================================================================== */
 
-const CACHE_NAME = "tokyo-8-days-v36";
+const CACHE_NAME = "tokyo-8-days-v37";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -52,6 +52,44 @@ self.addEventListener("fetch", (event) => {
               return response;
             })
         )
+      )
+    );
+    return;
+  }
+
+  // Map libraries on unpkg are pinned to exact versions: cache-first, so the real map
+  // comes up instantly on later visits and even without a signal.
+  if (url.origin === "https://unpkg.com") {
+    event.respondWith(
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match(event.request).then(
+          (cached) =>
+            cached ||
+            fetch(event.request).then((response) => {
+              if (response && response.ok) cache.put(event.request, response.clone());
+              return response;
+            })
+        )
+      )
+    );
+    return;
+  }
+
+  // Web fonts: font files never change (cache-first); the small stylesheet is served from
+  // cache and refreshed in the background.
+  if (url.origin === "https://fonts.gstatic.com" || url.origin === "https://fonts.googleapis.com") {
+    event.respondWith(
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match(event.request).then((cached) => {
+          if (cached && url.origin === "https://fonts.gstatic.com") return cached;
+          const network = fetch(event.request)
+            .then((response) => {
+              if (response && (response.ok || response.type === "opaque")) cache.put(event.request, response.clone());
+              return response;
+            })
+            .catch(() => cached);
+          return cached || network;
+        })
       )
     );
     return;

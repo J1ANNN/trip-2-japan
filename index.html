@@ -16,26 +16,24 @@
   <link rel="apple-touch-icon" href="./assets/icon-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <!-- Web fonts load without holding up the first paint (system fonts show until they arrive) -->
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@500;700&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+JP:wght@500;600&family=Noto+Serif+TC:wght@500;600&display=swap"
     rel="stylesheet"
+    media="print"
+    onload="this.media='all'"
   />
+  <noscript>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@500;700&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+JP:wght@500;600&family=Noto+Serif+TC:wght@500;600&display=swap"
+      rel="stylesheet"
+    />
+  </noscript>
+  <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link
     rel="icon"
     type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231B1A17'/%3E%3Ccircle cx='32' cy='32' r='13' fill='%23A63D26'/%3E%3C/svg%3E"
-  />
-  <link
-    rel="stylesheet"
-    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-    crossorigin=""
-  />
-  <link
-    rel="stylesheet"
-    href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
-    integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V"
-    crossorigin=""
   />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -73,7 +71,7 @@
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
           </svg>
         </button>
-        <button id="openAddStopNavBtn" class="btn btn-primary" type="button">
+        <button id="openAddStopNavBtn" class="btn btn-primary" type="button" aria-label="新增行程">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <line x1="12" y1="5" x2="12" y2="19"></line>
             <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -88,17 +86,11 @@
     <!-- Hero / Trip Overview -->
     <section id="overview" class="hero is-active-view">
       <div class="container">
-        <!-- 8-Day Overview Timeline (connected nodes) -->
-        <div class="overview-days-card">
-          <div class="logistics-top">
-            <span class="logistics-kicker">八日行程一覽（點擊切換・長按預覽）</span>
-            <button type="button" class="btn btn-ghost" data-jump-tab="itinerary">展開每日行程 →</button>
-          </div>
-          <ol id="overviewDaysList" class="overview-timeline" aria-label="八日行程時間軸"></ol>
-        </div>
-
         <div class="hero-header">
-          <p class="hero-eyebrow" id="heroDateRange">2027 / 01 / 06 (三) — 01 / 13 (三)</p>
+          <p class="hero-eyebrow">
+            <span id="heroDateRange">2027 / 01 / 06 (三) — 01 / 13 (三)</span>
+            <span id="heroCountdown" class="hero-countdown" hidden></span>
+          </p>
           <h1 class="hero-title" id="heroTitle" lang="ja">東京、八日間。</h1>
           <p class="hero-subtitle" id="heroSubtitle">
             新宿 · 河口湖 · 淺草。黃敦健的首次東京冬日慢旅，帶著 Sony a7C II + Tamron 28-75mm，chill 漫步不排太滿。
@@ -123,7 +115,7 @@
             </div>
           </div>
 
-          <!-- One-tap Mobile Quick Actions -->
+          <!-- One-tap Mobile Quick Actions (hidden on phones: the tab bar already does this) -->
           <div class="mobile-quick-actions" aria-label="快捷入口">
             <button class="quick-action-btn" type="button" data-jump-tab="itinerary">
               <span class="quick-action-label">每日行程</span>
@@ -138,6 +130,15 @@
               <span class="quick-action-sub">拍點・備案・日語</span>
             </button>
           </div>
+        </div>
+
+        <!-- 8-Day Overview Timeline (connected nodes) -->
+        <div class="overview-days-card">
+          <div class="logistics-top">
+            <span class="logistics-kicker">八日行程<span class="overview-days-hint">長按可預覽</span></span>
+            <button type="button" class="btn btn-ghost" data-jump-tab="itinerary">每日行程 →</button>
+          </div>
+          <ol id="overviewDaysList" class="overview-timeline" aria-label="八日行程時間軸"></ol>
         </div>
 
         <figure class="hero-media">
@@ -158,7 +159,7 @@
             </div>
             <div>
               <p class="logistics-main tabular" id="flightOutbound">1/6 JX804 · TPE T1 15:00 → NRT T2 19:00</p>
-              <p class="logistics-main tabular" id="flightInbound" style="font-size: 15px; color: var(--text-secondary); font-weight: 500; margin-top: 2px;">1/13 JX801 · NRT T2 13:45 → TPE T1 16:50</p>
+              <p class="logistics-main logistics-main-sub tabular" id="flightInbound">1/13 JX801 · NRT T2 13:45 → TPE T1 16:50</p>
             </div>
             <p class="logistics-detail" id="flightNote">星宇航空經濟艙（已確認機位）· 去程約 3h / 回程約 4h5m · 全程大眾運輸＋巴士</p>
           </article>
@@ -455,7 +456,10 @@
               <button class="segmented-btn" type="button" data-cat="攝影與 3C">攝影與 3C</button>
               <button class="segmented-btn" type="button" data-cat="冬日衣物與日常">冬日衣物與日常</button>
             </div>
-            <span id="checklistProgressText" class="checklist-progress tabular">已完成 0 / 18 項</span>
+            <div class="checklist-status">
+              <span id="checklistProgressText" class="checklist-progress tabular">已完成 0 / 18 項</span>
+              <span class="checklist-meter" aria-hidden="true"><span id="checklistMeterFill" class="checklist-meter-fill"></span></span>
+            </div>
           </div>
 
           <div id="checklistGrid" class="checklist-grid"></div>
@@ -468,7 +472,7 @@
               placeholder="新增待辦或必帶物品..."
               required
             />
-            <select id="checklistCategoryInput" class="input-field" style="max-width: 170px;" aria-label="清單分類">
+            <select id="checklistCategoryInput" class="input-field checklist-add-cat" aria-label="清單分類">
               <option value="行前待辦">行前待辦</option>
               <option value="證件與票券">證件與票券</option>
               <option value="攝影與 3C">攝影與 3C</option>
@@ -491,8 +495,17 @@
           </div>
         </div>
 
+        <nav class="ess-index" aria-label="實用資訊目錄">
+          <a class="ess-index-link" href="#ess-transit" data-ess-target="ess-transit">交通</a>
+          <a class="ess-index-link" href="#ess-photo" data-ess-target="ess-photo">攝影</a>
+          <a class="ess-index-link" href="#ess-shop" data-ess-target="ess-shop">購物</a>
+          <a class="ess-index-link" href="#ess-stay" data-ess-target="ess-stay">住宿</a>
+          <a class="ess-index-link" href="#ess-phrases" data-ess-target="ess-phrases">日語</a>
+          <a class="ess-index-link" href="#ess-emergency" data-ess-target="ess-emergency">緊急</a>
+        </nav>
+
         <div class="essentials-grid">
-          <article class="essential-card">
+          <article class="essential-card" id="ess-transit">
             <div>
               <h3 class="card-title">交通與轉乘攻略</h3>
               <p class="card-subtitle" style="margin-bottom: 0;">河口湖不租車 · 全程大眾運輸＋巴士</p>
@@ -513,7 +526,7 @@
             </ul>
           </article>
 
-          <article class="essential-card">
+          <article class="essential-card" id="ess-photo">
             <div>
               <h3 class="card-title">攝影攻略（a7C II + 28-75mm）</h3>
               <p class="card-subtitle" style="margin-bottom: 0;">冬日東京與富士山全拍點清單</p>
@@ -534,7 +547,7 @@
             </ul>
           </article>
 
-          <article class="essential-card">
+          <article class="essential-card" id="ess-shop">
             <div>
               <h3 class="card-title">購物計畫與備案門市</h3>
               <p class="card-subtitle" style="margin-bottom: 0;">帶護照辦免稅 · 退稅規定出發前再確認</p>
@@ -555,7 +568,7 @@
             </ul>
           </article>
 
-          <article class="essential-card">
+          <article class="essential-card" id="ess-stay">
             <div>
               <h3 class="card-title">住宿備忘與未定案事項</h3>
               <p class="card-subtitle" style="margin-bottom: 0;">出發前查證與關鍵搶票時程</p>
@@ -576,7 +589,7 @@
             </ul>
           </article>
 
-          <article class="essential-card">
+          <article class="essential-card" id="ess-phrases">
             <div>
               <h3 class="card-title">實用日語卡</h3>
               <p class="card-subtitle" style="margin-bottom: 0;">輕觸放大出示給店員，或一鍵複製</p>
@@ -584,7 +597,7 @@
             <div id="phraseList" class="essential-list"></div>
           </article>
 
-          <article class="essential-card">
+          <article class="essential-card" id="ess-emergency">
             <div>
               <h3 class="card-title">退稅與緊急聯絡</h3>
               <p class="card-subtitle" style="margin-bottom: 0;">旅途中隨時備查</p>
@@ -1209,22 +1222,7 @@
   <!-- Toast Feedback -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script
-    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-    crossorigin=""
-  ></script>
-  <!-- MapLibre GL + Leaflet bridge: renders the OpenFreeMap vector basemap -->
-  <script
-    src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"
-    integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj"
-    crossorigin=""
-  ></script>
-  <script
-    src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js"
-    integrity="sha384-4CB9Vtol9LN6lGgBCvmPLbUEZwilrqIvPieSRurgAXAB7FVJaLS9n8WyAIA5wjQ+"
-    crossorigin=""
-  ></script>
+  <!-- Leaflet + MapLibre (about 1 MB) are loaded by app.js after the page is up, so they never hold it back -->
   <script src="data.js"></script>
   <script src="firebase-config.js"></script>
   <script src="app.js"></script>

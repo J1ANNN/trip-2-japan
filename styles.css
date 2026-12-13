@@ -7230,3 +7230,421 @@ button.ledger-day-head:hover .ledger-day-date {
     border-top: 1px solid var(--border-hairline);
   }
 }
+
+/* ==========================================================================
+   Premium pass — whole app
+   Calmer chrome, smoother tab changes, tactile presses, tidier overview,
+   checklist and essentials.
+   ========================================================================== */
+
+/* ---------- Tab changes: a soft cross-fade (View Transitions API) ---------- */
+.has-vt main > section {
+  animation: none; /* the view transition handles the fade */
+}
+
+@supports (view-transition-name: none) {
+  .navbar {
+    view-transition-name: site-navbar;
+  }
+
+  .mobile-tabbar {
+    view-transition-name: site-tabbar;
+  }
+
+  ::view-transition-old(root) {
+    animation: vt-fade-out 0.16s var(--ease-apple) both;
+  }
+
+  ::view-transition-new(root) {
+    animation: vt-fade-in 0.26s var(--ease-spring) both;
+  }
+
+  ::view-transition-group(site-navbar),
+  ::view-transition-group(site-tabbar) {
+    animation-duration: 0s;
+  }
+}
+
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* ---------- Navbar: clear at the top, hairline + denser glass once content slides under ---------- */
+.navbar {
+  border-bottom-color: transparent;
+  transition: background-color 0.25s var(--ease-apple), border-color 0.25s var(--ease-apple),
+    box-shadow 0.25s var(--ease-apple);
+}
+
+.navbar.is-scrolled {
+  border-bottom-color: var(--border-hairline);
+  box-shadow: 0 6px 20px -16px rgba(40, 30, 15, 0.35);
+}
+
+/* The "新增行程" button belongs to the trip pages only */
+body:not([data-view="overview"]):not([data-view="itinerary"]) #openAddStopNavBtn {
+  display: none;
+}
+
+/* ---------- Tactile presses on touch screens ---------- */
+@media (hover: none) {
+  .btn,
+  .icon-btn,
+  .day-pill,
+  .day-tool-btn,
+  .day-pager-btn,
+  .stop-map-link,
+  .stop-edit-btn,
+  .stop-cost,
+  .filter-pill,
+  .segmented-btn,
+  .tl-node,
+  .ess-index-link,
+  .day-next {
+    transition-property: transform, background-color, color, border-color, box-shadow, opacity;
+    transition-duration: 0.14s;
+  }
+
+  .btn:active,
+  .icon-btn:active,
+  .day-pill:active,
+  .day-tool-btn:active,
+  .day-pager-btn:active,
+  .stop-map-link:active,
+  .stop-edit-btn:active,
+  .stop-cost:active,
+  .filter-pill:active,
+  .segmented-btn:active,
+  .tl-node:active,
+  .ess-index-link:active,
+  .day-next:active {
+    transform: scale(0.96);
+  }
+
+  .check-row-left:active .check-row-text,
+  .timeline-item:active .stop-title {
+    opacity: 0.7;
+  }
+}
+
+/* ---------- Mobile tab bar: the active marker grows in ---------- */
+@media (max-width: 768px) {
+  .tab-item svg {
+    transition: transform 0.24s var(--ease-spring);
+  }
+
+  .tab-item.is-active svg {
+    transform: translateY(-1px);
+  }
+
+  .tab-item.is-active::before {
+    animation: tab-mark 0.28s var(--ease-spring);
+  }
+}
+
+@keyframes tab-mark {
+  from {
+    width: 0;
+    opacity: 0;
+  }
+}
+
+/* ---------- Real map fades in once its files arrive ---------- */
+.day-leaflet-map:not([hidden]) {
+  animation: map-in 0.4s var(--ease-apple);
+}
+
+@keyframes map-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- Overview ---------- */
+.hero-eyebrow {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.hero-countdown {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: none;
+}
+
+.overview-days-hint {
+  margin-left: 10px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+  opacity: 0.8;
+}
+
+#overview .overview-days-card {
+  margin-bottom: 24px;
+}
+
+.logistics-main-sub {
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* ---------- Checklist ---------- */
+.checklist-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.checklist-meter {
+  position: relative;
+  width: 120px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--bg-control);
+}
+
+.checklist-meter-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.5s var(--ease-spring);
+}
+
+.checklist-empty {
+  padding: 12px 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.check-delete {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  opacity: 0.5;
+  transition: opacity 0.18s var(--ease-apple), color 0.18s var(--ease-apple), background-color 0.18s var(--ease-apple);
+}
+
+@media (hover: hover) {
+  .check-row .check-delete {
+    opacity: 0;
+  }
+
+  .check-row:hover .check-delete,
+  .check-delete:focus-visible {
+    opacity: 1;
+  }
+
+  .check-delete:hover {
+    color: var(--red);
+    background: var(--red-soft);
+  }
+}
+
+.checklist-add-cat {
+  max-width: 170px;
+}
+
+/* ---------- Essentials: a quick index ---------- */
+.ess-index {
+  display: flex;
+  gap: 8px;
+  margin: -8px 0 24px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ess-index::-webkit-scrollbar {
+  display: none;
+}
+
+.ess-index-link {
+  flex: 0 0 auto;
+  padding: 7px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  transition: color 0.18s var(--ease-apple), border-color 0.18s var(--ease-apple);
+}
+
+@media (hover: hover) {
+  .ess-index-link:hover {
+    border-color: var(--text-primary);
+    color: var(--text-primary);
+  }
+}
+
+.essential-card {
+  scroll-margin-top: calc(var(--nav-height) + 20px);
+}
+
+/* ---------- Phones ---------- */
+@media (max-width: 768px) {
+  /* Navbar "新增行程": a quiet round + instead of a heavy black pill */
+  #openAddStopNavBtn {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--bg-control);
+    color: var(--text-primary);
+    box-shadow: none;
+  }
+
+  #openAddStopNavBtn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  #openAddStopNavBtn svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* Section headers (記帳 / 清單 / 資訊): smaller, so content starts sooner */
+  main > section.section:not(#itinerary) {
+    padding-top: 22px;
+  }
+
+  main > section.section .section-header {
+    margin-bottom: 16px;
+    padding-bottom: 14px;
+  }
+
+  main > section.section .section-kicker {
+    margin-bottom: 8px;
+  }
+
+  main > section.section .section-title {
+    font-size: 25px;
+    line-height: 1.3;
+  }
+
+  main > section.section .section-desc {
+    margin-top: 6px;
+    font-size: 13px;
+    line-height: 1.65;
+  }
+
+  /* Overview: title first, then the eight days */
+  #overview.hero {
+    padding-top: 8px;
+  }
+
+  #overview .hero-header {
+    margin: 20px 0 24px;
+  }
+
+  #overview .mobile-quick-actions {
+    display: none;
+  }
+
+  .overview-days-hint {
+    display: none;
+  }
+
+  #overview .logistics-main {
+    font-size: 17px;
+    line-height: 1.5;
+  }
+
+  #overview .logistics-main-sub {
+    font-size: 14px;
+  }
+
+  #overview .hero-caption {
+    right: 18px;
+    white-space: normal;
+    line-height: 1.7;
+  }
+
+  /* Checklist */
+  .checklist-top {
+    gap: 12px;
+  }
+
+  #checklistTabs {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  #checklistTabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  #checklistTabs .segmented-btn {
+    flex: 0 0 auto;
+  }
+
+  .checklist-status {
+    width: 100%;
+  }
+
+  .checklist-meter {
+    flex: 1;
+    width: auto;
+  }
+
+  .checklist-add {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    flex-direction: row;
+  }
+
+  .checklist-add #checklistTextInput {
+    grid-column: 1 / -1;
+  }
+
+  .checklist-add-cat {
+    max-width: none;
+  }
+
+  /* Essentials index sticks under the navbar while you read */
+  .ess-index {
+    position: sticky;
+    top: calc(52px + env(safe-area-inset-top));
+    z-index: 30;
+    margin: -4px -18px 16px;
+    padding: 10px 18px;
+    background: var(--bg-glass);
+    backdrop-filter: saturate(140%) blur(18px);
+    -webkit-backdrop-filter: saturate(140%) blur(18px);
+    box-shadow: 0 1px 0 var(--border-hairline);
+  }
+
+  .essential-card {
+    scroll-margin-top: calc(52px + env(safe-area-inset-top) + 64px);
+  }
+}

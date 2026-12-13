@@ -271,9 +271,48 @@
 
   // ---------- Rendering: Overview ----------
 
+  // First and last trip day as local dates (year from the date range, month/day from each day)
+  function getTripDates() {
+    const yearMatch = /(\d{4})/.exec(state.meta.dateRange || "");
+    if (!yearMatch || !state.days.length) return null;
+    const year = Number(yearMatch[1]);
+    const parse = (day) => {
+      const m = /^(\d{1,2})\/(\d{1,2})/.exec(String(day.date || ""));
+      return m ? new Date(year, Number(m[1]) - 1, Number(m[2])) : null;
+    };
+    const first = parse(state.days[0]);
+    const last = parse(state.days[state.days.length - 1]);
+    if (!first || !last) return null;
+    if (last < first) last.setFullYear(year + 1); // a trip over New Year
+    return { first, last };
+  }
+
+  function renderCountdown() {
+    const el = document.getElementById("heroCountdown");
+    if (!el) return;
+    const range = getTripDates();
+    if (!range) {
+      el.hidden = true;
+      return;
+    }
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const DAY_MS = 86400000;
+    const untilStart = Math.round((range.first - today) / DAY_MS);
+    const totalDays = Math.round((range.last - range.first) / DAY_MS) + 1;
+    let text;
+    if (untilStart > 1) text = `還有 ${untilStart} 天出發`;
+    else if (untilStart === 1) text = "明天出發";
+    else if (-untilStart < totalDays) text = `旅程第 ${1 - untilStart} 天`;
+    else text = "旅程已結束";
+    el.textContent = text;
+    el.hidden = false;
+  }
+
   function renderOverview() {
     const { meta } = state;
     document.getElementById("heroDateRange").textContent = meta.dateRange;
+    renderCountdown();
     document.getElementById("heroTitle").textContent = meta.title;
     document.getElementById("heroSubtitle").textContent = meta.subtitle;
     document.getElementById("heroTravelers").textContent = meta.travelers;
@@ -1090,6 +1129,69 @@
         ${nodesHtml}
       </svg>
     `;
+  }
+
+  // ---------- Map libraries, loaded after the page is up ----------
+  // Leaflet + MapLibre are ~1 MB from unpkg. Loading them as blocking tags held the whole app
+  // (every list on every tab) until they arrived — painful on a weak subway signal. Now the page
+  // renders straight away with the schematic route diagram, and the real map swaps in when ready.
+  const MAP_STYLES = [
+    { href: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css", integrity: "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" },
+    { href: "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css", integrity: "sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V" }
+  ];
+  const MAP_SCRIPTS = [
+    { src: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", integrity: "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=", required: true },
+    // MapLibre GL + Leaflet bridge: the OpenFreeMap vector basemap (raster fallback without them)
+    { src: "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js", integrity: "sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj" },
+    { src: "https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js", integrity: "sha384-4CB9Vtol9LN6lGgBCvmPLbUEZwilrqIvPieSRurgAXAB7FVJaLS9n8WyAIA5wjQ+" }
+  ];
+  let mapLibsState = typeof window.L !== "undefined" ? "ready" : "idle"; // idle | loading | ready | failed
+  let mapLibsPromise = null;
+
+  function loadAsset(tag, attrs) {
+    return new Promise((resolve, reject) => {
+      const el = document.createElement(tag);
+      Object.assign(el, attrs);
+      el.crossOrigin = "anonymous";
+      el.onload = () => resolve();
+      el.onerror = () => reject(new Error(`failed: ${attrs.src || attrs.href}`));
+      (tag === "link" ? document.head : document.body).appendChild(el);
+    });
+  }
+
+  function loadMapLibs() {
+    if (mapLibsPromise) return mapLibsPromise;
+    if (mapLibsState === "ready") return (mapLibsPromise = Promise.resolve(true));
+    mapLibsState = "loading";
+    const styles = Promise.all(
+      MAP_STYLES.map((st) => loadAsset("link", { rel: "stylesheet", href: st.href, integrity: st.integrity }).catch(() => {}))
+    );
+    // Scripts in order (the bridge needs both); only Leaflet itself is required
+    const scripts = MAP_SCRIPTS.reduce(
+      (chain, sc) =>
+        chain.then(() =>
+          loadAsset("script", { src: sc.src, integrity: sc.integrity }).catch((err) => {
+            if (sc.required) throw err;
+          })
+        ),
+      Promise.resolve()
+    );
+    mapLibsPromise = Promise.all([styles, scripts])
+      .then(() => {
+        mapLibsState = typeof window.L !== "undefined" ? "ready" : "failed";
+        if (mapLibsState === "ready" && activeView === "itinerary") {
+          renderDayMap(getFilteredStops(), { refit: true });
+          requestAnimationFrame(() => {
+            if (leafletMap) leafletMap.invalidateSize();
+          });
+        }
+        return mapLibsState === "ready";
+      })
+      .catch(() => {
+        mapLibsState = "failed";
+        return false;
+      });
+    return mapLibsPromise;
   }
 
   function ensureLeafletMap() {
@@ -3043,9 +3145,13 @@
     const totalDone = state.checklist.filter((c) => c.done).length;
     document.getElementById("checklistProgressText").textContent =
       `已完成 ${totalDone} / ${state.checklist.length} 項`;
+    const meterFill = document.getElementById("checklistMeterFill");
+    if (meterFill) {
+      meterFill.style.width = `${state.checklist.length ? Math.round((totalDone / state.checklist.length) * 100) : 0}%`;
+    }
 
     if (!items.length) {
-      grid.innerHTML = `<p style="color: var(--text-secondary); font-size: 14px; padding: 12px 0;">此分類尚無項目。</p>`;
+      grid.innerHTML = `<p class="checklist-empty">此分類尚無項目。</p>`;
       return;
     }
 
@@ -3066,7 +3172,7 @@
             <span class="check-row-text">${escapeHtml(item.text)}</span>
           </div>
           <button
-            class="icon-btn"
+            class="icon-btn check-delete"
             type="button"
             data-action="delete-check"
             data-check-id="${escapeHtml(item.id)}"
@@ -3102,7 +3208,43 @@
       .join("");
   }
 
-  function switchView(viewId) {
+  // Where each tab was scrolled to, so coming back to a tab picks up where you left it
+  const scrollMemory = {};
+  const SCROLL_MEMORY_MS = 15 * 60 * 1000;
+
+  // Tab changes from the nav: cross-fade with the View Transitions API where the browser has it.
+  // Tapping the tab you're already on scrolls back to the top, like iOS.
+  function navigateTo(viewId, options = {}) {
+    if (viewId === activeView && !options.force) {
+      window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "instant" : "smooth" });
+      return;
+    }
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true;
+      if (options.before) options.before();
+      switchView(viewId, options);
+    };
+    if (document.startViewTransition && !prefersReducedMotion()) {
+      const transition = document.startViewTransition(go);
+      // A transition can be cut short (e.g. the phone rotates mid-fade). Swallow that, and make
+      // sure the tab still changes even if the browser skipped the update.
+      const settle = () => go();
+      transition.updateCallbackDone.catch(settle);
+      transition.ready.catch(() => {});
+      transition.finished.then(settle, settle);
+    } else {
+      go();
+    }
+  }
+
+  function switchView(viewId, options = {}) {
+    if (activeView && activeView !== viewId) {
+      scrollMemory[activeView] = { y: window.scrollY, t: Date.now() };
+    }
+    const saved = options.freshScroll ? null : scrollMemory[viewId];
+    const restoreY = saved && Date.now() - saved.t < SCROLL_MEMORY_MS ? saved.y : null;
     activeView = viewId;
     document.querySelectorAll("main > section[id]").forEach((sec) => {
       sec.classList.toggle("is-active-view", sec.id === viewId);
@@ -3115,10 +3257,12 @@
     document.querySelectorAll("#mobileTabbar .tab-item").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.tab === viewId);
     });
-    window.scrollTo({ top: 0, behavior: "instant" });
+    window.scrollTo({ top: restoreY || 0, behavior: "instant" });
+    document.body.dataset.view = viewId;
     const fab = document.getElementById("ledgerFab");
     if (fab) fab.hidden = viewId !== "budget";
     if (viewId === "itinerary") {
+      loadMapLibs();
       requestAnimationFrame(() => {
         scrollActiveDayPill("instant");
         syncItinOffsets();
@@ -3127,8 +3271,9 @@
         }
         renderDayMap(getFilteredStops(), { refit: true });
         // On today's day, open at the stop that's coming up rather than the top of the page
+        // (unless we're returning to a spot the reader left a moment ago)
         const next = updateNextStopUi();
-        if (next) {
+        if (next && restoreY === null) {
           const sorted = getFilteredStops();
           if (sorted.length && sorted[0].id !== next.id) scrollToStop(next.id, "instant");
         }
@@ -3177,8 +3322,8 @@
   }
 
   function goToDay(dayId) {
-    setActiveDay(dayId, { scroll: false });
-    switchView("itinerary");
+    // A specific day was asked for: show it from the top, not from the remembered scroll spot
+    navigateTo("itinerary", { force: true, freshScroll: true, before: () => setActiveDay(dayId, { scroll: false }) });
   }
 
   function openDayPreview(dayId) {
@@ -3293,7 +3438,7 @@
   function bindEvents() {
     // Independent View Switching (Desktop Navbar, Mobile Tab Bar & Quick Shortcuts)
     document.querySelectorAll(".nav-link[data-view]").forEach((btn) => {
-      btn.addEventListener("click", () => switchView(btn.dataset.view));
+      btn.addEventListener("click", () => navigateTo(btn.dataset.view));
     });
 
     const mobileTabbar = document.getElementById("mobileTabbar");
@@ -3301,12 +3446,12 @@
       mobileTabbar.addEventListener("click", (e) => {
         const btn = e.target.closest("[data-tab]");
         if (!btn) return;
-        switchView(btn.dataset.tab);
+        navigateTo(btn.dataset.tab);
       });
     }
 
     document.querySelectorAll("[data-jump-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => switchView(btn.dataset.jumpTab));
+      btn.addEventListener("click", () => navigateTo(btn.dataset.jumpTab, { force: true }));
     });
 
     const overviewDaysList = document.getElementById("overviewDaysList");
@@ -3386,7 +3531,7 @@
     if (brandLink) {
       brandLink.addEventListener("click", (e) => {
         e.preventDefault();
-        switchView("overview");
+        navigateTo("overview");
       });
     }
 
@@ -3409,6 +3554,18 @@
       const to = state.days.findIndex((d) => d.id === dayId);
       setActiveDay(dayId, { direction: Math.sign(to - from) });
     });
+
+    // 實用資訊 index: glide to a section (the navbar stays put above it)
+    const essIndex = document.querySelector(".ess-index");
+    if (essIndex) {
+      essIndex.addEventListener("click", (e) => {
+        const link = e.target.closest("[data-ess-target]");
+        if (!link) return;
+        e.preventDefault();
+        const target = document.getElementById(link.dataset.essTarget);
+        if (target) target.scrollIntoView({ behavior: prefersReducedMotion() ? "instant" : "smooth", block: "start" });
+      });
+    }
 
     // Arrow keys move between days inside the tab strip
     dayStripEl.addEventListener("keydown", (e) => {
@@ -3595,7 +3752,15 @@
         if (modeBtn) {
           const nextMode = modeBtn.dataset.mapMode;
           if (nextMode === "real" && typeof window.L === "undefined") {
-            showToast("離線模式或地圖元件尚未載入，已維持虛擬路線圖");
+            if (mapLibsState === "failed") {
+              showToast("地圖暫時連不上，先用路線圖；有網路時再試一次");
+              mapLibsPromise = null;
+              mapLibsState = "idle";
+            } else {
+              showToast("地圖載入中…");
+            }
+            mapMode = "real";
+            loadMapLibs();
             return;
           }
           mapMode = nextMode;
@@ -3803,6 +3968,8 @@
           renderChecklist();
         }
       } else if (action === "delete-check") {
+        const item = state.checklist.find((c) => c.id === id);
+        if (item && !confirm(`刪除「${item.text}」？`)) return;
         state.checklist = state.checklist.filter((c) => c.id !== id);
         saveState();
         renderOverview();
@@ -4368,6 +4535,11 @@
   };
 
   // ---------- Init ----------
+  // The app places the scroll itself (each tab remembers its spot; trip days open at 下一站).
+  // The browser's own restore-on-reload fires when loading finishes — often after web fonts
+  // arrive — and would yank the page back to an old position, so it is turned off.
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+
   // During the trip, open the itinerary on today's day
   const todayTripDayId = getTodayTripDayId();
   if (todayTripDayId) activeDayId = todayTripDayId;
@@ -4378,4 +4550,29 @@
   switchView(activeView);
   bindEvents();
   registerServiceWorker();
+  // The navbar's hairline and denser glass appear only once the page scrolls under it
+  if (window.CSS && CSS.supports && CSS.supports("view-transition-name", "none") && document.startViewTransition) {
+    document.documentElement.classList.add("has-vt");
+  }
+  const navbarEl = document.querySelector(".navbar");
+  let navTicking = false;
+  const syncNavbar = () => {
+    navTicking = false;
+    if (navbarEl) navbarEl.classList.toggle("is-scrolled", window.scrollY > 4);
+  };
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (!navTicking) {
+        navTicking = true;
+        requestAnimationFrame(syncNavbar);
+      }
+    },
+    { passive: true }
+  );
+  syncNavbar();
+
+  // Fetch the map files in the background once the first screen is drawn
+  const whenIdle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1200));
+  whenIdle(() => loadMapLibs(), { timeout: 3000 });
 })();
