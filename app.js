@@ -7,6 +7,8 @@
 
   const STORAGE_KEY = "trip2japan_state_v6";
   const THEME_KEY = "trip2japan_theme_v1";
+  const SHARE_META_KEY = "trip2japan_share_meta_v1";
+  const BACKUP_KEY = "trip2japan_state_backup_v1";
 
   const CATEGORY_LABELS = {
     sight: "景點",
@@ -30,6 +32,20 @@
 
   // Cloud sync status, reported by cloud.js through window.TripApp
   let cloudInfo = { status: "local" };
+
+  // Read-only shared link viewing state (never writes to localStorage or cloud)
+  let shareView = {
+    active: false,
+    loading: false,
+    source: "", // "cloud" | "hash"
+    shareId: "",
+    ownerName: "",
+    includeBudget: false,
+    updatedAt: null,
+    error: ""
+  };
+  let lastGeneratedShareUrl = "";
+  let lastGeneratedShareMode = ""; // "cloud" | "hash"
 
   // Daily Map State
   let selectedStopId = null;
@@ -297,6 +313,7 @@
   // Persists locally, then hands the state to the optional Firebase layer
   // (cloud.js). skipCloud is used when the change itself came from the cloud.
   function saveState(options = {}) {
+    if (shareView.active) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (err) {
@@ -1881,7 +1898,7 @@
       .join("");
     if (members.some((m) => m.id === prev)) select.value = prev;
     else if (members.some((m) => m.id === fallbackId)) select.value = fallbackId;
-    else select.value = members[0].id;
+    else if (members[0]) select.value = members[0].id;
   }
 
   function initLedgerSelects() {
@@ -3193,8 +3210,9 @@
 
     const footer = document.getElementById("footerSyncText");
     if (footer) {
-      footer.textContent =
-        status === "synced" || status === "syncing" || status === "connecting" || status === "offline"
+      footer.textContent = shareView.active
+        ? "正在檢視唯讀分享行程 · 不會影響你的本機與雲端資料"
+        : status === "synced" || status === "syncing" || status === "connecting" || status === "offline"
           ? "東京八日旅程指南 · 已與 Firebase 雲端同步，本機也保留一份"
           : "東京八日旅程指南 · 所有修改自動儲存於本機瀏覽器";
     }
@@ -3255,6 +3273,642 @@
     signInBtn.hidden = !canSignIn;
     signOutBtn.hidden = !user;
     document.getElementById("cloudReconnectBtn").hidden = !(user && (status === "stalled" || status === "error"));
+  }
+
+  // ---------- Read-Only Trip Sharing (Cloud Short Link + Compact Hash Fallback) ----------
+
+  function isBudgetHiddenInShare() {
+    return shareView.active && !shareView.includeBudget;
+  }
+
+  function readShareMeta() {
+    try {
+      return JSON.parse(localStorage.getItem(SHARE_META_KEY)) || {};
+    } catch {
+      return {};
+    }
+  }
+
+  function writeShareMeta(next) {
+    try {
+      localStorage.setItem(SHARE_META_KEY, JSON.stringify(next || {}));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function buildShareSnapshot(srcState, includeBudget) {
+    const copy = JSON.parse(JSON.stringify(srcState));
+    if (!includeBudget) {
+      copy.expenses = [];
+      copy.ledger = { members: [{ id: "m1", name: "我" }], entries: [] };
+      if (copy.meta) copy.meta.budgetCapJpy = 0;
+    }
+    return copy;
+  }
+
+  function computeTripDiff(snapshot, includeBudget) {
+    const base = window.DEFAULT_TRIP_DATA;
+    const diff = {};
+
+    // Meta diff
+    const metaDiff = {};
+    Object.keys(snapshot.meta || {}).forEach((k) => {
+      if (!includeBudget && k === "budgetCapJpy") return;
+      if (JSON.stringify(snapshot.meta[k]) !== JSON.stringify(base.meta[k])) {
+        metaDiff[k] = snapshot.meta[k];
+      }
+    });
+    if (Object.keys(metaDiff).length) diff.meta = metaDiff;
+
+    // Days diff: store only days that differ from default
+    const daysChanged = {};
+    let hasDayDiff = (snapshot.days || []).length !== (base.days || []).length;
+    if (!hasDayDiff) {
+      (snapshot.days || []).forEach((day, idx) => {
+        if (JSON.stringify(day) !== JSON.stringify(base.days[idx])) {
+          daysChanged[idx] = day;
+          hasDayDiff = true;
+        }
+      });
+      if (Object.keys(daysChanged).length) diff.dayPatches = daysChanged;
+    } else {
+      diff.days = snapshot.days;
+    }
+
+    // Checklist diff
+    if (JSON.stringify(snapshot.checklist || []) !== JSON.stringify(base.checklist || [])) {
+      const baseById = new Map((base.checklist || []).map((c) => [c.id, c]));
+      const sameShape =
+        (snapshot.checklist || []).length === (base.checklist || []).length &&
+        (snapshot.checklist || []).every((c, idx) => c.id === base.checklist[idx].id && c.text === base.checklist[idx].text && c.category === base.checklist[idx].category);
+      if (sameShape) {
+        const doneMap = {};
+        (snapshot.checklist || []).forEach((c) => {
+          const orig = baseById.get(c.id);
+          if (!orig || orig.done !== c.done) doneMap[c.id] = c.done ? 1 : 0;
+        });
+        if (Object.keys(doneMap).length) diff.checkDone = doneMap;
+      } else {
+        diff.checklist = snapshot.checklist;
+      }
+    }
+
+    if (includeBudget) {
+      if (JSON.stringify(snapshot.expenses || []) !== JSON.stringify(base.expenses || [])) {
+        diff.expenses = snapshot.expenses;
+      }
+      if (JSON.stringify(snapshot.ledger || {}) !== JSON.stringify(base.ledger || {})) {
+        diff.ledger = snapshot.ledger;
+      }
+    }
+    return diff;
+  }
+
+  function applyTripDiff(diff, includeBudget) {
+    const merged = cloneDefault();
+    if (diff && typeof diff === "object") {
+      if (diff.meta && typeof diff.meta === "object") {
+        merged.meta = { ...merged.meta, ...diff.meta };
+      }
+      if (Array.isArray(diff.days)) {
+        merged.days = diff.days;
+      } else if (diff.dayPatches && typeof diff.dayPatches === "object") {
+        Object.entries(diff.dayPatches).forEach(([idxStr, dayObj]) => {
+          const idx = Number(idxStr);
+          if (Number.isInteger(idx) && idx >= 0 && idx < merged.days.length && dayObj) {
+            merged.days[idx] = dayObj;
+          }
+        });
+      }
+      if (Array.isArray(diff.checklist)) {
+        merged.checklist = diff.checklist;
+      } else if (diff.checkDone && typeof diff.checkDone === "object") {
+        merged.checklist.forEach((c) => {
+          if (Object.prototype.hasOwnProperty.call(diff.checkDone, c.id)) {
+            c.done = Boolean(diff.checkDone[c.id]);
+          }
+        });
+      }
+      if (includeBudget) {
+        if (Array.isArray(diff.expenses)) merged.expenses = diff.expenses;
+        if (diff.ledger && typeof diff.ledger === "object") merged.ledger = diff.ledger;
+      }
+    }
+    return buildShareSnapshot(merged, includeBudget);
+  }
+
+  function bytesToBase64Url(bytes) {
+    let binary = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function base64UrlToBytes(str) {
+    const padded = str.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (str.length % 4)) % 4);
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+
+  async function deflateBytes(bytes) {
+    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+
+  async function inflateBytes(bytes) {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+
+  async function encodeShareHash(snapshot, { ownerName, includeBudget }) {
+    const payload = {
+      v: 1,
+      o: String(ownerName || "").trim().slice(0, 24),
+      b: includeBudget ? 1 : 0,
+      at: Date.now(),
+      d: computeTripDiff(snapshot, includeBudget)
+    };
+    const rawBytes = new TextEncoder().encode(JSON.stringify(payload));
+    if (typeof CompressionStream === "function") {
+      try {
+        const compressed = await deflateBytes(rawBytes);
+        if (compressed.length < rawBytes.length) {
+          return `z.${bytesToBase64Url(compressed)}`;
+        }
+      } catch {
+        /* fall back to plain utf-8 base64url */
+      }
+    }
+    return `j.${bytesToBase64Url(rawBytes)}`;
+  }
+
+  async function decodeShareHash(encoded) {
+    if (!encoded || encoded.length < 4) return null;
+    const prefix = encoded.slice(0, 2);
+    const body = encoded.slice(2);
+    if (prefix !== "z." && prefix !== "j.") return null;
+    const bytes = base64UrlToBytes(body);
+    const jsonBytes = prefix === "z." ? await inflateBytes(bytes) : bytes;
+    const payload = JSON.parse(new TextDecoder().decode(jsonBytes));
+    if (!payload || payload.v !== 1) return null;
+    const includeBudget = Boolean(payload.b);
+    const reconstructed = applyTripDiff(payload.d || {}, includeBudget);
+    const normalized = normalizeState(reconstructed);
+    if (!normalized) return null;
+    return {
+      state: normalized,
+      ownerName: String(payload.o || "").trim(),
+      includeBudget,
+      updatedAt: Number(payload.at) || null
+    };
+  }
+
+  function buildShareUrl({ mode, shareId, hashPayload }) {
+    const base = `${location.origin}${location.pathname}`;
+    if (mode === "cloud" && shareId) {
+      return `${base}?share=${encodeURIComponent(shareId)}`;
+    }
+    return `${base}#share=${hashPayload}`;
+  }
+
+  function formatShareTime(ms) {
+    if (!ms) return "";
+    return new Date(ms).toLocaleString("zh-TW", {
+      month: "numeric",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    });
+  }
+
+  function renderShareBanner() {
+    const banner = document.getElementById("shareBanner");
+    if (!banner) return;
+    document.body.classList.toggle("is-share-view", shareView.active);
+    document.body.classList.toggle("is-share-no-budget", isBudgetHiddenInShare());
+
+    if (!shareView.active) {
+      banner.hidden = true;
+      return;
+    }
+
+    banner.hidden = false;
+    const badgeEl = document.getElementById("shareBannerBadge");
+    const titleEl = document.getElementById("shareBannerTitle");
+    const metaEl = document.getElementById("shareBannerMeta");
+    const saveBtn = document.getElementById("saveSharedTripBtn");
+
+    if (shareView.loading) {
+      badgeEl.textContent = "載入中";
+      titleEl.textContent = "正在載入分享行程…";
+      metaEl.textContent = "免登入即可瀏覽，不會更動你的本機資料";
+      saveBtn.hidden = true;
+      return;
+    }
+
+    if (shareView.error) {
+      badgeEl.textContent = "無法開啟";
+      titleEl.textContent = shareView.error;
+      metaEl.textContent = "你可以點右側按鈕回到自己的行程";
+      saveBtn.hidden = true;
+      return;
+    }
+
+    badgeEl.textContent = "唯讀分享";
+    const ownerLabel = shareView.ownerName ? `來自 ${shareView.ownerName} 的東京行程` : "朋友分享的東京行程";
+    titleEl.textContent = ownerLabel;
+
+    const parts = [];
+    if (shareView.updatedAt) {
+      parts.push(`${shareView.source === "cloud" ? "更新於" : "建立於"} ${formatShareTime(shareView.updatedAt)}`);
+    }
+    parts.push(shareView.includeBudget ? "含旅費與記帳" : "已隱藏記帳與預算");
+    parts.push("可點「另存成我的行程」帶走編輯");
+    metaEl.textContent = parts.join(" · ");
+    saveBtn.hidden = false;
+  }
+
+  function renderShareModal() {
+    const meta = readShareMeta();
+    const ownerInput = document.getElementById("shareOwnerInput");
+    const budgetToggle = document.getElementById("shareIncludeBudgetToggle");
+    const linkBox = document.getElementById("shareLinkBox");
+    const modeBadge = document.getElementById("shareLinkModeBadge");
+    const linkMeta = document.getElementById("shareLinkMeta");
+    const urlInput = document.getElementById("shareUrlInput");
+    const previewLink = document.getElementById("sharePreviewLink");
+    const nativeBtn = document.getElementById("shareNativeBtn");
+    const revokeBtn = document.getElementById("shareRevokeBtn");
+    const publishBtn = document.getElementById("sharePublishBtn");
+    const noticeEl = document.getElementById("shareNotice");
+
+    if (!ownerInput.value) {
+      ownerInput.value = meta.ownerName || (cloudInfo.user && cloudInfo.user.displayName) || "黃敦健";
+    }
+    budgetToggle.checked = Boolean(meta.includeBudget);
+
+    const hasCloudShare = Boolean(meta.shareId);
+    const activeUrl = lastGeneratedShareUrl || (hasCloudShare ? buildShareUrl({ mode: "cloud", shareId: meta.shareId }) : "");
+    const activeMode = lastGeneratedShareMode || (hasCloudShare ? "cloud" : "");
+
+    if (activeUrl) {
+      linkBox.hidden = false;
+      urlInput.value = activeUrl;
+      previewLink.href = activeUrl;
+      modeBadge.textContent = activeMode === "cloud" ? "雲端短網址" : "免登入快照連結";
+      const metaParts = [];
+      if (meta.updatedAt) metaParts.push(`更新於 ${formatShareTime(meta.updatedAt)}`);
+      metaParts.push(meta.includeBudget ? "含旅費記帳" : "不含記帳");
+      linkMeta.textContent = metaParts.join(" · ");
+      nativeBtn.hidden = typeof navigator.share !== "function";
+    } else {
+      linkBox.hidden = true;
+    }
+
+    const signedIn = Boolean(window.TripCloud && typeof window.TripCloud.isSignedIn === "function" && window.TripCloud.isSignedIn());
+    revokeBtn.hidden = !(hasCloudShare && signedIn);
+    publishBtn.textContent = hasCloudShare && signedIn ? "更新分享連結" : activeUrl ? "重新產生連結" : "建立分享連結";
+    if (!noticeEl.textContent) noticeEl.hidden = true;
+  }
+
+  function openShareModal() {
+    if (shareView.active) {
+      // In read-only view, copy the current shared link directly
+      copyShareText(location.href, "已複製這份分享連結");
+      return;
+    }
+    const noticeEl = document.getElementById("shareNotice");
+    if (noticeEl) {
+      noticeEl.textContent = "";
+      noticeEl.hidden = true;
+    }
+    renderShareModal();
+    openModal("shareModal");
+  }
+
+  function copyShareText(text, successMsg) {
+    if (!text) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard
+        .writeText(text)
+        .then(() => showToast(successMsg || "已複製分享連結"))
+        .catch(() => {
+          fallbackCopyText(text, successMsg);
+        });
+    } else {
+      fallbackCopyText(text, successMsg);
+    }
+  }
+
+  function fallbackCopyText(text, successMsg) {
+    const input = document.getElementById("shareUrlInput");
+    if (input && input.value === text) {
+      input.focus();
+      input.select();
+      try {
+        document.execCommand("copy");
+        showToast(successMsg || "已複製分享連結");
+        return;
+      } catch {
+        /* ignore */
+      }
+    }
+    showToast("請手動長按連結複製");
+  }
+
+  async function publishShareLink() {
+    const ownerInput = document.getElementById("shareOwnerInput");
+    const budgetToggle = document.getElementById("shareIncludeBudgetToggle");
+    const publishBtn = document.getElementById("sharePublishBtn");
+    const noticeEl = document.getElementById("shareNotice");
+
+    const ownerName = (ownerInput.value || "").trim().slice(0, 24) || "旅人";
+    const includeBudget = Boolean(budgetToggle.checked);
+    const prevMeta = readShareMeta();
+    const snapshot = buildShareSnapshot(state, includeBudget);
+    const signedIn = Boolean(window.TripCloud && typeof window.TripCloud.isSignedIn === "function" && window.TripCloud.isSignedIn());
+
+    publishBtn.disabled = true;
+    publishBtn.textContent = "產生中…";
+    noticeEl.hidden = true;
+    noticeEl.textContent = "";
+
+    try {
+      if (signedIn && typeof window.TripCloud.publishShare === "function") {
+        try {
+          const res = await window.TripCloud.publishShare({
+            stateJson: JSON.stringify(snapshot),
+            ownerName,
+            includeBudget,
+            existingShareId: prevMeta.shareId || ""
+          });
+          writeShareMeta({
+            shareId: res.shareId,
+            ownerName,
+            includeBudget,
+            updatedAt: res.updatedAt
+          });
+          lastGeneratedShareMode = "cloud";
+          lastGeneratedShareUrl = buildShareUrl({ mode: "cloud", shareId: res.shareId });
+          renderShareModal();
+          showToast(prevMeta.shareId ? "已更新雲端分享內容" : "已建立唯讀分享連結");
+          return;
+        } catch (err) {
+          console.warn("Cloud share fallback to hash:", err);
+          const hashPayload = await encodeShareHash(snapshot, { ownerName, includeBudget });
+          writeShareMeta({ ...prevMeta, ownerName, includeBudget, updatedAt: Date.now() });
+          lastGeneratedShareMode = "hash";
+          lastGeneratedShareUrl = buildShareUrl({ mode: "hash", hashPayload });
+          renderShareModal();
+          noticeEl.hidden = false;
+          noticeEl.textContent =
+            err && err.code === "share-rules-needed"
+              ? "已先產生免登入快照連結（現在就能直接分享）。若想改用可隨時更新／停用的超短網址，請到 Firebase Console → Firestore Database → 規則，貼上最新 firestore.rules 並按「發布」。"
+              : "目前無法連上雲端，已先產生免登入快照連結，朋友直接打開即可瀏覽。";
+          showToast("已產生唯讀快照連結");
+          return;
+        }
+      }
+
+      const hashPayload = await encodeShareHash(snapshot, { ownerName, includeBudget });
+      writeShareMeta({ ...prevMeta, ownerName, includeBudget, updatedAt: Date.now() });
+      lastGeneratedShareMode = "hash";
+      lastGeneratedShareUrl = buildShareUrl({ mode: "hash", hashPayload });
+      renderShareModal();
+      noticeEl.hidden = false;
+      noticeEl.textContent = "已產生免登入快照連結，朋友不用登入即可瀏覽。若先登入右上角 Google 雲端同步，可建立更短且可隨時更新／停用的雲端短網址。";
+      showToast("已建立唯讀分享連結");
+    } catch (err) {
+      console.warn("Share link creation failed:", err);
+      showToast("產生分享連結失敗，請稍後再試");
+    } finally {
+      publishBtn.disabled = false;
+      renderShareModal();
+    }
+  }
+
+  async function revokeShareLink() {
+    const meta = readShareMeta();
+    if (!meta.shareId) return;
+    if (!confirm("確定要停用這條雲端分享連結嗎？原本的連結將會失效，朋友無法再打開。")) return;
+    const revokeBtn = document.getElementById("shareRevokeBtn");
+    revokeBtn.disabled = true;
+    try {
+      if (window.TripCloud && typeof window.TripCloud.revokeShare === "function") {
+        await window.TripCloud.revokeShare(meta.shareId);
+      }
+      writeShareMeta({ ownerName: meta.ownerName || "", includeBudget: Boolean(meta.includeBudget) });
+      lastGeneratedShareUrl = "";
+      lastGeneratedShareMode = "";
+      renderShareModal();
+      showToast("已停用分享連結");
+    } catch (err) {
+      console.warn("Revoke share failed:", err);
+      showToast("停用失敗，請確認網路或稍後再試");
+    } finally {
+      revokeBtn.disabled = false;
+    }
+  }
+
+  async function loadCloudShareIntoView(shareId) {
+    if (!shareView.active || shareView.shareId !== shareId) return;
+    if (!window.TripCloud || typeof window.TripCloud.loadShare !== "function") return;
+    try {
+      const data = await window.TripCloud.loadShare(shareId);
+      if (!shareView.active || shareView.shareId !== shareId) return;
+      if (!data || !data.stateJson) {
+        shareView.loading = false;
+        shareView.error = "找不到這份分享行程，可能已被建立者停用或連結有誤。";
+        renderShareBanner();
+        return;
+      }
+      const parsed = normalizeState(JSON.parse(data.stateJson));
+      if (!parsed) {
+        shareView.loading = false;
+        shareView.error = "這份分享資料格式無法讀取。";
+        renderShareBanner();
+        return;
+      }
+      state = buildShareSnapshot(parsed, data.includeBudget);
+      shareView.loading = false;
+      shareView.ownerName = data.ownerName || "";
+      shareView.includeBudget = Boolean(data.includeBudget);
+      shareView.updatedAt = data.updatedAt;
+      shareView.error = "";
+      if (!state.days.some((d) => d.id === activeDayId)) activeDayId = state.days[0]?.id || 1;
+      renderShareBanner();
+      if (isBudgetHiddenInShare() && activeView === "budget") activeView = "overview";
+      renderAll();
+      switchView(activeView, { freshScroll: true });
+    } catch (err) {
+      console.warn("Load cloud share failed:", err);
+      shareView.loading = false;
+      shareView.error =
+        err && err.code === "share-rules-needed"
+          ? "雲端分享尚未啟用公開讀取權限（請建立者發布最新 firestore.rules）。"
+          : "無法載入這份分享行程，請確認網路連線後重新整理。";
+      renderShareBanner();
+    }
+  }
+
+  async function initIncomingShare() {
+    const params = new URLSearchParams(location.search);
+    const cloudShareId = (params.get("share") || "").trim();
+    const hashMatch = /^#share=(.+)$/.exec(location.hash || "");
+
+    if (cloudShareId) {
+      shareView = {
+        active: true,
+        loading: true,
+        source: "cloud",
+        shareId: cloudShareId,
+        ownerName: "",
+        includeBudget: false,
+        updatedAt: null,
+        error: ""
+      };
+      // Hold neutral sanitized default in memory until cloud snapshot arrives
+      state = buildShareSnapshot(cloneDefault(), false);
+      renderShareBanner();
+      if (window.TripCloud && typeof window.TripCloud.loadShare === "function") {
+        loadCloudShareIntoView(cloudShareId);
+      }
+      return;
+    }
+
+    if (hashMatch) {
+      shareView = {
+        active: true,
+        loading: true,
+        source: "hash",
+        shareId: "",
+        ownerName: "",
+        includeBudget: false,
+        updatedAt: null,
+        error: ""
+      };
+      state = buildShareSnapshot(cloneDefault(), false);
+      renderShareBanner();
+      try {
+        const decoded = await decodeShareHash(hashMatch[1]);
+        if (!decoded) {
+          shareView.loading = false;
+          shareView.error = "這條分享連結不完整或格式有誤，請對方重新複製完整網址。";
+          renderShareBanner();
+          return;
+        }
+        state = decoded.state;
+        shareView.loading = false;
+        shareView.ownerName = decoded.ownerName;
+        shareView.includeBudget = decoded.includeBudget;
+        shareView.updatedAt = decoded.updatedAt;
+        shareView.error = "";
+        if (!state.days.some((d) => d.id === activeDayId)) activeDayId = state.days[0]?.id || 1;
+        renderShareBanner();
+        if (isBudgetHiddenInShare() && activeView === "budget") activeView = "overview";
+        renderAll();
+        switchView(activeView, { freshScroll: true });
+      } catch (err) {
+        console.warn("Decode share hash failed:", err);
+        shareView.loading = false;
+        shareView.error = "無法解析這條分享連結，請對方重新分享一次。";
+        renderShareBanner();
+      }
+    }
+  }
+
+  function clearShareUrl() {
+    try {
+      history.replaceState(null, "", location.pathname);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function saveSharedCopyToLocal() {
+    if (!shareView.active || shareView.loading || shareView.error) return;
+    let existingRaw = null;
+    try {
+      existingRaw = localStorage.getItem(STORAGE_KEY);
+    } catch {
+      /* ignore */
+    }
+    if (existingRaw) {
+      if (
+        !confirm(
+          "確定要將這份分享行程另存成你的行程嗎？\n你這台裝置原本的資料會自動備份在本機，不會直接遺失。"
+        )
+      ) {
+        return;
+      }
+      try {
+        localStorage.setItem(
+          BACKUP_KEY,
+          JSON.stringify({ reason: "replaced-by-shared-copy", savedAt: Date.now(), stateJson: existingRaw })
+        );
+      } catch {
+        /* ignore */
+      }
+    }
+
+    const copied = JSON.parse(JSON.stringify(state));
+    if (!shareView.includeBudget) {
+      copied.meta.budgetCapJpy = window.DEFAULT_TRIP_DATA.meta.budgetCapJpy;
+      copied.expenses = [];
+      copied.ledger = JSON.parse(JSON.stringify(window.DEFAULT_TRIP_DATA.ledger));
+    }
+
+    shareView = {
+      active: false,
+      loading: false,
+      source: "",
+      shareId: "",
+      ownerName: "",
+      includeBudget: false,
+      updatedAt: null,
+      error: ""
+    };
+    clearShareUrl();
+    state = normalizeState(copied) || cloneDefault();
+    if (!state.days.some((d) => d.id === activeDayId)) activeDayId = state.days[0]?.id || 1;
+    saveState();
+    renderShareBanner();
+    renderAll();
+    switchView(activeView, { freshScroll: true });
+    if (window.TripCloud && typeof window.TripCloud.resumePersonalSync === "function") {
+      window.TripCloud.resumePersonalSync();
+    }
+    showToast("已另存為你的行程，現在可以自由編輯");
+  }
+
+  function exitShareView() {
+    if (!shareView.active) return;
+    shareView = {
+      active: false,
+      loading: false,
+      source: "",
+      shareId: "",
+      ownerName: "",
+      includeBudget: false,
+      updatedAt: null,
+      error: ""
+    };
+    clearShareUrl();
+    state = loadState();
+    if (!state.days.some((d) => d.id === activeDayId)) activeDayId = state.days[0]?.id || 1;
+    renderShareBanner();
+    renderAll();
+    switchView(activeView, { freshScroll: true });
+    if (window.TripCloud && typeof window.TripCloud.resumePersonalSync === "function") {
+      window.TripCloud.resumePersonalSync();
+    }
+    showToast("已回到你的行程");
   }
 
   // ---------- Rendering: Checklist ----------
@@ -3364,6 +4018,9 @@
   }
 
   function switchView(viewId, options = {}) {
+    if (viewId === "budget" && isBudgetHiddenInShare()) {
+      viewId = "overview";
+    }
     if (activeView && activeView !== viewId) {
       scrollMemory[activeView] = { y: window.scrollY, t: Date.now() };
     }
@@ -3384,7 +4041,7 @@
     window.scrollTo({ top: restoreY || 0, behavior: "instant" });
     document.body.dataset.view = viewId;
     const fab = document.getElementById("ledgerFab");
-    if (fab) fab.hidden = viewId !== "budget";
+    if (fab) fab.hidden = viewId !== "budget" || shareView.active;
     if (viewId === "itinerary") {
       loadMapLibs();
       requestAnimationFrame(() => {
@@ -3418,6 +4075,7 @@
   }
 
   function renderAll() {
+    renderShareBanner();
     renderOverview();
     renderDayStrip();
     renderDayBanner();
@@ -3433,7 +4091,21 @@
 
   // ---------- Modals ----------
 
+  const READONLY_BLOCKED_MODALS = new Set([
+    "stopModal",
+    "logisticsModal",
+    "ledgerSheet",
+    "expenseModal",
+    "budgetCapModal",
+    "ledgerBudgetModal",
+    "cloudModal"
+  ]);
+
   function openModal(id) {
+    if (shareView.active && READONLY_BLOCKED_MODALS.has(id)) {
+      showToast("唯讀分享模式無法編輯，請先點「另存成我的行程」");
+      return;
+    }
     document.getElementById(id).classList.add("is-open");
     document.body.style.overflow = "hidden";
   }
@@ -3811,6 +4483,10 @@
         const day = getActiveDay();
 
         if (action === "toggle-stop") {
+          if (shareView.active) {
+            showToast("唯讀分享模式無法修改，可先「另存成我的行程」");
+            return;
+          }
           const stop = day.stops.find((s) => s.id === stopId);
           if (stop) {
             stop.done = !stop.done;
@@ -3830,6 +4506,7 @@
         } else if (action === "play-transit") {
           playLane(btn.parentElement.querySelector(".transit-lane"));
         } else if (action === "edit-stop-cost") {
+          if (shareView.active) return;
           openEditStopModal(stopId);
           const costInput = document.getElementById("stopCostInput");
           costInput.focus({ preventScroll: true });
@@ -4080,6 +4757,10 @@
     document.getElementById("checklistGrid").addEventListener("click", (e) => {
       const target = e.target.closest("[data-action]");
       if (!target) return;
+      if (shareView.active) {
+        showToast("唯讀分享模式無法修改，可先「另存成我的行程」");
+        return;
+      }
       const action = target.dataset.action;
       const id = target.dataset.checkId;
 
@@ -4104,6 +4785,7 @@
 
     document.getElementById("addChecklistForm").addEventListener("submit", (e) => {
       e.preventDefault();
+      if (shareView.active) return;
       const input = document.getElementById("checklistTextInput");
       const cat = document.getElementById("checklistCategoryInput").value;
       const text = input.value.trim();
@@ -4438,6 +5120,7 @@
     document.getElementById("ledgerExportCsvBtn").addEventListener("click", exportLedgerCsv);
 
     document.getElementById("ledgerMembers").addEventListener("click", (e) => {
+      if (shareView.active) return;
       const rename = e.target.closest('[data-action="rename-member"]');
       if (rename) {
         const member = getLedgerMembers().find((m) => m.id === rename.dataset.memberId);
@@ -4467,6 +5150,7 @@
 
     document.getElementById("ledgerMemberForm").addEventListener("submit", (e) => {
       e.preventDefault();
+      if (shareView.active) return;
       const input = document.getElementById("ledgerMemberInput");
       const name = input.value.trim().slice(0, 12);
       if (!name) return;
@@ -4538,6 +5222,28 @@
 
     [ledgerForm, expenseForm].forEach(bindTagField);
 
+    // Share Trip (Read-Only Link)
+    document.getElementById("shareBtn").addEventListener("click", openShareModal);
+    document.getElementById("sharePublishBtn").addEventListener("click", publishShareLink);
+    document.getElementById("shareRevokeBtn").addEventListener("click", revokeShareLink);
+    document.getElementById("shareCopyBtn").addEventListener("click", () => {
+      const url = document.getElementById("shareUrlInput").value;
+      copyShareText(url, "已複製分享連結");
+    });
+    document.getElementById("shareNativeBtn").addEventListener("click", () => {
+      const url = document.getElementById("shareUrlInput").value;
+      if (!url || typeof navigator.share !== "function") return;
+      navigator
+        .share({
+          title: state.meta.title || "東京、八日間。",
+          text: "分享我的東京 8 日自由行行程給你（免登入即可瀏覽）",
+          url
+        })
+        .catch(() => {});
+    });
+    document.getElementById("saveSharedTripBtn").addEventListener("click", saveSharedCopyToLocal);
+    document.getElementById("exitSharedTripBtn").addEventListener("click", exitShareView);
+
     // Cloud Sync (Firebase) — the actual work lives in cloud.js
     document.getElementById("cloudBtn").addEventListener("click", () => {
       renderCloudStatus();
@@ -4578,10 +5284,12 @@
     });
 
     document.getElementById("importJsonBtn").addEventListener("click", () => {
+      if (shareView.active) return;
       document.getElementById("importFileInput").click();
     });
 
     document.getElementById("importFileInput").addEventListener("change", (e) => {
+      if (shareView.active) return;
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
@@ -4607,6 +5315,7 @@
     });
 
     document.getElementById("resetDataBtn").addEventListener("click", () => {
+      if (shareView.active) return;
       if (!confirm("確定要重設為預設的東京 8 日行程嗎？這會覆蓋目前的自訂修改。")) {
         return;
       }
@@ -4638,8 +5347,17 @@
     getState() {
       return state;
     },
+    isShareView() {
+      return shareView.active;
+    },
+    onCloudReady() {
+      if (shareView.active && shareView.source === "cloud" && shareView.shareId) {
+        loadCloudShareIntoView(shareView.shareId);
+      }
+    },
     // Replace the whole state with one that came from the cloud.
     applyRemoteState(next) {
+      if (shareView.active) return false;
       const normalized = normalizeState(next);
       if (!normalized) return false;
       state = normalized;
@@ -4654,6 +5372,9 @@
     setCloudStatus(info) {
       cloudInfo = { ...info };
       renderCloudStatus();
+      if (document.getElementById("shareModal")?.classList.contains("is-open")) {
+        renderShareModal();
+      }
     },
     toast: showToast
   };
@@ -4668,6 +5389,7 @@
   const todayTripDayId = getTodayTripDayId();
   if (todayTripDayId) activeDayId = todayTripDayId;
   initTheme();
+  initIncomingShare();
   initLedgerSelects();
   renderAll();
   setSheetKind("expense");

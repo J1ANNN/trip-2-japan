@@ -10,5 +10,19 @@ service cloud.firestore {
       // allow read, write: if request.auth != null && request.auth.uid == uid
       //   && request.auth.token.email == "你的 Gmail";
     }
+
+    // 唯讀行程分享：持有連結者免登入即可讀取單筆文件（禁止列舉清單），
+    // 只有建立分享的登入者本人可以建立、更新或停用（刪除）。
+    match /shares/{shareId} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.auth != null
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if request.auth != null
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow delete: if request.auth != null
+        && resource.data.ownerUid == request.auth.uid;
+    }
   }
 }

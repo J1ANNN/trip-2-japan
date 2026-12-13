@@ -7998,3 +7998,248 @@ body:not([data-view="overview"]):not([data-view="itinerary"]) #openAddStopNavBtn
     transform: scale(0.8);
   }
 }
+
+/* ==========================================================================
+   Read-Only Trip Sharing (Banner, Modal, and View Guards)
+   ========================================================================== */
+
+.share-banner {
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  padding: 12px 0;
+}
+
+.share-banner-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+}
+
+.share-banner-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.share-banner-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft, rgba(166, 61, 38, 0.12));
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin-top: 2px;
+}
+
+.share-banner-text {
+  min-width: 0;
+}
+
+.share-banner-title {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.share-banner-meta {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin-top: 2px;
+}
+
+.share-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-sm {
+  min-height: 34px;
+  padding: 6px 13px;
+  font-size: 13px;
+}
+
+/* Share Modal */
+.share-sheet {
+  max-width: 480px;
+}
+
+.share-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.share-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+  cursor: pointer;
+}
+
+.share-toggle-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.share-toggle-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.share-toggle-hint {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.switch-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.share-link-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+}
+
+.share-link-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.share-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-control);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.share-link-meta {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.share-url-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.share-url-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.share-link-subactions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.share-notice {
+  font-size: 13px;
+  line-height: 1.65;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-control);
+  color: var(--text-secondary);
+}
+
+/* Read-only share mode: hide edit/create/delete UI cleanly */
+body.is-share-view #openAddStopNavBtn,
+body.is-share-view #cloudBtn,
+body.is-share-view #editLogisticsBtn,
+body.is-share-view [data-action="edit-stop"],
+body.is-share-view [data-action="add-stop"],
+body.is-share-view #ledgerFab,
+body.is-share-view #editBudgetCapBtn,
+body.is-share-view #addExpenseBtn,
+body.is-share-view #ledgerAddSettleBtn,
+body.is-share-view #ledgerMemberForm,
+body.is-share-view .ledger-settle-btn,
+body.is-share-view [data-action="remove-member"],
+body.is-share-view #addChecklistForm,
+body.is-share-view .check-delete,
+body.is-share-view #importJsonBtn,
+body.is-share-view #resetDataBtn {
+  display: none !important;
+}
+
+body.is-share-view [data-action="toggle-stop"],
+body.is-share-view [data-action="toggle-check"],
+body.is-share-view [data-action="edit-stop-cost"],
+body.is-share-view [data-action="rename-member"] {
+  cursor: default;
+}
+
+body.is-share-no-budget .nav-link[data-view="budget"],
+body.is-share-no-budget #mobileTabbar .tab-item[data-tab="budget"],
+body.is-share-no-budget #metricBudgetItem,
+body.is-share-no-budget [data-jump-tab="budget"] {
+  display: none !important;
+}
+
+@media (min-width: 769px) {
+  body.is-share-no-budget .hero-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  body.is-share-no-budget .mobile-tabbar {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .share-banner {
+    padding: 10px 0;
+  }
+
+  .share-banner-actions {
+    width: 100%;
+  }
+
+  .share-banner-actions .btn {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+}
+

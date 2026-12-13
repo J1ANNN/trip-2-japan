@@ -538,7 +538,107 @@ async function main() {
     tripApp.toast("已登出，資料仍保留在這台裝置");
   }
 
-  window.TripCloud = { signIn, signOut, push, reconnect };
+  function makeShareId() {
+    const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+    const bytes = new Uint8Array(10);
+    if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
+  }
+
+  async function publishShare({ stateJson, ownerName = "", includeBudget = false, existingShareId = "" }) {
+    const user = auth.currentUser;
+    if (!user) {
+      throw Object.assign(new Error("not signed in"), { code: "auth-required" });
+    }
+    const shareId = /^[a-z0-9_-]{6,32}$/i.test(existingShareId) ? existingShareId : makeShareId();
+    const ref = fs.doc(db, "shares", shareId);
+    try {
+      await withTimeout(
+        fs.setDoc(ref, {
+          ownerUid: user.uid,
+          ownerName: String(ownerName || user.displayName || "").trim().slice(0, 24),
+          includeBudget: Boolean(includeBudget),
+          stateJson: String(stateJson || ""),
+          updatedAt: fs.serverTimestamp(),
+          schema: 1
+        }),
+        PROBE_TIMEOUT_MS
+      );
+      return { shareId, updatedAt: Date.now() };
+    } catch (err) {
+      const code = (err && err.code) || "";
+      if (code === "permission-denied") {
+        throw Object.assign(new Error("shares rule missing"), { code: "share-rules-needed" });
+      }
+      throw err;
+    }
+  }
+
+  async function revokeShare(shareId) {
+    const user = auth.currentUser;
+    if (!user || !shareId) return false;
+    const ref = fs.doc(db, "shares", shareId);
+    await withTimeout(fs.deleteDoc(ref), PROBE_TIMEOUT_MS);
+    return true;
+  }
+
+  async function loadShare(shareId) {
+    if (!/^[a-z0-9_-]{6,32}$/i.test(shareId || "")) return null;
+    const ref = fs.doc(db, "shares", shareId);
+    let snap;
+    try {
+      snap = await withTimeout(fs.getDocFromServer(ref), PROBE_TIMEOUT_MS);
+    } catch (err) {
+      const code = (err && err.code) || "";
+      if (code === "permission-denied") {
+        throw Object.assign(new Error("shares rule missing"), { code: "share-rules-needed" });
+      }
+      // Fall back to cached/default read if server timed out or offline
+      snap = await fs.getDoc(ref);
+    }
+    if (!snap || !snap.exists()) return null;
+    const updated = snap.get("updatedAt");
+    return {
+      shareId,
+      ownerName: snap.get("ownerName") || "",
+      includeBudget: Boolean(snap.get("includeBudget")),
+      stateJson: snap.get("stateJson") || "",
+      updatedAt: updated && typeof updated.toMillis === "function" ? updated.toMillis() : null
+    };
+  }
+
+  function resumePersonalSync() {
+    if (tripApp.isShareView && tripApp.isShareView()) return;
+    const user = auth.currentUser;
+    if (!user) {
+      setStatus("signed-out", { user: null, lastSyncedAt: null });
+      return;
+    }
+    if (docRef && currentUid === user.uid) return;
+    const meta = readMeta();
+    setStatus("connecting", {
+      user: pickUser(user),
+      message: "",
+      lastSyncedAt: meta.uid === user.uid && meta.at ? meta.at : null
+    });
+    listen(user);
+  }
+
+  window.TripCloud = {
+    signIn,
+    signOut,
+    push,
+    reconnect,
+    publishShare,
+    revokeShare,
+    loadShare,
+    resumePersonalSync,
+    isSignedIn: () => Boolean(auth.currentUser)
+  };
 
   window.addEventListener("online", () => {
     if (docRef && status.status === "offline") setWaiting(pushTimer || pendingState ? "syncing" : "connecting");
@@ -575,6 +675,12 @@ async function main() {
       return;
     }
     const meta = readMeta();
+    // While viewing someone else's read-only shared link, keep personal sync
+    // paused so local/cloud personal data is never mixed with the shared trip.
+    if (tripApp.isShareView && tripApp.isShareView()) {
+      setStatus("signed-out", { user: pickUser(user), lastSyncedAt: meta.uid === user.uid && meta.at ? meta.at : null });
+      return;
+    }
     setStatus("connecting", {
       user: pickUser(user),
       message: "",
@@ -582,6 +688,10 @@ async function main() {
     });
     listen(user);
   });
+
+  if (typeof tripApp.onCloudReady === "function") {
+    tripApp.onCloudReady();
+  }
 }
 
 main().catch((err) => {
