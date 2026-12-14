@@ -1961,6 +1961,16 @@
 
   // ---------- Rendering: Budget & Converter ----------
 
+  // Collapsed card summaries (收折時的摘要)
+  function updateConverterPeek() {
+    const el = document.getElementById("converterPeek");
+    if (!el) return;
+    const rate = Number(state.meta.exchangeRate) || 0;
+    const jpy = Number(document.getElementById("jpyInput").value) || 0;
+    const twd = Number(document.getElementById("twdInput").value) || 0;
+    el.textContent = `1 JPY = ${rate} TWD · ${formatJpy(jpy)} ≈ NT$${Math.round(twd).toLocaleString("en-US")}`;
+  }
+
   function syncConverterFromJpy() {
     const jpyInput = document.getElementById("jpyInput");
     const twdInput = document.getElementById("twdInput");
@@ -1976,6 +1986,7 @@
     document.getElementById("effectiveJpyHint").textContent = taxFree
       ? `退稅後約 ${formatJpy(effectiveJpy)}`
       : "";
+    updateConverterPeek();
   }
 
   function syncConverterFromTwd() {
@@ -1992,6 +2003,7 @@
     document.getElementById("effectiveJpyHint").textContent = taxFree
       ? `退稅後約 ${formatJpy(baseJpy)}`
       : "";
+    updateConverterPeek();
   }
 
   function renderBudget() {
@@ -2009,6 +2021,14 @@
     const bar = document.getElementById("budgetProgressBar");
     bar.style.width = `${ratio}%`;
     bar.classList.toggle("is-over", grandTotalJpy > cap);
+
+    const peek = document.getElementById("budgetPeek");
+    if (peek) {
+      const over = grandTotalJpy > cap;
+      peek.innerHTML = `
+        <span>${formatJpy(grandTotalJpy)} / 上限 ${formatJpy(cap)} · <span class="${over ? "is-over" : ""}">${over ? `超出 ${formatJpy(grandTotalJpy - cap)}` : `${Math.round((grandTotalJpy / cap) * 100)}%`}</span></span>
+        <span class="peek-bar${over ? " is-over" : ""}" aria-hidden="true"><span style="width: ${ratio}%"></span></span>`;
+    }
 
     const list = document.getElementById("expenseList");
     const itineraryRow = `
@@ -5912,6 +5932,32 @@
         }
         selectStop(stopId, { panMap: true, scrollToTimeline: false });
       }
+    });
+
+    // 匯率 / 預算 cards fold like the 實用資訊 cards and remember their state
+    const FOLD_CARDS_KEY = "trip2japan_fold_cards_v1";
+    let foldCardsOpen = {};
+    try {
+      foldCardsOpen = JSON.parse(localStorage.getItem(FOLD_CARDS_KEY)) || {};
+    } catch {
+      foldCardsOpen = {};
+    }
+    const setFoldCard = (card, open) => {
+      card.classList.toggle("is-collapsed", !open);
+      card.querySelector(".ess-toggle").setAttribute("aria-expanded", String(open));
+    };
+    document.querySelectorAll("[data-fold-card]").forEach((card) => {
+      setFoldCard(card, Boolean(foldCardsOpen[card.dataset.foldCard]));
+      card.querySelector(".ess-toggle").addEventListener("click", () => {
+        const open = card.classList.contains("is-collapsed");
+        setFoldCard(card, open);
+        foldCardsOpen[card.dataset.foldCard] = open;
+        try {
+          localStorage.setItem(FOLD_CARDS_KEY, JSON.stringify(foldCardsOpen));
+        } catch {
+          /* private mode: state just resets next visit */
+        }
+      });
     });
 
     // Point-to-point directions

@@ -9238,3 +9238,88 @@ body.is-share-no-budget [data-jump-tab="budget"] {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* 匯率 / 預算 cards: fold like the 實用資訊 cards (.ess-toggle / .ess-collapse) */
+.surface-card.fold-card {
+  padding: 0;
+  overflow: hidden;
+  align-self: start;
+}
+
+.fold-card:not(.is-collapsed) .ess-chevron {
+  transform: rotate(180deg);
+  color: var(--text-primary);
+}
+
+.fold-card.is-collapsed .ess-collapse {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fold-card.is-collapsed .ess-collapse-inner {
+  padding-bottom: 0;
+}
+
+.fold-card .ess-collapse-inner {
+  padding: 0 28px 26px;
+}
+
+/* Collapsed: a one-line summary replaces the description */
+.fold-card .fold-peek {
+  display: none;
+}
+
+.fold-card.is-collapsed .fold-peek {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+.fold-card.is-collapsed .fold-desc {
+  display: none;
+}
+
+.fold-peek .is-over {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.peek-bar {
+  display: block;
+  width: 100%;
+  max-width: 240px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bg-control);
+  overflow: hidden;
+}
+
+.peek-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--text-secondary);
+}
+
+.peek-bar.is-over > span {
+  background: var(--red);
+}
+
+/* 調整上限 now sits next to the cap inside the card */
+.budget-cap-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.budget-cap-wrap .btn-ghost {
+  padding: 4px 8px;
+}
+
+@media (max-width: 768px) {
+  .fold-card .ess-collapse-inner {
+    padding: 0 20px 20px;
+  }
+}
