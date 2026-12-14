@@ -7423,8 +7423,8 @@ button.ledger-day-head:hover .ledger-day-date {
   box-shadow: 0 6px 20px -16px rgba(40, 30, 15, 0.35);
 }
 
-/* The "新增行程" button belongs to the trip pages only */
-body:not([data-view="overview"]):not([data-view="itinerary"]) #openAddStopNavBtn {
+/* The "新增行程" (+) button belongs to the itinerary page only */
+body:not([data-view="itinerary"]) #openAddStopNavBtn {
   display: none;
 }
 
