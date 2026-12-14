@@ -1,8 +1,8 @@
 /* ==========================================================================
-   Tokyo 8 Days — Offline-First Service Worker
+   Tokyo 8 Days — Service Worker (network-first code, offline fallback)
    ========================================================================== */
 
-const CACHE_NAME = "tokyo-8-days-v64";
+const CACHE_NAME = "tokyo-8-days-v65";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -101,6 +101,18 @@ self.addEventListener("fetch", (event) => {
   // always straight to the network, never cached.
   if (url.pathname.startsWith("/__/")) return;
 
+  // Page, scripts, styles and data: network first, so after a deploy the page and
+  // its scripts always arrive as one matching set (a stale app.js next to a fresh
+  // index.html left new buttons without their handlers). On a weak signal (subway)
+  // or offline, fall back to the cached copy after a short wait.
+  const isNavigation = event.request.mode === "navigate";
+  const isCode = isNavigation || url.pathname.endsWith("/") || /\.(?:html|js|css|json)$/.test(url.pathname);
+  if (isCode) {
+    event.respondWith(networkFirst(event.request, url, isNavigation));
+    return;
+  }
+
+  // Images and other assets rarely change: cached copy first, refreshed in the background.
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const fetchPromise = fetch(event.request)
@@ -117,3 +129,30 @@ self.addEventListener("fetch", (event) => {
     })
   );
 });
+
+const NETWORK_TIMEOUT_MS = 4000;
+
+async function networkFirst(request, url, isNavigation) {
+  const cache = await caches.open(CACHE_NAME);
+  // "no-cache" makes the browser revalidate instead of reusing its own HTTP
+  // cache (a CDN in front, like GitHub Pages', may still serve its copy briefly).
+  const network = fetch(url.href, { cache: "no-cache", credentials: "same-origin" }).then((response) => {
+    if (response && response.status === 200) cache.put(request, response.clone());
+    return response;
+  });
+  // Share links carry ?query on the page URL: any cached copy of the page will do offline.
+  const cached =
+    (await cache.match(request, { ignoreSearch: isNavigation })) ||
+    (isNavigation ? await cache.match("./index.html") : undefined);
+
+  if (!cached) {
+    try {
+      return await network;
+    } catch {
+      return Response.error();
+    }
+  }
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(null), NETWORK_TIMEOUT_MS));
+  const fresh = await Promise.race([network.catch(() => null), timeout]);
+  return fresh && fresh.ok ? fresh : cached;
+}
