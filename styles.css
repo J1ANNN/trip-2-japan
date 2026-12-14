@@ -2421,7 +2421,7 @@ textarea.input-field {
     bottom: 0;
     z-index: 200;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     background: var(--bg-glass);
     backdrop-filter: saturate(180%) blur(24px);
     -webkit-backdrop-filter: saturate(180%) blur(24px);
@@ -8227,7 +8227,7 @@ body.is-share-no-budget [data-jump-tab="budget"] {
 
 @media (max-width: 768px) {
   body.is-share-no-budget .mobile-tabbar {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
   }
 
   .share-banner {
@@ -8388,5 +8388,194 @@ body.is-share-no-budget [data-jump-tab="budget"] {
     transition: none;
   }
 }
+
+/* ==========================================================================
+   Transit & Timetable Lookup Guide Page
+   ========================================================================== */
+
+.transit-lookup-card {
+  margin-bottom: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.transit-lookup-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1.3fr) minmax(0, 0.9fr) minmax(0, 0.75fr);
+  gap: 12px;
+  align-items: end;
+}
+
+.transit-swap-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  margin-bottom: 1px;
+}
+
+.transit-swap-btn:hover {
+  background: var(--bg-control-hover);
+}
+
+.transit-lookup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.transit-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.transit-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  padding: 20px 22px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: transform 0.2s var(--ease-apple), box-shadow 0.2s var(--ease-apple);
+}
+
+.transit-card:hover {
+  box-shadow: var(--shadow-card-hover);
+}
+
+.transit-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.transit-day-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-control);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+
+.transit-badge {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.transit-badge.is-booking {
+  background: var(--orange-soft);
+  color: var(--orange);
+}
+
+.transit-card-title {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.transit-card-line {
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.transit-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.transit-card-actions {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.transit-action-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  text-decoration: none;
+  background: var(--bg-control);
+  color: var(--text-primary);
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.16s var(--ease-apple), color 0.16s var(--ease-apple);
+}
+
+.transit-action-link:hover {
+  background: var(--bg-control-hover);
+}
+
+.transit-action-link.is-primary {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.transit-action-link.is-primary:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+@media (max-width: 900px) {
+  .transit-lookup-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .transit-swap-btn {
+    grid-column: span 2;
+    justify-self: start;
+    width: auto;
+    height: 34px;
+    padding: 0 14px;
+    border-radius: var(--radius-pill);
+  }
+
+  .transit-guide-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .transit-lookup-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .transit-swap-btn {
+    grid-column: span 1;
+  }
+
+  .transit-lookup-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
 
 

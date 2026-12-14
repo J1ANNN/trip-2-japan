@@ -49,6 +49,7 @@
       <nav class="nav-links" aria-label="主要導覽" role="tablist">
         <button type="button" class="nav-link is-active" data-view="overview" role="tab" aria-selected="true">總覽</button>
         <button type="button" class="nav-link" data-view="itinerary" role="tab" aria-selected="false">每日行程</button>
+        <button type="button" class="nav-link" data-view="transit" role="tab" aria-selected="false">交通班次</button>
         <button type="button" class="nav-link" data-view="budget" role="tab" aria-selected="false">旅費記帳</button>
         <button type="button" class="nav-link" data-view="checklist" role="tab" aria-selected="false">行前清單</button>
         <button type="button" class="nav-link" data-view="essentials" role="tab" aria-selected="false">實用資訊</button>
@@ -295,6 +296,86 @@
             </aside>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- Transit & Timetable Lookup Guide Section -->
+    <section id="transit" class="section section-subtle">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <p class="section-kicker">Transit &amp; Timetables</p>
+            <h2 class="section-title">交通班次查詢導覽</h2>
+            <p class="section-desc">整合八天旅程的機場快線、高速巴士、近郊鐵道與市區地鐵，一鍵開啟官方時刻表、Yahoo! 乗換案内或 Google Maps 即時班次。</p>
+          </div>
+        </div>
+
+        <!-- Instant Route & Schedule Lookup Card -->
+        <div class="surface-card transit-lookup-card">
+          <div class="transit-lookup-head">
+            <div>
+              <h3 class="card-title">即時班次快速查詢</h3>
+              <p class="card-subtitle">選擇旅程站點與預計出發日期時間，直接跳轉即時時刻表（支援 Google Maps 與 Yahoo! 乗換案内）。</p>
+            </div>
+          </div>
+
+          <div class="transit-lookup-grid">
+            <div class="field">
+              <label for="transitFromSelect">出發站</label>
+              <select id="transitFromSelect" class="input"></select>
+            </div>
+
+            <button id="transitSwapBtn" class="icon-btn transit-swap-btn" type="button" aria-label="互換起訖站" title="互換起訖站">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="17 1 21 5 17 9"></polyline>
+                <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                <polyline points="7 23 3 19 7 15"></polyline>
+                <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+              </svg>
+            </button>
+
+            <div class="field">
+              <label for="transitToSelect">抵達站</label>
+              <select id="transitToSelect" class="input"></select>
+            </div>
+
+            <div class="field">
+              <label for="transitDateInput">出發日期</label>
+              <input id="transitDateInput" class="input tabular" type="date" value="2027-01-06" />
+            </div>
+
+            <div class="field">
+              <label for="transitTimeInput">出發時間</label>
+              <input id="transitTimeInput" class="input tabular" type="time" value="09:00" />
+            </div>
+          </div>
+
+          <div class="transit-lookup-actions">
+            <a id="transitYahooBtn" class="btn btn-primary" href="#" target="_blank" rel="noopener noreferrer">
+              Yahoo! 乗換案内查班次 ↗
+            </a>
+            <a id="transitGmapsBtn" class="btn btn-secondary" href="#" target="_blank" rel="noopener noreferrer">
+              Google Maps 路線時刻 ↗
+            </a>
+            <a class="btn btn-ghost" href="https://japantravel.navitime.com/zh-tw/area/jp/route/" target="_blank" rel="noopener noreferrer">
+              NAVITIME 繁中轉乘 ↗
+            </a>
+          </div>
+        </div>
+
+        <!-- Transit Filter Pills -->
+        <div class="toolbar">
+          <div id="transitFilter" class="filter-pills" role="group" aria-label="依交通類型篩選">
+            <button class="filter-pill is-active" type="button" data-transit-filter="all">全部路段</button>
+            <button class="filter-pill" type="button" data-transit-filter="booking">需預約訂票</button>
+            <button class="filter-pill" type="button" data-transit-filter="airport">機場往返</button>
+            <button class="filter-pill" type="button" data-transit-filter="fuji">河口湖・近郊</button>
+            <button class="filter-pill" type="button" data-transit-filter="city">東京市區</button>
+          </div>
+        </div>
+
+        <!-- 8-Day Transit Guide Cards -->
+        <div id="transitGuideGrid" class="transit-guide-grid"></div>
       </div>
     </section>
 
@@ -1361,6 +1442,17 @@
         <line x1="3" y1="10" x2="21" y2="10"></line>
       </svg>
       <span>行程</span>
+    </button>
+    <button class="tab-item" type="button" data-tab="transit" aria-label="交通班次">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="4" y="3" width="16" height="15" rx="3"></rect>
+        <path d="M4 11h16"></path>
+        <circle cx="8.5" cy="14.5" r="1"></circle>
+        <circle cx="15.5" cy="14.5" r="1"></circle>
+        <path d="M8 18l-2 3"></path>
+        <path d="M16 18l2 3"></path>
+      </svg>
+      <span>交通</span>
     </button>
     <button class="tab-item" type="button" data-tab="budget" aria-label="記帳與匯率">
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">

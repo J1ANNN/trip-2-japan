@@ -4074,6 +4074,133 @@
     openModal("phraseModal");
   }
 
+  // ---------- Rendering: Transit & Timetable Lookup ----------
+
+  let activeTransitFilter = "all";
+
+  function buildYahooTransitUrl(fromJp, toJp, dateStr, timeStr) {
+    const params = new URLSearchParams({
+      from: fromJp,
+      to: toJp,
+      type: "1"
+    });
+    if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      const [y, m, d] = dateStr.split("-");
+      params.set("y", y);
+      params.set("m", m);
+      params.set("d", d);
+    }
+    if (timeStr && /^\d{2}:\d{2}$/.test(timeStr)) {
+      const [hh, mm] = timeStr.split(":");
+      params.set("hh", hh);
+      params.set("m1", mm[0]);
+      params.set("m2", mm[1]);
+    }
+    return `https://transit.yahoo.co.jp/search/result?${params.toString()}`;
+  }
+
+  function buildGmapsTransitUrl(fromGmaps, toGmaps) {
+    return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(fromGmaps)}&destination=${encodeURIComponent(toGmaps)}&travelmode=transit`;
+  }
+
+  function updateTransitLookupLinks() {
+    const fromSelect = document.getElementById("transitFromSelect");
+    const toSelect = document.getElementById("transitToSelect");
+    const dateInput = document.getElementById("transitDateInput");
+    const timeInput = document.getElementById("transitTimeInput");
+    const yahooBtn = document.getElementById("transitYahooBtn");
+    const gmapsBtn = document.getElementById("transitGmapsBtn");
+    if (!fromSelect || !toSelect || !yahooBtn || !gmapsBtn) return;
+
+    const stations = window.DEFAULT_TRIP_DATA.transitStations || [];
+    const fromSt = stations.find((s) => s.id === fromSelect.value) || stations[0];
+    const toSt = stations.find((s) => s.id === toSelect.value) || stations[1] || stations[0];
+    if (!fromSt || !toSt) return;
+
+    yahooBtn.href = buildYahooTransitUrl(
+      fromSt.jp,
+      toSt.jp,
+      dateInput ? dateInput.value : "",
+      timeInput ? timeInput.value : ""
+    );
+    gmapsBtn.href = buildGmapsTransitUrl(fromSt.gmaps, toSt.gmaps);
+  }
+
+  function initTransitLookup() {
+    const fromSelect = document.getElementById("transitFromSelect");
+    const toSelect = document.getElementById("transitToSelect");
+    if (!fromSelect || !toSelect) return;
+
+    const stations = window.DEFAULT_TRIP_DATA.transitStations || [];
+    if (!fromSelect.options.length && stations.length) {
+      const optsHtml = stations
+        .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.label)}</option>`)
+        .join("");
+      fromSelect.innerHTML = optsHtml;
+      toSelect.innerHTML = optsHtml;
+      fromSelect.value = "nrt2";
+      toSelect.value = "shinjuku";
+    }
+    updateTransitLookupLinks();
+  }
+
+  function renderTransitGuide() {
+    const grid = document.getElementById("transitGuideGrid");
+    if (!grid) return;
+
+    const routes = window.DEFAULT_TRIP_DATA.transitGuide || [];
+    const filtered = routes.filter((r) => {
+      if (activeTransitFilter === "all") return true;
+      if (activeTransitFilter === "booking") return Boolean(r.needsBooking);
+      return r.group === activeTransitFilter;
+    });
+
+    if (!filtered.length) {
+      grid.innerHTML = `<div class="empty-state">找不到符合條件的交通路段。</div>`;
+      return;
+    }
+
+    grid.innerHTML = filtered
+      .map((r) => {
+        const yahooUrl = buildYahooTransitUrl(r.fromJp, r.toJp);
+        const gmapsUrl = buildGmapsTransitUrl(r.fromGmaps, r.toGmaps);
+        return `
+          <article class="transit-card">
+            <div class="transit-card-top">
+              <span class="transit-day-pill">Day ${r.dayId} · ${escapeHtml(r.date)}</span>
+              <span class="transit-badge${r.needsBooking ? " is-booking" : ""}">${escapeHtml(r.badge)}</span>
+            </div>
+            <div>
+              <h3 class="transit-card-title">${escapeHtml(r.title)}</h3>
+              <p class="transit-card-line">${escapeHtml(r.line)}</p>
+            </div>
+            <div class="transit-card-meta">
+              <span>車程 ${escapeHtml(r.duration)}</span>
+              <span>車資 ${escapeHtml(r.fare)}</span>
+            </div>
+            ${renderStopNotesHtml(r.note)}
+            <div class="transit-card-actions">
+              <a class="transit-action-link is-primary" href="${yahooUrl}" target="_blank" rel="noopener noreferrer">
+                Yahoo! 查班次 ↗
+              </a>
+              <a class="transit-action-link" href="${gmapsUrl}" target="_blank" rel="noopener noreferrer">
+                Google Maps ↗
+              </a>
+              ${
+                r.officialUrl
+                  ? `<a class="transit-action-link" href="${escapeHtml(r.officialUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(r.officialLabel || "官方時刻表")} ↗</a>`
+                  : ""
+              }
+              <button class="transit-action-link" type="button" data-jump-day="${r.dayId}">
+                查看 Day ${r.dayId}
+              </button>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
   function renderAll() {
     renderShareBanner();
     renderOverview();
@@ -4081,6 +4208,8 @@
     renderDayBanner();
     renderTimeline();
     renderDayPager();
+    initTransitLookup();
+    renderTransitGuide();
     renderBudget();
     renderLedger();
     syncConverterFromJpy();
@@ -4249,6 +4378,55 @@
     document.querySelectorAll("[data-jump-tab]").forEach((btn) => {
       btn.addEventListener("click", () => navigateTo(btn.dataset.jumpTab, { force: true }));
     });
+
+    // Transit & Timetable Lookup Controls
+    ["transitFromSelect", "transitToSelect", "transitDateInput", "transitTimeInput"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener("change", updateTransitLookupLinks);
+        el.addEventListener("input", updateTransitLookupLinks);
+      }
+    });
+
+    const transitSwapBtn = document.getElementById("transitSwapBtn");
+    if (transitSwapBtn) {
+      transitSwapBtn.addEventListener("click", () => {
+        const fromSel = document.getElementById("transitFromSelect");
+        const toSel = document.getElementById("transitToSelect");
+        if (!fromSel || !toSel) return;
+        const tmp = fromSel.value;
+        fromSel.value = toSel.value;
+        toSel.value = tmp;
+        updateTransitLookupLinks();
+      });
+    }
+
+    const transitFilter = document.getElementById("transitFilter");
+    if (transitFilter) {
+      transitFilter.addEventListener("click", (e) => {
+        const btn = e.target.closest(".filter-pill[data-transit-filter]");
+        if (!btn) return;
+        activeTransitFilter = btn.dataset.transitFilter;
+        transitFilter.querySelectorAll(".filter-pill").forEach((el) => {
+          el.classList.toggle("is-active", el === btn);
+        });
+        renderTransitGuide();
+      });
+    }
+
+    const transitGuideGrid = document.getElementById("transitGuideGrid");
+    if (transitGuideGrid) {
+      transitGuideGrid.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-jump-day]");
+        if (!btn) return;
+        activeDayId = Number(btn.dataset.jumpDay);
+        renderDayStrip();
+        renderDayBanner();
+        renderTimeline();
+        renderDayPager();
+        navigateTo("itinerary", { force: true });
+      });
+    }
 
     const overviewDaysList = document.getElementById("overviewDaysList");
     if (overviewDaysList) {
