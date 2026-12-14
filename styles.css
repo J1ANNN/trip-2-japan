@@ -8846,6 +8846,55 @@ body.is-share-no-budget [data-jump-tab="budget"] {
   }
 }
 
+/* Clickable Overview Metrics */
+.metric-item-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: opacity 0.16s var(--ease-apple), transform 0.16s var(--ease-apple);
+}
+
+.metric-item-btn .metric-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: color 0.16s var(--ease-apple);
+}
+
+.metric-item-btn .metric-label::after {
+  content: "→";
+  font-size: 11px;
+  letter-spacing: 0;
+  opacity: 0.4;
+  transition: opacity 0.16s var(--ease-apple), transform 0.16s var(--ease-apple);
+}
+
+.metric-item-btn:hover .metric-label,
+.metric-item-btn:focus-visible .metric-label {
+  color: var(--accent);
+}
+
+.metric-item-btn:hover .metric-label::after,
+.metric-item-btn:focus-visible .metric-label::after {
+  opacity: 1;
+  transform: translateX(2px);
+}
+
+.metric-item-btn:active {
+  opacity: 0.72;
+}
+
+.metric-item-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+
 
 
 
