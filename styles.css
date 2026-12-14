@@ -7,6 +7,7 @@
    Warm paper whites, ink blacks, and a single lacquer-vermilion accent.
    -------------------------------------------------------------------------- */
 :root {
+  color-scheme: light;
   /* Light Palette (Washi paper) */
   /* Ledger category colors (validated: CVD-safe neighbors, light & dark) */
   --cat-food: #d0702a;
@@ -79,6 +80,7 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --cat-food: #cf7636;
   --cat-transit: #5383d0;
   --cat-shop: #1d9b72;
@@ -4576,56 +4578,38 @@ body {
 .ledger-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 24px;
-  padding-top: 16px;
+  justify-content: flex-end;
+  margin-top: 20px;
+  padding-top: 12px;
   border-top: 1px solid var(--border-hairline);
 }
 
 .ledger-footer.is-empty {
-  opacity: 0.72;
-}
-
-.ledger-footer-hint {
-  font-size: 12px;
-  color: var(--text-tertiary);
-}
-
-.ledger-footer-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin-left: auto;
+  opacity: 0.65;
 }
 
 .btn-excel {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 12px 6px 9px;
-  border-radius: var(--radius-pill);
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border-hairline);
   background: var(--bg-page);
-  color: var(--text-secondary);
-  font-family: var(--font-sans);
-  font-size: 12.5px;
-  font-weight: 500;
-  line-height: 1;
   cursor: pointer;
   transition: background-color 0.2s var(--ease-apple), border-color 0.2s var(--ease-apple),
-    color 0.2s var(--ease-apple), transform 0.15s var(--ease-apple);
+    transform 0.15s var(--ease-apple);
 }
 
 .btn-excel:hover {
   background: var(--green-soft);
-  border-color: rgba(63, 107, 78, 0.35);
-  color: var(--text-primary);
+  border-color: rgba(33, 163, 102, 0.4);
 }
 
 .btn-excel:active {
-  transform: scale(0.98);
+  transform: scale(0.95);
 }
 
 .btn-excel:focus-visible {
@@ -4634,37 +4618,7 @@ body {
 }
 
 .excel-icon {
-  flex: 0 0 auto;
   display: block;
-}
-
-.excel-icon-badge {
-  fill: #217346;
-}
-
-[data-theme="dark"] .excel-icon-badge {
-  fill: #339961;
-}
-
-[data-theme="dark"] .btn-excel:hover {
-  border-color: rgba(127, 178, 143, 0.4);
-}
-
-.ledger-csv-link {
-  border: none;
-  background: transparent;
-  padding: 4px 6px;
-  font-family: var(--font-sans);
-  font-size: 12px;
-  color: var(--text-tertiary);
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-  transition: color 0.2s var(--ease-apple), background-color 0.2s var(--ease-apple);
-}
-
-.ledger-csv-link:hover {
-  color: var(--text-primary);
-  background: var(--bg-control);
 }
 
 @media (max-width: 960px) {
@@ -4959,21 +4913,36 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
+  flex-wrap: wrap;
   margin-bottom: 10px;
 }
 
 .day-budget-nav {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
   flex-wrap: wrap;
 }
 
-.day-budget-nav .icon-btn {
+.day-budget-stepper {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+.day-budget-edit {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.day-budget-nav .icon-btn,
+.day-budget-stepper .icon-btn {
   width: 30px;
   height: 30px;
+  flex-shrink: 0;
 }
 
 .day-budget-date {
@@ -4983,6 +4952,67 @@ body {
   letter-spacing: 0.04em;
   padding: 0 4px;
   white-space: nowrap;
+}
+
+.day-budget-date-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: background-color 0.2s var(--ease-apple);
+}
+
+.day-budget-date-picker:hover {
+  background: var(--bg-control);
+}
+
+.day-budget-date-picker:focus-within {
+  background: var(--bg-control);
+  outline: 2px solid var(--border-strong);
+  outline-offset: 1px;
+}
+
+.day-budget-cal-icon {
+  flex: 0 0 auto;
+  color: var(--text-tertiary);
+  transition: color 0.2s var(--ease-apple);
+}
+
+.day-budget-date-picker:hover .day-budget-cal-icon {
+  color: var(--text-secondary);
+}
+
+.day-budget-date-text {
+  display: inline-flex;
+  align-items: center;
+}
+
+.day-budget-date-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  border: 0;
+  background: transparent;
+}
+
+.day-budget-date-input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
 }
 
 .day-budget-today {
@@ -5204,6 +5234,29 @@ button.ledger-day-head:hover .ledger-day-date {
     padding: 16px;
     margin-left: -4px;
     margin-right: -4px;
+  }
+
+  .day-budget-head {
+    gap: 6px 4px;
+  }
+
+  .day-budget-nav .icon-btn,
+  .day-budget-stepper .icon-btn {
+    width: 24px;
+    height: 24px;
+  }
+
+  .day-budget-date-picker {
+    gap: 4px;
+    padding: 3px 4px;
+    font-size: 14px;
+  }
+
+  .day-budget-head .btn.day-budget-edit,
+  .day-budget-head .btn.day-budget-jump {
+    padding: 5px 10px;
+    font-size: 12px;
+    min-height: 30px;
   }
 
   .day-budget-body {
@@ -5817,6 +5870,22 @@ button.ledger-day-head:hover .ledger-day-date {
   inset: 0;
   width: 100%;
   height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  border: 0;
+  background: transparent;
+}
+
+.lt-date-input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
   opacity: 0;
   cursor: pointer;
 }

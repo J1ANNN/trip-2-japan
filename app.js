@@ -3370,19 +3370,26 @@
     const pct = cap > 0 ? Math.round((total / cap) * 100) : null;
     el.innerHTML = `
       <div class="day-budget-head">
-        <div class="day-budget-nav">
+        <div class="day-budget-stepper">
           <button type="button" class="icon-btn" data-budget-nav="-1" aria-label="前一天">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 6 9 12 15 18"></polyline></svg>
           </button>
-          <span class="day-budget-date tabular">
-            ${escapeHtml(formatLedgerDate(date))}${tripDay ? `<span class="ledger-day-tag">DAY ${tripDay.id}</span>` : ""}${isToday ? `<span class="day-budget-today">今天</span>` : ""}
-          </span>
+          <label class="day-budget-date day-budget-date-picker tabular" title="選擇日期">
+            <svg class="day-budget-cal-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3.5" y="5" width="17" height="15" rx="2.5"></rect>
+              <line x1="3.5" y1="10" x2="20.5" y2="10"></line>
+              <line x1="8" y1="3" x2="8" y2="6.5"></line>
+              <line x1="16" y1="3" x2="16" y2="6.5"></line>
+            </svg>
+            <span class="day-budget-date-text">${escapeHtml(formatLedgerDate(date))}${tripDay ? `<span class="ledger-day-tag">DAY ${tripDay.id}</span>` : ""}${isToday ? `<span class="day-budget-today">今天</span>` : ""}</span>
+            <input type="date" class="day-budget-date-input" data-budget-date-input value="${escapeHtml(date)}" aria-label="選擇要查看預算的日期" />
+          </label>
           <button type="button" class="icon-btn" data-budget-nav="1" aria-label="後一天">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"></polyline></svg>
           </button>
-          ${isToday ? "" : `<button type="button" class="btn btn-ghost day-budget-jump" data-budget-nav="today">回到今天</button>`}
         </div>
-        <button type="button" class="btn btn-ghost" data-action="edit-day-budget">${cap > 0 ? "調整預算" : "設定預算"}</button>
+        ${isToday ? "" : `<button type="button" class="btn btn-ghost day-budget-jump" data-budget-nav="today">回到今天</button>`}
+        <button type="button" class="btn btn-ghost day-budget-edit" data-action="edit-day-budget">${cap > 0 ? "調整預算" : "設定預算"}</button>
       </div>
       <div class="day-budget-body">
         <div class="ring-wrap" role="img" aria-label="${isToday ? "今天" : "這天"}花了 ${formatJpy(total)}${cap > 0 ? `，預算 ${formatJpy(cap)}，${over ? `超支 ${formatJpy(total - cap)}` : `剩 ${formatJpy(cap - total)}`}` : ""}">
@@ -6367,6 +6374,15 @@
       showSheetPanel(open ? null : "details");
     });
 
+    ledgerForm.elements.date.addEventListener("click", () => {
+      if (typeof ledgerForm.elements.date.showPicker === "function") {
+        try {
+          ledgerForm.elements.date.showPicker();
+        } catch {
+          /* native picker already handled by browser */
+        }
+      }
+    });
     ledgerForm.elements.date.addEventListener("change", renderSheetDate);
 
     // Physical keyboard on a computer: digits and + − × ÷ go to the keypad.
@@ -6474,7 +6490,8 @@
       openLedgerSheet({ kind: "settle", from: btn.dataset.from, to: btn.dataset.to, jpy: Number(btn.dataset.jpy) });
     });
 
-    document.getElementById("ledgerDayBudget").addEventListener("click", (e) => {
+    const dayBudgetEl = document.getElementById("ledgerDayBudget");
+    dayBudgetEl.addEventListener("click", (e) => {
       const nav = e.target.closest("[data-budget-nav]");
       if (nav) {
         const step = nav.dataset.budgetNav;
@@ -6483,7 +6500,23 @@
         renderLedgerDayBudget();
         return;
       }
+      const dateInput = e.target.closest(".day-budget-date-picker")?.querySelector("[data-budget-date-input]");
+      if (dateInput && typeof dateInput.showPicker === "function") {
+        try {
+          dateInput.showPicker();
+        } catch {
+          /* Safari/mobile opens the native picker directly from the overlaid input */
+        }
+        return;
+      }
       if (e.target.closest('[data-action="edit-day-budget"]')) openLedgerBudgetModal();
+    });
+
+    dayBudgetEl.addEventListener("change", (e) => {
+      const input = e.target.closest("[data-budget-date-input]");
+      if (!input || !input.value) return;
+      ledgerBudgetDate = input.value === todayIso() ? null : input.value;
+      renderLedgerDayBudget();
     });
 
     document.getElementById("ledgerBudgetForm").addEventListener("submit", (e) => {
@@ -6563,8 +6596,8 @@
       renderLedgerEntries();
     });
 
-    document.getElementById("ledgerExportXlsxBtn").addEventListener("click", exportLedgerXlsx);
-    document.getElementById("ledgerExportCsvBtn").addEventListener("click", exportLedgerCsv);
+    document.getElementById("ledgerExportXlsxBtn")?.addEventListener("click", exportLedgerXlsx);
+    document.getElementById("ledgerExportCsvBtn")?.addEventListener("click", exportLedgerCsv);
 
     document.getElementById("ledgerMembers").addEventListener("click", (e) => {
       if (shareView.active) return;
