@@ -9731,3 +9731,34 @@ body[data-view="budget"] .navbar.is-scrolled {
 
 
 
+
+/* Ring centre: the 未設預算 / 剩 ¥… line is the budget button */
+.ring-edit {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--green);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.18s var(--ease-apple);
+}
+
+.ring-edit.is-over {
+  color: var(--red);
+}
+
+.ring-edit:hover,
+.ring-edit:focus-visible {
+  background: var(--bg-control);
+}
+
+.ring-edit-icon {
+  opacity: 0.75;
+}
