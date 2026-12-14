@@ -10,6 +10,7 @@ window.DEFAULT_TRIP_DATA = {
     travelers: "1/6–9 四人團 · 1/9晚–13 兩人行",
     exchangeRate: 0.209,
     budgetCapJpy: 230000,
+    hotelDeparturesAdded: true,
     flight: {
       outbound: "1/6 JX804 · TPE T1 15:00 → NRT T2 19:00",
       inbound: "1/13 JX801 · NRT T2 13:45 → TPE T1 16:50",
@@ -92,6 +93,19 @@ window.DEFAULT_TRIP_DATA = {
       photo: "assets/tokyo-shrine.jpg",
       stops: [
         {
+          id: "d2-0",
+          time: "08:30",
+          title: "從新宿 NUTS 出發",
+          category: "stay",
+          note: "吃完早餐輕裝出門，前往原宿明治神宮\n路線：步行至 JR 新宿站搭山手線 → 原宿（或新宿三丁目搭副都心線 → 明治神宮前）",
+          transit: "步行至新宿站（約 15 分，估計）",
+          cost: 0,
+          mapQuery: "Shinjuku City Hotel N.U.T.S Tokyo 東京都新宿区新宿1-16-5",
+          lat: 35.6898,
+          lng: 139.7108,
+          done: false
+        },
+        {
           id: "d2-1",
           time: "09:00",
           title: "明治神宮參拜",
@@ -172,6 +186,19 @@ window.DEFAULT_TRIP_DATA = {
       photo: "assets/tokyo-fuji.jpg",
       stops: [
         {
+          id: "d3-0",
+          time: "07:30",
+          title: "新宿 NUTS 退房・出發",
+          category: "stay",
+          note: "退房（10:00 前）並帶齊 1/7 戰利品與行李\n步行前往 Busta 新宿（新宿站南口 4F）搭 08:00 高速巴士，預留找搭車處時間",
+          transit: "步行至 Busta 新宿（約 15–20 分，估計）",
+          cost: 0,
+          mapQuery: "Shinjuku City Hotel N.U.T.S Tokyo 東京都新宿区新宿1-16-5",
+          lat: 35.6898,
+          lng: 139.7108,
+          done: false
+        },
+        {
           id: "d3-1",
           time: "08:00",
           title: "新宿搭高速巴士前往河口湖",
@@ -238,6 +265,19 @@ window.DEFAULT_TRIP_DATA = {
       },
       photo: "",
       stops: [
+        {
+          id: "d4-0",
+          time: "06:25",
+          title: "從河口湖 HAOSTAY 出發",
+          category: "stay",
+          note: "天未亮先出門拍日出，相機與備用電池放外套內袋保暖\n行李先留在房內，08:00 回飯店早餐・退房",
+          transit: "步行至大池公園約 5 分",
+          cost: 0,
+          mapQuery: "Oike Park Kawaguchiko",
+          lat: 35.5112,
+          lng: 138.7545,
+          done: false
+        },
         {
           id: "d4-1",
           time: "06:25",
@@ -333,6 +373,19 @@ window.DEFAULT_TRIP_DATA = {
       photo: "",
       stops: [
         {
+          id: "d5-0",
+          time: "08:15",
+          title: "從 Mi-HOTEL ASAKUSA 出發",
+          category: "stay",
+          note: "輕鬆出門，趁早上人少步行前往雷門・淺草寺",
+          transit: "步行至雷門（約 15 分，估計）",
+          cost: 0,
+          mapQuery: "Mi-HOTEL ASAKUSA 東京都台東区千束1-15-5",
+          lat: 35.7187,
+          lng: 139.7922,
+          done: false
+        },
+        {
           id: "d5-1",
           time: "08:30",
           title: "淺草寺・仲見世通",
@@ -401,6 +454,19 @@ window.DEFAULT_TRIP_DATA = {
       photo: "",
       stops: [
         {
+          id: "d6-0",
+          time: "09:00",
+          title: "從 Mi-HOTEL ASAKUSA 出發",
+          category: "stay",
+          note: "步行至都營淺草線淺草站，搭往東銀座轉日比谷線至築地\n今天行程到晚上，帶護照（Oakley 免稅）並輕裝出門（SHIBUYA SKY 禁帶包包）",
+          transit: "步行至淺草站（約 10–15 分，估計）",
+          cost: 0,
+          mapQuery: "Mi-HOTEL ASAKUSA 東京都台東区千束1-15-5",
+          lat: 35.7187,
+          lng: 139.7922,
+          done: false
+        },
+        {
           id: "d6-1",
           time: "09:30",
           title: "築地場外市場早午餐",
@@ -467,6 +533,19 @@ window.DEFAULT_TRIP_DATA = {
       },
       photo: "",
       stops: [
+        {
+          id: "d7-0",
+          time: "09:15",
+          title: "從 Mi-HOTEL ASAKUSA 出發",
+          category: "stay",
+          note: "前往江之島一日遊，晚上看完燈飾才回，帶好保暖衣物與行動電源",
+          transit: "步行至淺草站（約 10–15 分，估計）",
+          cost: 0,
+          mapQuery: "Mi-HOTEL ASAKUSA 東京都台東区千束1-15-5",
+          lat: 35.7187,
+          lng: 139.7922,
+          done: false
+        },
         {
           id: "d7-1",
           time: "09:30",

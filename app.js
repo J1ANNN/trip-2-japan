@@ -257,6 +257,25 @@
     });
   }
 
+  // Each day (except arrival day and departure day, which already start/end
+  // at the hotel) now begins with a "depart from hotel" stop. Insert them
+  // once into saved trips; the flag stops deleted ones from coming back.
+  function migrateHotelDepartures(parsed) {
+    if (parsed.meta.hotelDeparturesAdded) return;
+    const ids = ["d2-0", "d3-0", "d4-0", "d5-0", "d6-0", "d7-0"];
+    ids.forEach((id) => {
+      const dayId = Number(id.slice(1, id.indexOf("-")));
+      const day = (parsed.days || []).find((d) => d.id === dayId);
+      const freshDay = (window.DEFAULT_TRIP_DATA.days || []).find((d) => d.id === dayId);
+      const fresh = freshDay && (freshDay.stops || []).find((s) => s.id === id);
+      if (!day || !fresh) return;
+      if (!Array.isArray(day.stops)) day.stops = [];
+      if (day.stops.some((s) => s.id === id)) return;
+      day.stops.unshift(JSON.parse(JSON.stringify(fresh)));
+    });
+    parsed.meta.hotelDeparturesAdded = true;
+  }
+
   function ensureLedger(parsed) {
     const defaults = window.DEFAULT_TRIP_DATA.ledger;
     if (!parsed.ledger || typeof parsed.ledger !== "object") {
@@ -293,6 +312,7 @@
     if (!Array.isArray(parsed.checklist)) parsed.checklist = [];
     migrateAsakusaHotel(parsed);
     migrateVerifiedTripDetails(parsed);
+    migrateHotelDepartures(parsed);
     ensureLedger(parsed);
     return hydrateCoordinates(parsed);
   }
