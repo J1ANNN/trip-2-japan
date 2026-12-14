@@ -8899,3 +8899,265 @@ body.is-share-no-budget [data-jump-tab="budget"] {
 .cloud-sheet .modal-footer:not(:has(> :not([hidden]))) {
   display: none;
 }
+
+/* ==========================================================================
+   Day banner tools fold away to the right (right-to-left reveal)
+   ========================================================================== */
+
+.day-tools {
+  position: relative;
+}
+
+.day-tools-tray {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 0;
+  padding: 8px 0;
+  margin: -8px 0;
+  overflow: hidden;
+  opacity: 0;
+  transform: translateX(14px);
+  transition: max-width 0.34s var(--ease-spring), opacity 0.2s var(--ease-apple),
+    transform 0.34s var(--ease-spring);
+}
+
+.day-tools.is-open .day-tools-tray {
+  max-width: 360px;
+  opacity: 1;
+  transform: none;
+}
+
+.day-tools-tray > .day-tool-btn {
+  flex-shrink: 0;
+}
+
+.day-tools-toggle {
+  flex-shrink: 0;
+}
+
+.day-tools-toggle svg {
+  transition: transform 0.3s var(--ease-spring);
+}
+
+/* Open: the chevron points right — "fold back" */
+.day-tools.is-open .day-tools-toggle svg {
+  transform: rotate(180deg);
+}
+
+/* Phones: not enough room beside 完成／預估, so the tray slides out over that
+   text like a drawer from the right instead of pushing the toggle off-screen */
+@media (max-width: 768px) {
+  .day-tools-tray {
+    position: absolute;
+    z-index: 2;
+    top: 50%;
+    right: calc(100% + 6px);
+    width: max-content; /* size to the buttons, not the narrow toggle wrapper */
+    margin: 0;
+    padding: 8px 0;
+    transform: translate(14px, -50%);
+    background: linear-gradient(to right, transparent, var(--bg-page) 16px);
+  }
+
+  .day-tools.is-open .day-tools-tray {
+    padding-left: 18px;
+    transform: translate(0, -50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day-tools-tray,
+  .day-tools-toggle svg {
+    transition: none;
+  }
+}
+
+/* ==========================================================================
+   Previous / next day: round icon buttons (day-hop)
+   ========================================================================== */
+
+#dayPager {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-top: 20px;
+}
+
+/* the pager itself stays put on a day change; only the icons animate */
+#dayPager.is-entering-next,
+#dayPager.is-entering-prev {
+  animation: none;
+}
+
+.day-hop {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  border-radius: 18px;
+  color: var(--text-primary);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.day-hop-orb {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--btn-edge, var(--border-strong));
+  background: var(--btn-face, var(--bg-elevated));
+  box-shadow: var(--btn-shadow, var(--shadow-xs));
+  transition: transform 0.18s var(--ease-spring), box-shadow 0.18s var(--ease-apple);
+}
+
+.day-hop-orb svg {
+  transition: transform 0.2s var(--ease-apple), opacity 0.2s var(--ease-apple);
+}
+
+/* ripple ring used by the launch animation */
+.day-hop-orb::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-primary);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.day-hop-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  transition: color 0.18s var(--ease-apple);
+}
+
+@media (hover: hover) {
+  .day-hop:hover .day-hop-orb {
+    box-shadow: var(--btn-shadow-hover, var(--shadow-card));
+    transform: translateY(-2px);
+  }
+
+  .day-hop:hover .day-hop-label {
+    color: var(--text-primary);
+  }
+
+  .day-hop.is-next:hover .day-hop-orb svg {
+    transform: translateX(2px);
+  }
+
+  .day-hop.is-prev:hover .day-hop-orb svg {
+    transform: translateX(-2px);
+  }
+}
+
+.day-hop:active .day-hop-orb {
+  transform: scale(0.94);
+  box-shadow: var(--btn-shadow-pressed, none);
+}
+
+/* Tap: the icon slides out toward the new day while a ring ripples outward */
+.day-hop.is-launching .day-hop-orb {
+  transform: scale(0.94);
+}
+
+.day-hop.is-next.is-launching .day-hop-orb svg {
+  animation: hopOutNext 0.22s var(--ease-apple) forwards;
+}
+
+.day-hop.is-prev.is-launching .day-hop-orb svg {
+  animation: hopOutPrev 0.22s var(--ease-apple) forwards;
+}
+
+.day-hop.is-launching .day-hop-orb::after {
+  animation: hopRipple 0.45s var(--ease-apple);
+}
+
+.day-hop.is-launching .day-hop-label {
+  color: var(--text-primary);
+}
+
+/* New day: its icons slide in from the side we came from */
+#dayPager.is-entering-next .day-hop-orb svg {
+  animation: hopInNext 0.34s var(--ease-spring);
+}
+
+#dayPager.is-entering-prev .day-hop-orb svg {
+  animation: hopInPrev 0.34s var(--ease-spring);
+}
+
+#dayPager.is-entering-next .day-hop-orb,
+#dayPager.is-entering-prev .day-hop-orb {
+  animation: hopPop 0.34s var(--ease-spring);
+}
+
+@keyframes hopOutNext {
+  to {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+@keyframes hopOutPrev {
+  to {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+
+@keyframes hopInNext {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hopInPrev {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hopPop {
+  from {
+    transform: scale(0.9);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes hopRipple {
+  from {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day-hop-orb,
+  .day-hop-orb svg,
+  .day-hop-orb::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
