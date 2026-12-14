@@ -9239,45 +9239,73 @@ body.is-share-no-budget [data-jump-tab="budget"] {
   gap: 8px;
 }
 
-/* 匯率 / 預算 cards: fold like the 實用資訊 cards (.ess-toggle / .ess-collapse) */
+/* 匯率 / 預算 cards: native <details> styled like the 實用資訊 cards.
+   The summary stays display:block (a flex <summary> can stop toggling in
+   Safari); the flex row lives on the inner .ess-toggle. */
 .surface-card.fold-card {
   padding: 0;
   overflow: hidden;
   align-self: start;
 }
 
-.fold-card:not(.is-collapsed) .ess-chevron {
+.fold-card-summary {
+  display: block;
+  list-style: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.fold-card-summary::-webkit-details-marker,
+.fold-card-summary::marker {
+  display: none;
+  content: "";
+}
+
+.fold-card-summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.fold-card[open] .ess-chevron {
   transform: rotate(180deg);
   color: var(--text-primary);
 }
 
-.fold-card.is-collapsed .ess-collapse {
-  grid-template-rows: 0fr;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.fold-card.is-collapsed .ess-collapse-inner {
-  padding-bottom: 0;
-}
-
-.fold-card .ess-collapse-inner {
+.fold-card-body {
   padding: 0 28px 26px;
+}
+
+.fold-card[open] .fold-card-body {
+  animation: fold-in 0.24s var(--ease-apple);
+}
+
+@keyframes fold-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* Collapsed: a one-line summary replaces the description */
 .fold-card .fold-peek {
-  display: none;
-}
-
-.fold-card.is-collapsed .fold-peek {
   display: flex;
   flex-direction: column;
   gap: 8px;
   color: var(--text-secondary);
 }
 
-.fold-card.is-collapsed .fold-desc {
+.fold-card[open] .fold-peek {
+  display: none;
+}
+
+.fold-card:not([open]) .fold-desc {
   display: none;
 }
 
@@ -9307,6 +9335,18 @@ body.is-share-no-budget [data-jump-tab="budget"] {
   background: var(--red);
 }
 
+@media (max-width: 768px) {
+  .fold-card-body {
+    padding: 0 20px 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fold-card[open] .fold-card-body {
+    animation: none;
+  }
+}
+
 /* 調整上限 now sits next to the cap inside the card */
 .budget-cap-wrap {
   display: inline-flex;
@@ -9318,8 +9358,3 @@ body.is-share-no-budget [data-jump-tab="budget"] {
   padding: 4px 8px;
 }
 
-@media (max-width: 768px) {
-  .fold-card .ess-collapse-inner {
-    padding: 0 20px 20px;
-  }
-}

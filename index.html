@@ -504,8 +504,9 @@
 
         <div class="split-grid">
           <!-- Instant Converter -->
-          <div class="surface-card fold-card is-collapsed" id="converterCard" data-fold-card="converter">
-            <button class="ess-toggle" type="button" aria-expanded="false" aria-controls="converterBody">
+          <details class="surface-card fold-card" id="converterCard" data-fold-card="converter">
+            <summary class="fold-card-summary">
+              <div class="ess-toggle">
               <span class="ess-toggle-text">
                 <span class="card-title">日圓即時換算</span>
                 <span class="card-subtitle fold-desc">雙向輸入即時試算，支援日本 10% 免稅金額換算。</span>
@@ -516,9 +517,9 @@
                   <polyline points="6 9 12 15 18 9"></polyline>
                 </svg>
               </span>
-            </button>
-            <div class="ess-collapse" id="converterBody">
-              <div class="ess-collapse-inner">
+              </div>
+            </summary>
+            <div class="fold-card-body" id="converterBody">
 
             <div class="converter-field">
               <div class="converter-label">
@@ -580,13 +581,13 @@
                 <span>10% 免稅試算</span>
               </label>
             </div>
-              </div>
             </div>
-          </div>
+          </details>
 
           <!-- Budget Tracker -->
-          <div class="surface-card fold-card is-collapsed" id="budgetCard" data-fold-card="budget">
-            <button class="ess-toggle" type="button" aria-expanded="false" aria-controls="budgetBody">
+          <details class="surface-card fold-card" id="budgetCard" data-fold-card="budget">
+            <summary class="fold-card-summary">
+              <div class="ess-toggle">
               <span class="ess-toggle-text">
                 <span class="card-title">預算總覽</span>
                 <span class="card-subtitle fold-desc">固定支出加上 8 日行程預估花費，點任一項即可編輯</span>
@@ -597,9 +598,9 @@
                   <polyline points="6 9 12 15 18 9"></polyline>
                 </svg>
               </span>
-            </button>
-            <div class="ess-collapse" id="budgetBody">
-              <div class="ess-collapse-inner">
+              </div>
+            </summary>
+            <div class="fold-card-body" id="budgetBody">
             <div class="budget-head">
               <span class="budget-total tabular" id="budgetTotalJpy">¥0</span>
               <span class="budget-cap-wrap">
@@ -616,9 +617,8 @@
             <div id="expenseList" class="expense-list"></div>
 
             <button id="addExpenseBtn" class="btn btn-secondary budget-add-btn" type="button">＋ 新增固定支出</button>
-              </div>
             </div>
-          </div>
+          </details>
         </div>
       </div>
     </section>

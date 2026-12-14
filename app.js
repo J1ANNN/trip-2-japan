@@ -5942,16 +5942,12 @@
     } catch {
       foldCardsOpen = {};
     }
-    const setFoldCard = (card, open) => {
-      card.classList.toggle("is-collapsed", !open);
-      card.querySelector(".ess-toggle").setAttribute("aria-expanded", String(open));
-    };
-    document.querySelectorAll("[data-fold-card]").forEach((card) => {
-      setFoldCard(card, Boolean(foldCardsOpen[card.dataset.foldCard]));
-      card.querySelector(".ess-toggle").addEventListener("click", () => {
-        const open = card.classList.contains("is-collapsed");
-        setFoldCard(card, open);
-        foldCardsOpen[card.dataset.foldCard] = open;
+    // Native <details>: the browser opens / closes them even before this script
+    // runs; here we only restore and remember which ones are open.
+    document.querySelectorAll("details[data-fold-card]").forEach((card) => {
+      card.open = Boolean(foldCardsOpen[card.dataset.foldCard]);
+      card.addEventListener("toggle", () => {
+        foldCardsOpen[card.dataset.foldCard] = card.open;
         try {
           localStorage.setItem(FOLD_CARDS_KEY, JSON.stringify(foldCardsOpen));
         } catch {
