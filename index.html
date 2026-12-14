@@ -49,7 +49,6 @@
       <nav class="nav-links" aria-label="主要導覽" role="tablist">
         <button type="button" class="nav-link is-active" data-view="overview" role="tab" aria-selected="true">總覽</button>
         <button type="button" class="nav-link" data-view="itinerary" role="tab" aria-selected="false">每日行程</button>
-        <button type="button" class="nav-link" data-view="transit" role="tab" aria-selected="false">交通班次</button>
         <button type="button" class="nav-link" data-view="budget" role="tab" aria-selected="false">旅費記帳</button>
         <button type="button" class="nav-link" data-view="checklist" role="tab" aria-selected="false">行前清單</button>
         <button type="button" class="nav-link" data-view="essentials" role="tab" aria-selected="false">實用資訊</button>
@@ -150,7 +149,7 @@
               <span class="metric-value tabular" id="metricProgress">0 / 34</span>
             </div>
             <div id="metricBudgetItem" class="metric-item">
-              <span class="metric-label">預估總支出</span>
+              <span class="metric-label">支出</span>
               <span class="metric-value tabular" id="metricTotalSpend">¥0</span>
             </div>
             <div class="metric-item">
@@ -302,6 +301,10 @@
     <!-- Transit & Timetable Lookup Guide Section -->
     <section id="transit" class="section section-subtle">
       <div class="container">
+        <button type="button" class="transit-back" data-jump-tab="itinerary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          <span>回到每日行程</span>
+        </button>
         <div class="section-header">
           <div>
             <p class="section-kicker">Transit &amp; Timetables</p>
@@ -1443,17 +1446,6 @@
         <line x1="3" y1="10" x2="21" y2="10"></line>
       </svg>
       <span>行程</span>
-    </button>
-    <button class="tab-item" type="button" data-tab="transit" aria-label="交通班次">
-      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="4" y="3" width="16" height="15" rx="3"></rect>
-        <path d="M4 11h16"></path>
-        <circle cx="8.5" cy="14.5" r="1"></circle>
-        <circle cx="15.5" cy="14.5" r="1"></circle>
-        <path d="M8 18l-2 3"></path>
-        <path d="M16 18l2 3"></path>
-      </svg>
-      <span>交通</span>
     </button>
     <button class="tab-item" type="button" data-tab="budget" aria-label="記帳與匯率">
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">

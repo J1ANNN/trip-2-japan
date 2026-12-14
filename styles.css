@@ -2447,7 +2447,7 @@ textarea.input-field {
     bottom: 0;
     z-index: 200;
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     background: var(--bg-glass);
     backdrop-filter: saturate(180%) blur(24px);
     -webkit-backdrop-filter: saturate(180%) blur(24px);
@@ -8264,7 +8264,7 @@ body.is-share-no-budget [data-jump-tab="budget"] {
 
 @media (max-width: 768px) {
   body.is-share-no-budget .mobile-tabbar {
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(4, 1fr);
   }
 
   .share-banner {
@@ -8616,3 +8616,119 @@ body.is-share-no-budget [data-jump-tab="budget"] {
 
 
 
+
+/* ---------- Stop notes: small print folds away until tapped ---------- */
+.stop-notes {
+  margin: 4px 0 8px;
+}
+
+.stop-notes-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 28px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+
+.stop-notes-chevron {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 0 3px 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.2s ease;
+}
+
+.stop-notes.is-open .stop-notes-chevron {
+  margin-bottom: -1px;
+  transform: rotate(-135deg);
+}
+
+.stop-notes-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.22s ease;
+}
+
+.stop-notes-body > .stop-bullets {
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+}
+
+.stop-notes.is-open .stop-notes-body {
+  grid-template-rows: 1fr;
+}
+
+.stop-notes.is-open .stop-notes-body > .stop-bullets {
+  margin: 2px 0 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stop-notes-body,
+  .stop-notes-chevron {
+    transition: none;
+  }
+}
+
+/* ---------- Overview "支出": spent / budget ---------- */
+.metric-denom {
+  font-size: 0.62em;
+  color: var(--text-tertiary);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.metric-bar {
+  display: block;
+  width: 100%;
+  max-width: 160px;
+  height: 3px;
+  margin-top: 8px;
+  border-radius: 2px;
+  background: var(--border-hairline);
+  overflow: hidden;
+}
+
+.metric-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text-secondary);
+}
+
+.metric-bar.is-over > span {
+  background: var(--red);
+}
+
+/* ---------- 交通班次 opens from 行程 ---------- */
+.transit-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 12px -6px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.transit-back:hover {
+  color: var(--text-primary);
+  background: var(--bg-control);
+}

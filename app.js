@@ -27,6 +27,7 @@
   let itinMapOpen = false; // phones / tablets only: the map stays tucked away until asked for
   let itinBannerExpanded = false; // phones: day summary clamped to two lines, tips hidden, until "更多"
   const expandedDoneStops = new Set(); // finished stops fold to one line unless reopened here
+  const expandedNoteStops = new Set(); // a stop's small-print notes stay folded until opened
   let activeChecklistTab = "全部";
   let toastTimer = null;
 
@@ -660,9 +661,7 @@
     const doneStops = allStops.filter((s) => s.done).length;
     document.getElementById("metricProgress").textContent = `${doneStops} / ${allStops.length}`;
 
-    const totalJpy = getFixedExpensesJpy() + getItineraryTotalJpy();
-    document.getElementById("metricTotalSpend").innerHTML =
-      `${formatJpy(totalJpy)}<span class="metric-sub">${formatTwd(totalJpy)}</span>`;
+    renderSpendMetric();
 
     const totalChecks = state.checklist.length;
     const doneChecks = state.checklist.filter((c) => c.done).length;
@@ -812,6 +811,22 @@
                   <rect x="3" y="3" width="18" height="18" rx="3"></rect>
                   <circle cx="8.5" cy="8.5" r="1.6"></circle>
                   <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="day-tool-btn day-tool-transit"
+                data-action="open-transit"
+                aria-label="交通班次查詢"
+                title="交通班次"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="3" width="16" height="15" rx="3"></rect>
+                  <path d="M4 11h16"></path>
+                  <circle cx="8.5" cy="14.5" r="1"></circle>
+                  <circle cx="15.5" cy="14.5" r="1"></circle>
+                  <path d="M8 18l-2 3"></path>
+                  <path d="M16 18l2 3"></path>
                 </svg>
               </button>
               <button
@@ -980,14 +995,37 @@
     pager.innerHTML = btn(prev, "prev") + btn(next, "next");
   }
 
-  function renderStopNotesHtml(note) {
+  function renderStopNotesHtml(note, stopId) {
     if (!note) return "";
     const lines = String(note)
       .split(/\n+/)
       .map((line) => line.trim())
       .filter(Boolean);
     if (!lines.length) return "";
-    return `<ul class="stop-bullets">${lines.map((l) => `<li>${linkifyAddress(l)}</li>`).join("")}</ul>`;
+    const list = `<ul class="stop-bullets">${lines.map((l) => `<li>${linkifyAddress(l)}</li>`).join("")}</ul>`;
+    if (!stopId) return list;
+    // While searching, show the notes so the matching text is visible.
+    const open = expandedNoteStops.has(stopId) || searchQuery.trim() !== "";
+    return `
+      <div class="stop-notes${open ? " is-open" : ""}">
+        <button type="button" class="stop-notes-toggle" data-action="toggle-notes" data-stop-id="${escapeHtml(stopId)}" aria-expanded="${open}">
+          <span class="stop-notes-label">${open ? "收起備註" : `備註 ${lines.length} 則`}</span>
+          <span class="stop-notes-chevron" aria-hidden="true"></span>
+        </button>
+        <div class="stop-notes-body">${list}</div>
+      </div>`;
+  }
+
+  function setNotesOpen(item, stopId, open) {
+    if (open) expandedNoteStops.add(stopId);
+    else expandedNoteStops.delete(stopId);
+    const wrap = item && item.querySelector(".stop-notes");
+    if (!wrap) return;
+    wrap.classList.toggle("is-open", open);
+    const btn = wrap.querySelector(".stop-notes-toggle");
+    btn.setAttribute("aria-expanded", String(open));
+    const count = wrap.querySelectorAll(".stop-bullets li").length;
+    btn.querySelector(".stop-notes-label").textContent = open ? "收起備註" : `備註 ${count} 則`;
   }
 
   // "地址：神宮前 4-24-14（…）" → the address part opens Google Maps
@@ -1165,7 +1203,7 @@
                   <span class="stop-cat" data-cat="${escapeHtml(stop.category)}">${catLabel}</span>
                 </div>
                 <h4 class="stop-title">${escapeHtml(stop.title)}</h4>
-                ${renderStopNotesHtml(stop.note)}
+                ${renderStopNotesHtml(stop.note, stop.id)}
                 ${
                   stop.transit
                     ? `<p class="stop-transit"${transitVehicle(stop.transit) ? ` data-action="play-transit" role="button" tabindex="0"` : ""}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 10 20 15 15 20"></polyline><path d="M4 4v7a4 4 0 0 0 4 4h12"></path></svg><span>${escapeHtml(stop.transit)}</span></p>${transitLaneHtml(transitVehicle(stop.transit), `${activeDayId}:${stop.id}`)}`
@@ -2625,7 +2663,23 @@
     `;
   }
 
+  // Overview "支出": what the ledger has recorded so far against the budget cap.
+  function renderSpendMetric() {
+    const el = document.getElementById("metricTotalSpend");
+    if (!el) return;
+    const spent = computeLedger().total;
+    const cap = Number(state.meta.budgetCapJpy) || 230000;
+    const left = cap - spent;
+    const ratio = cap > 0 ? Math.min(100, (spent / cap) * 100) : 0;
+    el.innerHTML =
+      `${formatJpy(spent)}<span class="metric-denom"> / ${formatJpy(cap)}</span>` +
+      `<span class="metric-bar${spent > cap ? " is-over" : ""}" aria-hidden="true"><span style="width:${ratio.toFixed(1)}%"></span></span>` +
+      `<span class="metric-sub">${left >= 0 ? `預算剩 ${formatJpy(left)}` : `超出預算 ${formatJpy(-left)}`}</span>`;
+    el.setAttribute("aria-label", `已支出 ${formatJpy(spent)}，預算 ${formatJpy(cap)}`);
+  }
+
   function renderLedger() {
+    renderSpendMetric();
     if (!document.getElementById("ledgerCard")) return;
     renderEntryForm(document.getElementById("ledgerForm"));
 
@@ -4238,13 +4292,15 @@
     document.querySelectorAll("main > section[id]").forEach((sec) => {
       sec.classList.toggle("is-active-view", sec.id === viewId);
     });
+    // 交通班次 has no tab of its own: it opens from 行程, so 行程 stays lit.
+    const navView = viewId === "transit" ? "itinerary" : viewId;
     document.querySelectorAll(".nav-link[data-view]").forEach((btn) => {
-      const isActive = btn.dataset.view === viewId;
+      const isActive = btn.dataset.view === navView;
       btn.classList.toggle("is-active", isActive);
       btn.setAttribute("aria-selected", String(isActive));
     });
     document.querySelectorAll("#mobileTabbar .tab-item").forEach((btn) => {
-      btn.classList.toggle("is-active", btn.dataset.tab === viewId);
+      btn.classList.toggle("is-active", btn.dataset.tab === navView);
     });
     window.scrollTo({ top: restoreY || 0, behavior: "instant" });
     document.body.dataset.view = viewId;
@@ -4309,6 +4365,24 @@
 
   function buildGmapsTransitUrl(fromGmaps, toGmaps) {
     return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(fromGmaps)}&destination=${encodeURIComponent(toGmaps)}&travelmode=transit`;
+  }
+
+  // "1/8 (五)" → "2027-01-08", using the trip's year from the date range.
+  function dayIsoDate(day) {
+    const m = /(\d{1,2})\s*\/\s*(\d{1,2})/.exec(String((day && day.date) || ""));
+    const y = /(\d{4})/.exec(String(state.meta.dateRange || ""));
+    if (!m || !y) return "";
+    return `${y[1]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+  }
+
+  function openTransitForDay(day) {
+    const iso = dayIsoDate(day);
+    const dateInput = document.getElementById("transitDateInput");
+    if (iso && dateInput) {
+      dateInput.value = iso;
+      updateTransitLookupLinks();
+    }
+    navigateTo("transit", { force: true, freshScroll: true });
   }
 
   function updateTransitLookupLinks() {
@@ -4836,6 +4910,7 @@
       const action = btn.dataset.action;
       if (action === "toggle-filters") setItinFiltersOpen(!itinFiltersOpen);
       if (action === "toggle-map") setItinMapOpen(!itinMapOpen);
+      if (action === "open-transit") openTransitForDay(getActiveDay());
       if (action === "jump-next") scrollToStop(btn.dataset.stopId);
       if (action === "pick-photo" && !shareView.active) {
         const input = document.getElementById("dayPhotoInput");
@@ -4967,6 +5042,9 @@
           setItinFiltersOpen(false);
         } else if (action === "edit-stop") {
           openEditStopModal(stopId);
+        } else if (action === "toggle-notes") {
+          const item = btn.closest(".timeline-item");
+          setNotesOpen(item, stopId, !expandedNoteStops.has(stopId));
         } else if (action === "play-transit") {
           playLane(btn.parentElement.querySelector(".transit-lane"));
         } else if (action === "edit-stop-cost") {
@@ -4990,6 +5068,8 @@
           const open = expandedDoneStops.has(stopId);
           item.classList.toggle("is-collapsed", !open);
           item.setAttribute("aria-expanded", String(open));
+        } else if (item.querySelector(".stop-notes") && !window.getSelection().toString()) {
+          setNotesOpen(item, stopId, !expandedNoteStops.has(stopId));
         }
         selectStop(stopId, { panMap: true, scrollToTimeline: false });
       }
@@ -5195,6 +5275,7 @@
       saveState();
       closeModal("budgetCapModal");
       renderBudget();
+      renderSpendMetric();
       showToast(`預算上限改為 ${formatJpy(state.meta.budgetCapJpy)}`);
     });
 
