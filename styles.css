@@ -7843,7 +7843,7 @@ body:not([data-view="overview"]):not([data-view="itinerary"]) #openAddStopNavBtn
 .stop-edit-btn,
 .stop-map-link,
 .stop-cost,
-.ess-index-link,
+.ess-index-link:not(.is-active),
 .filter-pill:not(.is-active),
 .day-pager-btn,
 #openAddStopNavBtn,
@@ -7875,7 +7875,8 @@ body:not([data-view="overview"]):not([data-view="itinerary"]) #openAddStopNavBtn
 
 /* Selected / active states stay solid ink */
 .day-tool-btn.is-active,
-.filter-pill.is-active {
+.filter-pill.is-active,
+.ess-index-link.is-active {
   border-color: var(--text-primary) !important;
   background: var(--text-primary) !important;
   color: var(--bg-page) !important;
@@ -7903,7 +7904,7 @@ body:not([data-view="overview"]):not([data-view="itinerary"]) #openAddStopNavBtn
   .day-tool-btn:not(.is-active):hover,
   .stop-edit-btn:hover,
   #itinerary .stop-map-link:hover,
-  .ess-index-link:hover,
+  .ess-index-link:not(.is-active):hover,
   .filter-pill:not(.is-active):hover,
   .day-pager-btn:hover {
     background: var(--btn-face) !important;
@@ -8249,6 +8250,15 @@ body.is-share-no-budget [data-jump-tab="budget"] {
 
 .essentials-grid {
   align-items: start;
+}
+
+.essentials-grid.is-single {
+  grid-template-columns: minmax(0, 720px);
+}
+
+.ess-index-link {
+  cursor: pointer;
+  font-family: inherit;
 }
 
 .essential-card {

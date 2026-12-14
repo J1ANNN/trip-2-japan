@@ -538,13 +538,14 @@
           </div>
         </div>
 
-        <nav class="ess-index" aria-label="實用資訊目錄">
-          <a class="ess-index-link" href="#ess-transit" data-ess-target="ess-transit">交通</a>
-          <a class="ess-index-link" href="#ess-photo" data-ess-target="ess-photo">攝影</a>
-          <a class="ess-index-link" href="#ess-shop" data-ess-target="ess-shop">購物</a>
-          <a class="ess-index-link" href="#ess-stay" data-ess-target="ess-stay">住宿</a>
-          <a class="ess-index-link" href="#ess-phrases" data-ess-target="ess-phrases">日語</a>
-          <a class="ess-index-link" href="#ess-emergency" data-ess-target="ess-emergency">緊急</a>
+        <nav class="ess-index" role="tablist" aria-label="實用資訊分類">
+          <button class="ess-index-link is-active" type="button" role="tab" aria-selected="true" data-ess-filter="all">全部</button>
+          <button class="ess-index-link" type="button" role="tab" aria-selected="false" data-ess-filter="ess-transit">交通</button>
+          <button class="ess-index-link" type="button" role="tab" aria-selected="false" data-ess-filter="ess-photo">攝影</button>
+          <button class="ess-index-link" type="button" role="tab" aria-selected="false" data-ess-filter="ess-shop">購物</button>
+          <button class="ess-index-link" type="button" role="tab" aria-selected="false" data-ess-filter="ess-stay">住宿</button>
+          <button class="ess-index-link" type="button" role="tab" aria-selected="false" data-ess-filter="ess-phrases">日語</button>
+          <button class="ess-index-link" type="button" role="tab" aria-selected="false" data-ess-filter="ess-emergency">緊急</button>
           <button id="essToggleAllBtn" class="ess-index-link ess-toggle-all" type="button" aria-pressed="false">全部展開</button>
         </nav>
 

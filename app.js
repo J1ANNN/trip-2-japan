@@ -4351,9 +4351,11 @@
       setActiveDay(dayId, { direction: Math.sign(to - from) });
     });
 
-    // 實用資訊 collapsible cards + index jump (clicking an index pill opens & glides to that card)
+    // 實用資訊 collapsible cards + category buttons (display each card separately without anchor jumping)
     const essGrid = document.getElementById("essentialsGrid");
     const essToggleAllBtn = document.getElementById("essToggleAllBtn");
+    const essIndex = document.querySelector(".ess-index");
+    let activeEssFilter = "all";
     const setEssentialOpen = (card, open) => {
       if (!card) return;
       card.classList.toggle("is-collapsed", !open);
@@ -4362,10 +4364,34 @@
     };
     const syncEssToggleAll = () => {
       if (!essGrid || !essToggleAllBtn) return;
+      const isSingle = activeEssFilter !== "all";
+      essToggleAllBtn.hidden = isSingle;
+      if (isSingle) return;
       const cards = Array.from(essGrid.querySelectorAll(".essential-card"));
       const allOpen = cards.length > 0 && cards.every((c) => !c.classList.contains("is-collapsed"));
       essToggleAllBtn.textContent = allOpen ? "全部收合" : "全部展開";
       essToggleAllBtn.setAttribute("aria-pressed", String(allOpen));
+    };
+    const applyEssFilter = (filterId) => {
+      if (!essGrid || !essIndex) return;
+      activeEssFilter = filterId || "all";
+      const isSingle = activeEssFilter !== "all";
+      essGrid.classList.toggle("is-single", isSingle);
+      essIndex.querySelectorAll("[data-ess-filter]").forEach((btn) => {
+        const active = btn.dataset.essFilter === activeEssFilter;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-selected", String(active));
+      });
+      essGrid.querySelectorAll(".essential-card").forEach((card) => {
+        const visible = !isSingle || card.id === activeEssFilter;
+        card.hidden = !visible;
+        if (isSingle && visible) {
+          setEssentialOpen(card, true);
+        } else if (!isSingle) {
+          setEssentialOpen(card, false);
+        }
+      });
+      syncEssToggleAll();
     };
     if (essGrid) {
       essGrid.addEventListener("click", (e) => {
@@ -4386,17 +4412,16 @@
         syncEssToggleAll();
       });
     }
-    const essIndex = document.querySelector(".ess-index");
     if (essIndex) {
       essIndex.addEventListener("click", (e) => {
-        const link = e.target.closest("[data-ess-target]");
-        if (!link) return;
-        e.preventDefault();
-        const target = document.getElementById(link.dataset.essTarget);
-        if (target) {
-          setEssentialOpen(target, true);
-          syncEssToggleAll();
-          target.scrollIntoView({ behavior: prefersReducedMotion() ? "instant" : "smooth", block: "start" });
+        const btn = e.target.closest("[data-ess-filter]");
+        if (!btn) return;
+        const targetFilter = btn.dataset.essFilter;
+        // Clicking the already-active single category returns to "all" (collapsed overview)
+        if (targetFilter !== "all" && targetFilter === activeEssFilter) {
+          applyEssFilter("all");
+        } else {
+          applyEssFilter(targetFilter);
         }
       });
     }
