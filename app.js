@@ -495,6 +495,31 @@
     showToast(`已設定 Day ${dayId} 的照片`);
   }
 
+  // Backups made after photos were added carry { dayId: dataUrl }. When the
+  // file has that field it becomes the full set; older backups leave photos as they are.
+  function restoreBackupPhotos(photos) {
+    if (!photos || typeof photos !== "object" || Array.isArray(photos)) return 0;
+    const dayIds = new Set(state.days.map((d) => String(d.id)));
+    const valid = Object.entries(photos).filter(
+      ([dayId, url]) =>
+        dayIds.has(String(dayId)) && typeof url === "string" && url.startsWith("data:image/") && url.length <= 1000000
+    );
+    const keep = new Set(valid.map(([dayId]) => String(dayId)));
+    const push = window.TripCloud && typeof window.TripCloud.pushPhoto === "function" ? window.TripCloud.pushPhoto : null;
+    Object.keys(customPhotos)
+      .filter((dayId) => !keep.has(dayId))
+      .forEach((dayId) => {
+        storeCustomPhoto(dayId, null);
+        if (push) push(dayId, null);
+      });
+    valid.forEach(([dayId, url]) => {
+      if (customPhotos[String(dayId)] === url) return;
+      storeCustomPhoto(dayId, url);
+      if (push) push(dayId, url);
+    });
+    return valid.length;
+  }
+
   async function removeDayPhoto(dayId) {
     if (!confirm(`移除 Day ${dayId} 自己加的照片？`)) return;
     await storeCustomPhoto(dayId, null);
@@ -5712,7 +5737,10 @@
 
     // Export / Import / Reset
     document.getElementById("exportJsonBtn").addEventListener("click", () => {
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      // Day photos live outside the state; carry them in the backup file too.
+      const photos = { ...customPhotos };
+      const backup = Object.keys(photos).length ? { ...state, customPhotos: photos } : state;
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -5734,14 +5762,18 @@
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const parsed = normalizeState(JSON.parse(String(reader.result)));
+          const raw = JSON.parse(String(reader.result));
+          const photos = raw && typeof raw === "object" ? raw.customPhotos : undefined;
+          if (raw && typeof raw === "object") delete raw.customPhotos;
+          const parsed = normalizeState(raw);
           if (parsed) {
             state = parsed;
+            const photoCount = restoreBackupPhotos(photos);
             activeDayId = state.days[0]?.id || 1;
             closeStaleLedgerSheets();
             saveState();
             renderAll();
-            showToast("已成功匯入旅程備份");
+            showToast(photoCount ? `已成功匯入旅程備份（含 ${photoCount} 張照片）` : "已成功匯入旅程備份");
           } else {
             showToast("備份檔案格式不正確");
           }
