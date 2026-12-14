@@ -25,6 +25,7 @@
   let searchQuery = "";
   let itinFiltersOpen = false;
   let itinMapOpen = false; // phones / tablets only: the map stays tucked away until asked for
+  let itinToolsOpen = false; // banner tools (photo / transit / search / map) fold away to the right
   let itinBannerExpanded = false; // phones: day summary clamped to two lines, tips hidden, until "更多"
   const expandedDoneStops = new Set(); // finished stops fold to one line unless reopened here
   const expandedNoteStops = new Set(); // a stop's small-print notes stay folded until opened
@@ -799,63 +800,78 @@
           }
           <div class="day-banner-footer">
             <p class="day-facts">${facts.join("")}</p>
-            <div class="day-tools">
+            <div class="day-tools${itinToolsOpen ? " is-open" : ""}">
+              <div id="dayToolsTray" class="day-tools-tray"${itinToolsOpen ? "" : " inert"}>
+                <button
+                  type="button"
+                  class="day-tool-btn day-tool-photo"
+                  data-action="pick-photo"
+                  aria-label="${isCustomPhoto ? "更換這天的照片" : "加入這天的照片"}"
+                  title="${isCustomPhoto ? "更換照片" : "加入照片"}"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.6"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="day-tool-btn day-tool-transit"
+                  data-action="open-transit"
+                  aria-label="交通班次查詢"
+                  title="交通班次"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="4" y="3" width="16" height="15" rx="3"></rect>
+                    <path d="M4 11h16"></path>
+                    <circle cx="8.5" cy="14.5" r="1"></circle>
+                    <circle cx="15.5" cy="14.5" r="1"></circle>
+                    <path d="M8 18l-2 3"></path>
+                    <path d="M16 18l2 3"></path>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="day-tool-btn${itinFiltersOpen ? " is-active" : ""}${filtered ? " has-dot" : ""}"
+                  data-action="toggle-filters"
+                  aria-expanded="${itinFiltersOpen}"
+                  aria-controls="itinToolbar"
+                  aria-label="搜尋與篩選"
+                  title="搜尋與篩選"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="day-tool-btn day-tool-map${itinMapOpen ? " is-active" : ""}"
+                  data-action="toggle-map"
+                  aria-expanded="${itinMapOpen}"
+                  aria-controls="dayMapPanel"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
+                    <line x1="8" y1="2" x2="8" y2="18"></line>
+                    <line x1="16" y1="6" x2="16" y2="22"></line>
+                  </svg>
+                  <span>${itinMapOpen ? "收起地圖" : "地圖"}</span>
+                </button>
+              </div>
               <button
                 type="button"
-                class="day-tool-btn day-tool-photo"
-                data-action="pick-photo"
-                aria-label="${isCustomPhoto ? "更換這天的照片" : "加入這天的照片"}"
-                title="${isCustomPhoto ? "更換照片" : "加入照片"}"
+                class="day-tool-btn day-tools-toggle${!itinToolsOpen && filtered ? " has-dot" : ""}"
+                data-action="toggle-day-tools"
+                aria-expanded="${itinToolsOpen}"
+                aria-controls="dayToolsTray"
+                aria-label="${itinToolsOpen ? "收起工具" : "展開工具：照片、交通、搜尋、地圖"}"
+                title="${itinToolsOpen ? "收起" : "更多工具"}"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="3" width="18" height="18" rx="3"></rect>
-                  <circle cx="8.5" cy="8.5" r="1.6"></circle>
-                  <polyline points="21 15 16 10 5 21"></polyline>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="15 6 9 12 15 18"></polyline>
                 </svg>
-              </button>
-              <button
-                type="button"
-                class="day-tool-btn day-tool-transit"
-                data-action="open-transit"
-                aria-label="交通班次查詢"
-                title="交通班次"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="4" y="3" width="16" height="15" rx="3"></rect>
-                  <path d="M4 11h16"></path>
-                  <circle cx="8.5" cy="14.5" r="1"></circle>
-                  <circle cx="15.5" cy="14.5" r="1"></circle>
-                  <path d="M8 18l-2 3"></path>
-                  <path d="M16 18l2 3"></path>
-                </svg>
-              </button>
-              <button
-                type="button"
-                class="day-tool-btn${itinFiltersOpen ? " is-active" : ""}${filtered ? " has-dot" : ""}"
-                data-action="toggle-filters"
-                aria-expanded="${itinFiltersOpen}"
-                aria-controls="itinToolbar"
-                aria-label="搜尋與篩選"
-                title="搜尋與篩選"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-                  <circle cx="11" cy="11" r="7"></circle>
-                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                </svg>
-              </button>
-              <button
-                type="button"
-                class="day-tool-btn day-tool-map${itinMapOpen ? " is-active" : ""}"
-                data-action="toggle-map"
-                aria-expanded="${itinMapOpen}"
-                aria-controls="dayMapPanel"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                  <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
-                  <line x1="8" y1="2" x2="8" y2="18"></line>
-                  <line x1="16" y1="6" x2="16" y2="22"></line>
-                </svg>
-                <span>${itinMapOpen ? "收起地圖" : "地圖"}</span>
               </button>
             </div>
           </div>
@@ -976,6 +992,38 @@
     section.style.setProperty("--itin-map-h", `${mapPinned ? mapCard.offsetHeight : 0}px`);
   }
 
+  // Minimal line icons for the previous / next day buttons, picked from the
+  // day's places (a day can also set `icon` to one of these keys).
+  const DAY_ICONS = {
+    plane: '<path d="M3 13.2 21 6.5l-5.2 12.3-3.4-4.7L3 13.2z"></path><path d="M12.4 14.1 21 6.5"></path>',
+    torii:
+      '<path d="M3 6.2c3.2 1 14.8 1 18 0"></path><path d="M5 10h14"></path><path d="M7 7v13M17 7v13"></path><path d="M12 7.3V10"></path>',
+    fuji: '<path d="M2 19 9.6 8h4.8L22 19z"></path><path d="M7.4 11.2 9.6 12.6 12 11l2.4 1.6 2.2-1.4"></path>',
+    sun: '<path d="M3 18h18"></path><path d="M7 18a5 5 0 0 1 10 0"></path><path d="M12 6v3M5.6 9.6l1.8 1.8M18.4 9.6l-1.8 1.8"></path>',
+    lantern:
+      '<path d="M9.5 3h5M9.5 21h5"></path><path d="M12 3v1.6M12 19.4V21"></path><ellipse cx="12" cy="12" rx="5.6" ry="7.4"></ellipse><path d="M6.7 9.4h10.6M6.7 14.6h10.6"></path>',
+    wave: '<path d="M5 14.5c1.6-3.3 3.9-5 7-5s5.4 1.7 7 5"></path><path d="M12 9.5V4.8"></path><path d="M10.7 4.8h2.6"></path><path d="M2 18.5c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"></path>',
+    city: '<path d="M3 21h18"></path><path d="M5 21V10.5l4-2V21"></path><path d="M9 21V4h6v17"></path><path d="M15 21V9l4 2v10"></path><path d="M11.5 8h1M11.5 12h1M11.5 16h1"></path>',
+    pin: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"></path><circle cx="12" cy="10" r="2.3"></circle>'
+  };
+
+  const DAY_ICON_RULES = [
+    ["plane", /回台|返台|返國|回程|抵達|機場|成田|羽田/],
+    ["sun", /日出|日落|夕陽|朝陽/],
+    ["torii", /神宮|神社|鳥居|稻荷/],
+    ["fuji", /富士|河口湖|忍野|箱根/],
+    ["lantern", /淺草|浅草|寺|上野|雷門/],
+    ["wave", /江之島|江ノ島|鎌倉|湘南|海/],
+    ["city", /澀谷|渋谷|新宿|銀座|築地|池袋|秋葉原|東京/]
+  ];
+
+  function getDayIconKey(day) {
+    if (day.icon && DAY_ICONS[day.icon]) return day.icon;
+    const text = `${day.shortTitle || ""} ${day.title || ""}`;
+    const rule = DAY_ICON_RULES.find(([, re]) => re.test(text));
+    return rule ? rule[0] : "pin";
+  }
+
   function renderDayPager() {
     const pager = document.getElementById("dayPager");
     if (!pager) return;
@@ -984,11 +1032,21 @@
     const next = idx >= 0 && idx < state.days.length - 1 ? state.days[idx + 1] : null;
     const btn = (day, dir) => {
       if (!day) return `<span class="day-pager-spacer"></span>`;
-      const label = dir === "prev" ? `← 前一天 · DAY ${day.id}` : `下一天 · DAY ${day.id} →`;
+      const name = `DAY ${day.id} · ${day.shortTitle}`;
+      const label = dir === "prev" ? `← DAY ${day.id}` : `DAY ${day.id} →`;
       return `
-        <button type="button" class="day-pager-btn is-${dir}" data-day-id="${day.id}" data-dir="${dir}">
-          <span class="day-pager-label tabular">${label}</span>
-          <span class="day-pager-title">${escapeHtml(day.shortTitle)}</span>
+        <button
+          type="button"
+          class="day-hop is-${dir}"
+          data-day-id="${day.id}"
+          data-dir="${dir}"
+          aria-label="${dir === "prev" ? "前一天" : "下一天"}：${escapeHtml(name)}"
+          title="${escapeHtml(name)}"
+        >
+          <span class="day-hop-orb" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${DAY_ICONS[getDayIconKey(day)]}</svg>
+          </span>
+          <span class="day-hop-label tabular" aria-hidden="true">${label}</span>
         </button>
       `;
     };
@@ -1272,7 +1330,7 @@
 
     if (direction) {
       const cls = direction > 0 ? "is-entering-next" : "is-entering-prev";
-      ["dayBanner", "timelineList"].forEach((id) => {
+      ["dayBanner", "timelineList", "dayPager"].forEach((id) => {
         const el = document.getElementById(id);
         if (!el) return;
         el.classList.remove("is-entering-next", "is-entering-prev");
@@ -5577,9 +5635,16 @@
 
     // Previous / next day buttons under the list
     document.getElementById("dayPager").addEventListener("click", (e) => {
-      const btn = e.target.closest(".day-pager-btn[data-day-id]");
-      if (!btn) return;
-      setActiveDay(Number(btn.dataset.dayId), { direction: btn.dataset.dir === "next" ? 1 : -1 });
+      const btn = e.target.closest(".day-hop[data-day-id]");
+      if (!btn || btn.classList.contains("is-launching")) return;
+      const go = () => setActiveDay(Number(btn.dataset.dayId), { direction: btn.dataset.dir === "next" ? 1 : -1 });
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        go();
+        return;
+      }
+      // Let the icon slide off in the direction of travel, then switch days
+      btn.classList.add("is-launching");
+      setTimeout(go, 220);
     });
 
     // Banner tools: search & filter panel, and the map on phones
@@ -5587,6 +5652,19 @@
       const btn = e.target.closest("[data-action]");
       if (!btn) return;
       const action = btn.dataset.action;
+      if (action === "toggle-day-tools") {
+        // Animate in place instead of re-rendering the banner
+        itinToolsOpen = !itinToolsOpen;
+        const tools = btn.closest(".day-tools");
+        const tray = document.getElementById("dayToolsTray");
+        tools.classList.toggle("is-open", itinToolsOpen);
+        tray.inert = !itinToolsOpen;
+        btn.setAttribute("aria-expanded", String(itinToolsOpen));
+        btn.setAttribute("aria-label", itinToolsOpen ? "收起工具" : "展開工具：照片、交通、搜尋、地圖");
+        btn.title = itinToolsOpen ? "收起" : "更多工具";
+        btn.classList.toggle("has-dot", !itinToolsOpen && !!tray.querySelector(".has-dot"));
+        return;
+      }
       if (action === "toggle-filters") setItinFiltersOpen(!itinFiltersOpen);
       if (action === "toggle-map") setItinMapOpen(!itinMapOpen);
       if (action === "open-transit") openTransitForDay(getActiveDay());
