@@ -33,6 +33,9 @@
   --accent: #a63d26;
   --accent-hover: #8f321e;
   --accent-soft: rgba(166, 61, 38, 0.08);
+  /* Accent used as text colour (dates, links, labels). In dark mode it is a
+     quiet warm white so the vermilion stays a small highlight. */
+  --accent-text: var(--accent);
   --gold: #a68a5b;
   --gold-soft: rgba(166, 138, 91, 0.14);
   --green: #3f6b4e;
@@ -95,9 +98,10 @@
   --text-tertiary: #7a7368;
   --text-inverse: #12110f;
 
-  --accent: #e0805f;
-  --accent-hover: #ea9273;
-  --accent-soft: rgba(224, 128, 95, 0.14);
+  --accent: #b9584a;
+  --accent-hover: #c86a5b;
+  --accent-soft: rgba(236, 228, 214, 0.06);
+  --accent-text: #e3d9ca;
   --gold: #c9ad7d;
   --gold-soft: rgba(201, 173, 125, 0.14);
   --green: #7fb28f;
@@ -305,7 +309,7 @@ a {
 }
 
 .btn-ghost {
-  color: var(--accent);
+  color: var(--accent-text);
   padding: 6px 10px;
 }
 
@@ -624,7 +628,7 @@ main > section.is-active-view {
 
 .tl-item.is-partial .tl-dot {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-soft);
 }
 
@@ -646,7 +650,7 @@ main > section.is-active-view {
 .tl-date {
   font-size: 12px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   white-space: nowrap;
 }
 
@@ -961,7 +965,7 @@ main > section.is-active-view {
 }
 
 .stop-cost.is-empty:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent);
 }
 
@@ -1000,6 +1004,32 @@ main > section.is-active-view {
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.01em;
+}
+
+.day-photo-actions {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 6px;
+}
+
+.day-photo-btn {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: rgba(16, 16, 18, 0.56);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.94);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.day-photo-btn:hover {
+  background: rgba(16, 16, 18, 0.72);
 }
 
 /* Filter & Search Toolbar */
@@ -1172,7 +1202,7 @@ main > section.is-active-view {
 
 .tag[data-cat="sight"] {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .tag[data-cat="food"] {
@@ -1256,7 +1286,7 @@ main > section.is-active-view {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 500;
 }
 
@@ -1781,7 +1811,7 @@ textarea.input-field {
 }
 
 .footer-link:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* ==========================================================================
@@ -1886,7 +1916,7 @@ textarea.input-field {
 .day-preview-date {
   font-size: 12px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .day-preview-summary {
@@ -2296,7 +2326,7 @@ textarea.input-field {
   .stop-time {
     grid-column: 2;
     font-size: 13px;
-    color: var(--accent);
+    color: var(--accent-text);
     padding-top: 2px;
   }
 
@@ -2444,7 +2474,7 @@ textarea.input-field {
   }
 
   .tab-item.is-active {
-    color: var(--accent);
+    color: var(--accent-text);
     font-weight: 600;
   }
 }
@@ -2654,7 +2684,7 @@ textarea.input-field {
 .map-popup-time {
   font-size: 11px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2779,7 +2809,7 @@ textarea.input-field {
 .day-map-focus-link {
   font-size: 12px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
   white-space: nowrap;
   flex-shrink: 0;
@@ -2806,7 +2836,7 @@ textarea.input-field {
 
 .day-route-link {
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -3251,7 +3281,7 @@ body {
 
 .tl-item.is-partial .tl-dot {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--bg-elevated);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
@@ -3336,7 +3366,7 @@ body {
 }
 
 .highlight-chip strong {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .filter-pill {
@@ -4013,7 +4043,7 @@ body {
 
 .ledger-split-quick button {
   font-size: 12px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .ledger-split-quick button:hover {
@@ -4181,7 +4211,7 @@ body {
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.12em;
-  color: var(--accent);
+  color: var(--accent-text);
   border: 1px solid currentColor;
   border-radius: var(--radius-pill);
   vertical-align: 2px;
@@ -4299,7 +4329,7 @@ body {
 
 .settle-arrow {
   margin: 0 8px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .settle-amount {
@@ -4490,7 +4520,7 @@ body {
 }
 
 .balance-net.is-minus {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .ledger-members {
@@ -4524,7 +4554,7 @@ body {
 .member-self {
   font-size: 10px;
   letter-spacing: 0.08em;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .member-remove {
@@ -4541,6 +4571,100 @@ body {
 .ledger-member-form {
   display: flex;
   gap: 8px;
+}
+
+.ledger-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.ledger-footer.is-empty {
+  opacity: 0.72;
+}
+
+.ledger-footer-hint {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.ledger-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.btn-excel {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px 6px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-page);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.2s var(--ease-apple), border-color 0.2s var(--ease-apple),
+    color 0.2s var(--ease-apple), transform 0.15s var(--ease-apple);
+}
+
+.btn-excel:hover {
+  background: var(--green-soft);
+  border-color: rgba(63, 107, 78, 0.35);
+  color: var(--text-primary);
+}
+
+.btn-excel:active {
+  transform: scale(0.98);
+}
+
+.btn-excel:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.excel-icon {
+  flex: 0 0 auto;
+  display: block;
+}
+
+.excel-icon-badge {
+  fill: #217346;
+}
+
+[data-theme="dark"] .excel-icon-badge {
+  fill: #339961;
+}
+
+[data-theme="dark"] .btn-excel:hover {
+  border-color: rgba(127, 178, 143, 0.4);
+}
+
+.ledger-csv-link {
+  border: none;
+  background: transparent;
+  padding: 4px 6px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: color 0.2s var(--ease-apple), background-color 0.2s var(--ease-apple);
+}
+
+.ledger-csv-link:hover {
+  color: var(--text-primary);
+  background: var(--bg-control);
 }
 
 @media (max-width: 960px) {
@@ -4747,14 +4871,14 @@ body {
 
 .tag-chip:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .tag-chip.is-on {
   border-style: solid;
   border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .tag-empty {
@@ -4782,7 +4906,7 @@ body {
   padding: 1px 7px;
   border-radius: var(--radius-pill);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   white-space: nowrap;
 }
 
@@ -5058,7 +5182,7 @@ button.ledger-day-head {
 }
 
 button.ledger-day-head:hover .ledger-day-date {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .budget-cat-grid {
@@ -5174,7 +5298,7 @@ button.ledger-day-head:hover .ledger-day-date {
 }
 
 .fold-summary:hover .fold-title {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .fold-body {
@@ -5494,7 +5618,7 @@ button.ledger-day-head:hover .ledger-day-date {
 
 .lt-cat.is-on {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
@@ -5939,7 +6063,7 @@ button.ledger-day-head:hover .ledger-day-date {
   padding: 1px 8px;
   border-radius: var(--radius-pill);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -5978,7 +6102,7 @@ button.ledger-day-head:hover .ledger-day-date {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 #itinerary .day-banner-footer {
@@ -6286,7 +6410,7 @@ button.ledger-day-head:hover .ledger-day-date {
   padding: 0 12px;
   border-radius: var(--radius-pill);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 12.5px;
   font-weight: 600;
   text-decoration: none;
@@ -6350,7 +6474,7 @@ button.ledger-day-head:hover .ledger-day-date {
 
 .empty-state-link {
   margin-left: 4px;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -6506,7 +6630,7 @@ button.ledger-day-head:hover .ledger-day-date {
   }
 
   .timeline-add:hover {
-    color: var(--accent);
+    color: var(--accent-text);
   }
 
   .timeline-add:hover .timeline-add-icon {
@@ -6606,6 +6730,15 @@ button.ledger-day-head:hover .ledger-day-date {
 
   #itinerary .day-banner-photo {
     display: none;
+  }
+
+  /* Photos the user picked still show on phones */
+  #itinerary .day-banner-photo.is-custom {
+    display: block;
+    min-height: 0;
+    aspect-ratio: 16 / 9;
+    border-radius: 16px;
+    overflow: hidden;
   }
 
   #itinerary .day-banner-copy {
@@ -6994,4 +7127,2114 @@ button.ledger-day-head:hover .ledger-day-date {
   background: var(--accent-soft);
   font-size: 11px;
   font-weight: 600;
+}
+
+/* ==========================================================================
+   Itinerary — round 2
+   Next-stop marker, folded finished stops, quieter transit track,
+   taller desktop map and a pinned map on phones.
+   ========================================================================== */
+
+/* The meta line can wrap; the 今天 badge stays in one piece */
+.day-today-badge {
+  flex-shrink: 0;
+  align-self: flex-start;
+  white-space: nowrap;
+}
+
+/* ---------- "下一站" chip in the day header ---------- */
+.day-next-slot {
+  margin-top: 12px;
+}
+
+.day-next {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  max-width: 560px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  text-align: left;
+  transition: background-color 0.18s var(--ease-apple);
+}
+
+.day-next-label {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--accent-text);
+}
+
+.day-next-time {
+  flex-shrink: 0;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.day-next-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.day-next-until {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+/* ---------- "下一站" in the list ---------- */
+#itinerary .timeline .timeline-item.is-next .stop-pin-badge {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+#itinerary .timeline-item.is-next .stop-kicker::after {
+  content: "下一站";
+  align-self: center;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  letter-spacing: 0.06em;
+}
+
+/* Stops scrolled to (下一站, map pins) land below the sticky day row */
+#itinerary .timeline-item {
+  scroll-margin-top: calc(var(--itin-top, 140px) + 12px);
+}
+
+/* ---------- Finished stops fold to one line ---------- */
+#itinerary .timeline-item.is-collapsed {
+  --pad-y: 12px;
+}
+
+#itinerary .timeline-item.is-collapsed .stop-bullets,
+#itinerary .timeline-item.is-collapsed .stop-transit,
+#itinerary .timeline-item.is-collapsed .transit-lane,
+#itinerary .timeline-item.is-collapsed .stop-foot {
+  display: none;
+}
+
+#itinerary .timeline-item.is-collapsed .stop-title {
+  font-size: 15px;
+}
+
+/* A small chevron says "tap to open" (inline-block, so the strike-through skips it) */
+#itinerary .timeline-item.is-done .stop-title::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 0 3px 10px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  opacity: 0.6;
+  transform: rotate(45deg);
+  transition: transform 0.18s var(--ease-apple);
+}
+
+#itinerary .timeline-item.is-done:not(.is-collapsed) .stop-title::after {
+  margin-bottom: -1px;
+  transform: rotate(-135deg);
+}
+
+/* ---------- Addresses in notes open Google Maps ---------- */
+.stop-addr {
+  color: inherit;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--text-tertiary);
+  text-underline-offset: 3px;
+}
+
+/* ---------- Transit track: only while something is passing ---------- */
+#itinerary .transit-lane {
+  height: 24px;
+  margin: -2px 0 -8px;
+}
+
+#itinerary .transit-lane + .stop-foot {
+  margin-top: 6px;
+}
+
+#itinerary .transit-track {
+  opacity: 0;
+}
+
+#itinerary .transit-lane.is-playing .transit-track {
+  animation: track-show var(--track-dur, 2.3s) ease both;
+}
+
+@keyframes track-show {
+  0% {
+    opacity: 0;
+  }
+  12%,
+  82% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---------- Day header: phones show two lines, the rest on "更多" ---------- */
+.day-more-btn {
+  display: none;
+}
+
+.day-more-chevron {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 0 3px 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.day-more-btn[aria-expanded="true"] .day-more-chevron {
+  margin-bottom: -1px;
+  transform: rotate(-135deg);
+}
+
+/* ---------- Route diagram: only the chosen stop is named ---------- */
+.vmap-node.is-selected .vmap-label {
+  font-size: 12px;
+  stroke-width: 4.5px;
+}
+
+/* ---------- Pointer hover ---------- */
+@media (hover: hover) {
+  .day-next:hover {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+
+  .stop-addr:hover {
+    color: var(--accent-text);
+    text-decoration-color: var(--accent);
+  }
+}
+
+/* ---------- Wide screens: the map uses the height it has ---------- */
+@media (min-width: 961px) {
+  #itinerary .day-map-card {
+    top: calc(var(--itin-top, 140px) + 12px);
+  }
+
+  #itinerary .day-map-stage {
+    /* viewport − sticky header − map title & footer rows − breathing room */
+    height: clamp(360px, calc(100vh - var(--itin-top, 140px) - 160px), 680px);
+  }
+}
+
+/* ---------- Narrow screens: an opened map stays pinned above the list ---------- */
+@media (max-width: 960px) {
+  #itinerary.is-map-open .day-map-card {
+    position: sticky;
+    top: calc(var(--itin-top, 127px) + 4px);
+    z-index: 30;
+    box-shadow: var(--shadow-card-hover);
+  }
+
+  #itinerary.is-map-open .timeline-item {
+    scroll-margin-top: calc(var(--itin-top, 127px) + var(--itin-map-h, 240px) + 16px);
+  }
+
+  #itinerary .day-map-stage {
+    height: min(240px, 32vh);
+  }
+}
+
+@media (max-width: 768px) {
+  /* Day header */
+  .day-meta-when {
+    display: none;
+  }
+
+  .day-more:not(.is-expanded) .day-banner-summary {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .day-more:not(.is-expanded) .day-tips {
+    display: none;
+  }
+
+  .day-more-btn {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 4px;
+    padding: 4px 0;
+    color: var(--accent-text);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  #itinerary .day-banner-copy {
+    padding-top: 14px;
+  }
+
+  .day-next {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  /* Pinned map: one slim row (view toggle + full route) above a short map */
+  #itinerary .day-map-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "head foot"
+      "stage stage";
+  }
+
+  #itinerary .day-map-head {
+    grid-area: head;
+    padding: 8px 8px 8px 10px;
+    border-bottom: none;
+  }
+
+  #itinerary .day-map-title {
+    display: none;
+  }
+
+  #itinerary .day-map-foot {
+    grid-area: foot;
+    padding: 0 14px 0 0;
+    border-top: none;
+    background: transparent;
+  }
+
+  #itinerary .day-map-focus {
+    display: none;
+  }
+
+  #itinerary .day-map-stage {
+    grid-area: stage;
+    height: min(200px, 30vh);
+    border-top: 1px solid var(--border-hairline);
+  }
+}
+
+/* ==========================================================================
+   Premium pass — whole app
+   Calmer chrome, smoother tab changes, tactile presses, tidier overview,
+   checklist and essentials.
+   ========================================================================== */
+
+/* ---------- Tab changes: a soft cross-fade (View Transitions API) ---------- */
+.has-vt main > section {
+  animation: none; /* the view transition handles the fade */
+}
+
+@supports (view-transition-name: none) {
+  .navbar {
+    view-transition-name: site-navbar;
+  }
+
+  .mobile-tabbar {
+    view-transition-name: site-tabbar;
+  }
+
+  ::view-transition-old(root) {
+    animation: vt-fade-out 0.16s var(--ease-apple) both;
+  }
+
+  ::view-transition-new(root) {
+    animation: vt-fade-in 0.26s var(--ease-spring) both;
+  }
+
+  ::view-transition-group(site-navbar),
+  ::view-transition-group(site-tabbar) {
+    animation-duration: 0s;
+  }
+}
+
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* ---------- Navbar: clear at the top, hairline + denser glass once content slides under ---------- */
+.navbar {
+  border-bottom-color: transparent;
+  transition: background-color 0.25s var(--ease-apple), border-color 0.25s var(--ease-apple),
+    box-shadow 0.25s var(--ease-apple);
+}
+
+.navbar.is-scrolled {
+  border-bottom-color: var(--border-hairline);
+  box-shadow: 0 6px 20px -16px rgba(40, 30, 15, 0.35);
+}
+
+/* The "新增行程" (+) button belongs to the itinerary page only */
+body:not([data-view="itinerary"]) #openAddStopNavBtn {
+  display: none;
+}
+
+/* ---------- Tactile presses on touch screens ---------- */
+@media (hover: none) {
+  .btn,
+  .icon-btn,
+  .day-pill,
+  .day-tool-btn,
+  .day-pager-btn,
+  .stop-map-link,
+  .stop-edit-btn,
+  .stop-cost,
+  .filter-pill,
+  .segmented-btn,
+  .tl-node,
+  .ess-index-link,
+  .day-next {
+    transition-property: transform, background-color, color, border-color, box-shadow, opacity;
+    transition-duration: 0.14s;
+  }
+
+  .btn:active,
+  .icon-btn:active,
+  .day-pill:active,
+  .day-tool-btn:active,
+  .day-pager-btn:active,
+  .stop-map-link:active,
+  .stop-edit-btn:active,
+  .stop-cost:active,
+  .filter-pill:active,
+  .segmented-btn:active,
+  .tl-node:active,
+  .ess-index-link:active,
+  .day-next:active {
+    transform: scale(0.96);
+  }
+
+  .check-row-left:active .check-row-text,
+  .timeline-item:active .stop-title {
+    opacity: 0.7;
+  }
+}
+
+/* ---------- Mobile tab bar: the active marker grows in ---------- */
+@media (max-width: 768px) {
+  .tab-item svg {
+    transition: transform 0.24s var(--ease-spring);
+  }
+
+  .tab-item.is-active svg {
+    transform: translateY(-1px);
+  }
+
+  .tab-item.is-active::before {
+    animation: tab-mark 0.28s var(--ease-spring);
+  }
+}
+
+@keyframes tab-mark {
+  from {
+    width: 0;
+    opacity: 0;
+  }
+}
+
+/* ---------- Real map fades in once its files arrive ---------- */
+.day-leaflet-map:not([hidden]) {
+  animation: map-in 0.4s var(--ease-apple);
+}
+
+@keyframes map-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- Overview ---------- */
+.hero-eyebrow {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.hero-countdown {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: none;
+}
+
+.overview-days-hint {
+  margin-left: 10px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+  opacity: 0.8;
+}
+
+#overview .overview-days-card {
+  margin-bottom: 24px;
+}
+
+.logistics-main-sub {
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* ---------- Checklist ---------- */
+.checklist-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.checklist-meter {
+  position: relative;
+  width: 120px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--bg-control);
+}
+
+.checklist-meter-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.5s var(--ease-spring);
+}
+
+.checklist-empty {
+  padding: 12px 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.check-delete {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  opacity: 0.5;
+  transition: opacity 0.18s var(--ease-apple), color 0.18s var(--ease-apple), background-color 0.18s var(--ease-apple);
+}
+
+@media (hover: hover) {
+  .check-row .check-delete {
+    opacity: 0;
+  }
+
+  .check-row:hover .check-delete,
+  .check-delete:focus-visible {
+    opacity: 1;
+  }
+
+  .check-delete:hover {
+    color: var(--red);
+    background: var(--red-soft);
+  }
+}
+
+.checklist-add-cat {
+  max-width: 170px;
+}
+
+/* ---------- Essentials: a quick index ---------- */
+.ess-index {
+  display: flex;
+  gap: 8px;
+  margin: -8px 0 24px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ess-index::-webkit-scrollbar {
+  display: none;
+}
+
+.ess-index-link {
+  flex: 0 0 auto;
+  padding: 7px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  transition: color 0.18s var(--ease-apple), border-color 0.18s var(--ease-apple);
+}
+
+@media (hover: hover) {
+  .ess-index-link:hover {
+    border-color: var(--text-primary);
+    color: var(--text-primary);
+  }
+}
+
+.essential-card {
+  scroll-margin-top: calc(var(--nav-height) + 20px);
+}
+
+/* ---------- Phones ---------- */
+@media (max-width: 768px) {
+  /* Navbar "新增行程": a quiet round + instead of a heavy black pill */
+  #openAddStopNavBtn {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--bg-control);
+    color: var(--text-primary);
+    box-shadow: none;
+  }
+
+  #openAddStopNavBtn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  #openAddStopNavBtn svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* Section headers (記帳 / 清單 / 資訊): smaller, so content starts sooner */
+  main > section.section:not(#itinerary) {
+    padding-top: 22px;
+  }
+
+  main > section.section .section-header {
+    margin-bottom: 16px;
+    padding-bottom: 14px;
+  }
+
+  main > section.section .section-kicker {
+    margin-bottom: 8px;
+  }
+
+  main > section.section .section-title {
+    font-size: 25px;
+    line-height: 1.3;
+  }
+
+  main > section.section .section-desc {
+    margin-top: 6px;
+    font-size: 13px;
+    line-height: 1.65;
+  }
+
+  /* Overview: title first, then the eight days */
+  #overview.hero {
+    padding-top: 8px;
+  }
+
+  #overview .hero-header {
+    margin: 20px 0 24px;
+  }
+
+  #overview .mobile-quick-actions {
+    display: none;
+  }
+
+  .overview-days-hint {
+    display: none;
+  }
+
+  #overview .logistics-main {
+    font-size: 17px;
+    line-height: 1.5;
+  }
+
+  #overview .logistics-main-sub {
+    font-size: 14px;
+  }
+
+  #overview .hero-caption {
+    right: 18px;
+    white-space: normal;
+    line-height: 1.7;
+  }
+
+  /* Checklist */
+  .checklist-top {
+    gap: 12px;
+  }
+
+  #checklistTabs {
+    flex-wrap: nowrap;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  #checklistTabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  #checklistTabs .segmented-btn {
+    flex: 0 0 auto;
+  }
+
+  .checklist-status {
+    width: 100%;
+  }
+
+  .checklist-meter {
+    flex: 1;
+    width: auto;
+  }
+
+  .checklist-add {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    flex-direction: row;
+  }
+
+  .checklist-add #checklistTextInput {
+    grid-column: 1 / -1;
+  }
+
+  .checklist-add-cat {
+    max-width: none;
+  }
+
+  /* Essentials index sticks under the navbar while you read */
+  .ess-index {
+    position: sticky;
+    top: calc(52px + env(safe-area-inset-top));
+    z-index: 30;
+    margin: -4px -18px 16px;
+    padding: 10px 18px;
+    background: var(--bg-glass);
+    backdrop-filter: saturate(140%) blur(18px);
+    -webkit-backdrop-filter: saturate(140%) blur(18px);
+    box-shadow: 0 1px 0 var(--border-hairline);
+  }
+
+  .essential-card {
+    scroll-margin-top: calc(52px + env(safe-area-inset-top) + 64px);
+  }
+}
+
+/* Dark mode: large solid controls use the warm-white primary style instead
+   of a block of vermilion; the accent stays on small dots and rules. */
+[data-theme="dark"] .lt-fab,
+[data-theme="dark"] .key-ok {
+  background: var(--text-primary);
+  color: var(--bg-page);
+}
+
+[data-theme="dark"] .lt-fab:hover,
+[data-theme="dark"] .key-ok:hover {
+  background: #fff8ee;
+}
+
+/* ---------- Overview title: Fuji + Tokyo Tower line drawing on the right ---------- */
+#overview .hero-header {
+  max-width: none;
+}
+
+#overview .hero-metrics {
+  max-width: 760px;
+}
+
+.hero-title-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.hero-title-row .hero-title {
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+
+.hero-landmark {
+  flex-shrink: 0;
+  width: auto;
+  height: clamp(92px, 13vw, 170px);
+  margin-bottom: 4px;
+  overflow: visible;
+}
+
+.hero-landmark path,
+.hero-landmark rect {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.lm-fuji path {
+  stroke: var(--text-tertiary);
+  stroke-width: 1.2;
+  opacity: 0.55;
+}
+
+.lm-tower path {
+  stroke: var(--accent);
+  stroke-width: 1.4;
+}
+
+.lm-tower .lm-deck {
+  fill: var(--bg-page);
+  stroke: var(--accent);
+  stroke-width: 1.4;
+}
+
+/* Drawn in once, line by line */
+.hero-landmark path {
+  stroke-dasharray: 400;
+  stroke-dashoffset: 400;
+  animation: lm-draw 1.6s var(--ease-apple) forwards;
+}
+
+.lm-tower path {
+  animation-delay: 0.35s;
+}
+
+.hero-landmark .lm-deck {
+  opacity: 0;
+  animation: lm-fade 0.6s var(--ease-apple) 1.3s forwards;
+}
+
+@keyframes lm-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes lm-fade {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-landmark path {
+    stroke-dashoffset: 0;
+    animation: none;
+  }
+
+  .hero-landmark .lm-deck {
+    opacity: 1;
+    animation: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .hero-title-row {
+    gap: 8px;
+  }
+
+  .hero-landmark {
+    height: 76px;
+    margin-bottom: 2px;
+  }
+}
+
+/* ==========================================================================
+   Solid app chrome
+   Buttons are physical: a filled face, a hairline edge, a soft drop shadow and a
+   top highlight; they sink 1px when pressed. The phone tab bar is an opaque bar.
+   ========================================================================== */
+:root {
+  --btn-face: #fffdf9;
+  --btn-edge: rgba(52, 42, 26, 0.16);
+  --btn-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 1px rgba(40, 30, 15, 0.08),
+    0 2px 6px -2px rgba(40, 30, 15, 0.16);
+  --btn-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 1px rgba(40, 30, 15, 0.1),
+    0 6px 14px -6px rgba(40, 30, 15, 0.24);
+  --btn-shadow-pressed: inset 0 1px 2px rgba(40, 30, 15, 0.16);
+  --btn-primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 1px rgba(20, 15, 8, 0.2),
+    0 4px 10px -4px rgba(20, 15, 8, 0.45);
+  --tabbar-face: #fbf9f4;
+}
+
+[data-theme="dark"] {
+  --btn-face: #27241f;
+  --btn-edge: rgba(236, 228, 214, 0.12);
+  --btn-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 1px rgba(0, 0, 0, 0.4),
+    0 2px 8px -2px rgba(0, 0, 0, 0.55);
+  --btn-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 1px rgba(0, 0, 0, 0.45),
+    0 6px 16px -6px rgba(0, 0, 0, 0.7);
+  --btn-shadow-pressed: inset 0 1px 3px rgba(0, 0, 0, 0.55);
+  --btn-primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 1px rgba(0, 0, 0, 0.5),
+    0 4px 12px -4px rgba(0, 0, 0, 0.7);
+  --tabbar-face: #1b1a17;
+}
+
+/* ---------- One button system ---------- */
+.btn {
+  min-height: 36px;
+  padding: 8px 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  transition: background-color 0.18s var(--ease-apple), color 0.18s var(--ease-apple),
+    border-color 0.18s var(--ease-apple), box-shadow 0.18s var(--ease-apple), transform 0.12s var(--ease-apple);
+}
+
+.btn-primary {
+  border: 1px solid transparent;
+  box-shadow: var(--btn-primary-shadow);
+}
+
+/* Secondary and the old text-only "ghost" links become raised buttons */
+.btn-secondary,
+.btn-ghost {
+  border: 1px solid var(--btn-edge);
+  background: var(--btn-face);
+  color: var(--text-primary);
+  box-shadow: var(--btn-shadow);
+}
+
+.btn-ghost {
+  min-height: 32px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+}
+
+.btn-danger-ghost {
+  border: 1px solid var(--btn-edge);
+  background: var(--btn-face);
+  box-shadow: var(--btn-shadow);
+}
+
+/* Small raised controls around the app share the same face */
+.day-tool-btn,
+.stop-edit-btn,
+.stop-map-link,
+.stop-cost,
+.ess-index-link:not(.is-active),
+.filter-pill:not(.is-active),
+.day-pager-btn,
+#openAddStopNavBtn,
+.check-delete {
+  border: 1px solid var(--btn-edge) !important;
+  background: var(--btn-face) !important;
+  box-shadow: var(--btn-shadow);
+}
+
+#itinerary .stop-map-link {
+  color: var(--text-primary);
+}
+
+#itinerary .stop-map-link svg {
+  color: var(--accent);
+}
+
+#itinerary .stop-cost.is-empty {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+}
+
+.check-delete {
+  width: 30px;
+  height: 30px;
+  opacity: 0.8;
+}
+
+/* Selected / active states stay solid ink */
+.day-tool-btn.is-active,
+.filter-pill.is-active,
+.ess-index-link.is-active {
+  border-color: var(--text-primary) !important;
+  background: var(--text-primary) !important;
+  color: var(--bg-page) !important;
+  box-shadow: var(--btn-primary-shadow);
+}
+
+#itinerary .day-pill {
+  box-shadow: var(--btn-shadow);
+}
+
+#itinerary .day-pill.is-active {
+  box-shadow: var(--btn-primary-shadow);
+}
+
+.segmented-btn.is-active,
+.map-mode-btn.is-active {
+  background: var(--btn-face);
+  box-shadow: var(--btn-shadow);
+}
+
+/* Hover lifts, press sinks */
+@media (hover: hover) {
+  .btn-secondary:hover,
+  .btn-ghost:hover,
+  .day-tool-btn:not(.is-active):hover,
+  .stop-edit-btn:hover,
+  #itinerary .stop-map-link:hover,
+  .ess-index-link:not(.is-active):hover,
+  .filter-pill:not(.is-active):hover,
+  .day-pager-btn:hover {
+    background: var(--btn-face) !important;
+    color: var(--text-primary);
+    box-shadow: var(--btn-shadow-hover);
+  }
+
+  .btn-primary:hover {
+    background: var(--text-primary);
+    color: var(--bg-page);
+    filter: brightness(1.12);
+  }
+}
+
+.btn:active,
+.day-tool-btn:active,
+.stop-edit-btn:active,
+.stop-map-link:active,
+.stop-cost:active,
+.ess-index-link:active,
+.filter-pill:active,
+.day-pager-btn:active,
+.day-pill:active,
+#openAddStopNavBtn:active,
+.check-delete:active {
+  transform: translateY(1px) !important;
+  box-shadow: var(--btn-shadow-pressed) !important;
+}
+
+.btn-primary:active {
+  filter: brightness(0.94);
+}
+
+/* ---------- Phones: a solid tab bar and bigger touch targets ---------- */
+@media (max-width: 768px) {
+  .btn {
+    min-height: 40px;
+  }
+
+  .btn-ghost {
+    min-height: 34px;
+  }
+
+  .mobile-tabbar {
+    background: var(--tabbar-face);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-top: 1px solid var(--btn-edge);
+    box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.5) inset, 0 -8px 24px -16px rgba(40, 30, 15, 0.35);
+    padding-top: 6px;
+  }
+
+  [data-theme="dark"] .mobile-tabbar {
+    box-shadow: 0 -10px 28px -16px rgba(0, 0, 0, 0.8);
+  }
+
+  .tab-item {
+    gap: 4px;
+    color: var(--text-tertiary);
+  }
+
+  /* Active tab: the icon sits in a filled capsule (no thin top line) */
+  .tab-item.is-active::before {
+    display: none;
+  }
+
+  .tab-item svg {
+    box-sizing: content-box;
+    padding: 4px 18px;
+    border-radius: var(--radius-pill);
+    transition: background-color 0.22s var(--ease-apple), transform 0.24s var(--ease-spring);
+  }
+
+  .tab-item.is-active {
+    color: var(--text-primary);
+  }
+
+  .tab-item.is-active svg {
+    background: var(--bg-control-hover);
+    transform: none;
+    animation: tab-pill 0.3s var(--ease-spring);
+  }
+
+  .tab-item.is-active span {
+    font-weight: 700;
+  }
+}
+
+@keyframes tab-pill {
+  from {
+    background-color: transparent;
+    transform: scale(0.8);
+  }
+}
+
+/* ==========================================================================
+   Read-Only Trip Sharing (Banner, Modal, and View Guards)
+   ========================================================================== */
+
+.share-banner {
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  padding: 12px 0;
+}
+
+.share-banner-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+}
+
+.share-banner-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.share-banner-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft, rgba(166, 61, 38, 0.12));
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin-top: 2px;
+}
+
+.share-banner-text {
+  min-width: 0;
+}
+
+.share-banner-title {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.share-banner-meta {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin-top: 2px;
+}
+
+.share-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-sm {
+  min-height: 34px;
+  padding: 6px 13px;
+  font-size: 13px;
+}
+
+/* Share Modal */
+.share-sheet {
+  max-width: 480px;
+}
+
+.share-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.share-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+  cursor: pointer;
+}
+
+.share-toggle-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.share-toggle-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.share-toggle-hint {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.switch-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.share-link-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+}
+
+.share-link-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.share-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-control);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.share-link-meta {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.share-url-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.share-url-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.share-link-subactions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.share-notice {
+  font-size: 13px;
+  line-height: 1.65;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-control);
+  color: var(--text-secondary);
+}
+
+/* Read-only share mode: hide edit/create/delete UI cleanly */
+body.is-share-view #openAddStopNavBtn,
+body.is-share-view #cloudBtn,
+body.is-share-view #editLogisticsBtn,
+body.is-share-view [data-action="edit-stop"],
+body.is-share-view [data-action="add-stop"],
+body.is-share-view [data-action="pick-photo"],
+body.is-share-view [data-action="remove-photo"],
+body.is-share-view #ledgerFab,
+body.is-share-view #editBudgetCapBtn,
+body.is-share-view #addExpenseBtn,
+body.is-share-view #ledgerAddSettleBtn,
+body.is-share-view #ledgerMemberForm,
+body.is-share-view .ledger-settle-btn,
+body.is-share-view [data-action="remove-member"],
+body.is-share-view #addChecklistForm,
+body.is-share-view .check-delete,
+body.is-share-view #importJsonBtn,
+body.is-share-view #resetDataBtn {
+  display: none !important;
+}
+
+body.is-share-view [data-action="toggle-stop"],
+body.is-share-view [data-action="toggle-check"],
+body.is-share-view [data-action="edit-stop-cost"],
+body.is-share-view [data-action="rename-member"] {
+  cursor: default;
+}
+
+body.is-share-no-budget .nav-link[data-view="budget"],
+body.is-share-no-budget #mobileTabbar .tab-item[data-tab="budget"],
+body.is-share-no-budget #metricBudgetItem,
+body.is-share-no-budget [data-jump-tab="budget"] {
+  display: none !important;
+}
+
+@media (min-width: 769px) {
+  body.is-share-no-budget .hero-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  body.is-share-no-budget .mobile-tabbar {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .share-banner {
+    padding: 10px 0;
+  }
+
+  .share-banner-actions {
+    width: 100%;
+  }
+
+  .share-banner-actions .btn {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+}
+
+/* ==========================================================================
+   Essentials Collapsible Cards (實用資訊全卡片收折)
+   ========================================================================== */
+
+.essentials-grid {
+  align-items: start;
+}
+
+.essentials-grid.is-single {
+  grid-template-columns: minmax(0, 720px);
+}
+
+.ess-index-link {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.essential-card {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  transition: border-color 0.2s var(--ease-apple), box-shadow 0.2s var(--ease-apple);
+}
+
+.ess-toggle {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 22px 24px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.16s var(--ease-apple);
+}
+
+@media (hover: hover) {
+  .ess-toggle:hover {
+    background: var(--bg-control);
+  }
+}
+
+.ess-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ess-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ess-toggle-text .card-title {
+  margin-bottom: 0;
+}
+
+.ess-toggle-text .card-subtitle {
+  margin-bottom: 0;
+}
+
+.ess-chevron {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--bg-control);
+  color: var(--text-secondary);
+  display: inline-grid;
+  place-items: center;
+  transition: transform 0.26s var(--ease-apple), background-color 0.18s var(--ease-apple), color 0.18s var(--ease-apple);
+}
+
+.essential-card:not(.is-collapsed) .ess-chevron {
+  transform: rotate(180deg);
+  color: var(--text-primary);
+}
+
+.ess-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 0.28s var(--ease-apple), opacity 0.22s ease;
+}
+
+.essential-card.is-collapsed .ess-collapse {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ess-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 24px 22px;
+  transition: padding-bottom 0.28s var(--ease-apple);
+}
+
+.essential-card.is-collapsed .ess-collapse-inner {
+  padding-bottom: 0;
+}
+
+.ess-collapse-inner > .essential-list {
+  padding-top: 16px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.ess-toggle-all {
+  margin-left: auto;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+@media (max-width: 768px) {
+  .essential-card {
+    padding: 0;
+  }
+
+  .ess-toggle {
+    padding: 18px 20px;
+  }
+
+  .ess-collapse-inner {
+    padding: 0 20px 18px;
+  }
+
+  .ess-toggle-all {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ess-chevron,
+  .ess-collapse,
+  .ess-collapse-inner {
+    transition: none;
+  }
+}
+
+/* ==========================================================================
+   Transit & Timetable Lookup Guide Page
+   ========================================================================== */
+
+.transit-lookup-card {
+  margin-bottom: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.transit-lookup-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1.3fr) minmax(0, 0.9fr) minmax(0, 0.75fr);
+  gap: 12px;
+  align-items: end;
+}
+
+.transit-swap-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-subtle);
+  margin-bottom: 1px;
+}
+
+.transit-swap-btn:hover {
+  background: var(--bg-control-hover);
+}
+
+.transit-lookup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.transit-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.transit-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  padding: 20px 22px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: transform 0.2s var(--ease-apple), box-shadow 0.2s var(--ease-apple);
+}
+
+.transit-card:hover {
+  box-shadow: var(--shadow-card-hover);
+}
+
+.transit-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.transit-day-pill {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-control);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+
+.transit-badge {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.transit-badge.is-booking {
+  background: var(--orange-soft);
+  color: var(--orange);
+}
+
+.transit-card-title {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+}
+
+.transit-card-line {
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.transit-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.transit-card-actions {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.transit-action-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  text-decoration: none;
+  background: var(--bg-control);
+  color: var(--text-primary);
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.16s var(--ease-apple), color 0.16s var(--ease-apple);
+}
+
+.transit-action-link:hover {
+  background: var(--bg-control-hover);
+}
+
+.transit-action-link.is-primary {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.transit-action-link.is-primary:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+@media (max-width: 900px) {
+  .transit-lookup-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .transit-swap-btn {
+    grid-column: span 2;
+    justify-self: start;
+    width: auto;
+    height: 34px;
+    padding: 0 14px;
+    border-radius: var(--radius-pill);
+  }
+
+  .transit-guide-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .transit-lookup-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .transit-swap-btn {
+    grid-column: span 1;
+  }
+
+  .transit-lookup-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+
+
+
+/* ---------- Stop notes: small print folds away until tapped ---------- */
+.stop-notes {
+  margin: 4px 0 8px;
+}
+
+.stop-notes-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 28px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+
+.stop-notes-chevron {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 0 3px 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.2s ease;
+}
+
+.stop-notes.is-open .stop-notes-chevron {
+  margin-bottom: -1px;
+  transform: rotate(-135deg);
+}
+
+.stop-notes-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.22s ease;
+}
+
+.stop-notes-body > .stop-bullets {
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+}
+
+.stop-notes.is-open .stop-notes-body {
+  grid-template-rows: 1fr;
+}
+
+.stop-notes.is-open .stop-notes-body > .stop-bullets {
+  margin: 2px 0 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stop-notes-body,
+  .stop-notes-chevron {
+    transition: none;
+  }
+}
+
+/* ---------- Overview "支出": spent / budget ---------- */
+.metric-denom {
+  font-size: 0.62em;
+  color: var(--text-tertiary);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.metric-bar {
+  display: block;
+  width: 100%;
+  max-width: 160px;
+  height: 3px;
+  margin-top: 8px;
+  border-radius: 2px;
+  background: var(--border-hairline);
+  overflow: hidden;
+}
+
+.metric-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text-secondary);
+}
+
+.metric-bar.is-over > span {
+  background: var(--red);
+}
+
+/* ---------- 交通班次 opens from 行程 ---------- */
+.transit-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 12px -6px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.transit-back:hover {
+  color: var(--text-primary);
+  background: var(--bg-control);
+}
+
+/* ==========================================================================
+   Cloud sheet → 分享行程 row (share moved out of the top bar)
+   ========================================================================== */
+
+.cloud-share {
+  padding: 0 24px 20px;
+}
+
+.cloud-share-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  text-align: left;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+  color: var(--text-primary);
+  transition: border-color 0.2s var(--ease-apple), background-color 0.2s var(--ease-apple);
+}
+
+.cloud-share-row:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-subtle);
+}
+
+.cloud-share-row:active {
+  transform: scale(0.99);
+}
+
+.cloud-share-icon {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg-control);
+  color: var(--text-primary);
+}
+
+.cloud-share-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cloud-share-title {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.cloud-share-hint {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.cloud-share-chevron {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+/* No sign-in / sign-out / reconnect button to show → drop the empty footer bar */
+.cloud-sheet .modal-footer:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+/* ==========================================================================
+   Day banner tools fold away to the right (right-to-left reveal)
+   ========================================================================== */
+
+.day-tools {
+  position: relative;
+}
+
+.day-tools-tray {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 0;
+  padding: 8px 0;
+  margin: -8px 0;
+  overflow: hidden;
+  opacity: 0;
+  transform: translateX(14px);
+  transition: max-width 0.34s var(--ease-spring), opacity 0.2s var(--ease-apple),
+    transform 0.34s var(--ease-spring);
+}
+
+.day-tools.is-open .day-tools-tray {
+  max-width: 360px;
+  opacity: 1;
+  transform: none;
+}
+
+.day-tools-tray > .day-tool-btn {
+  flex-shrink: 0;
+}
+
+.day-tools-toggle {
+  flex-shrink: 0;
+}
+
+.day-tools-toggle svg {
+  transition: transform 0.3s var(--ease-spring);
+}
+
+/* Open: the chevron points right — "fold back" */
+.day-tools.is-open .day-tools-toggle svg {
+  transform: rotate(180deg);
+}
+
+/* Phones: not enough room beside 完成／預估, so the tray slides out over that
+   text like a drawer from the right instead of pushing the toggle off-screen */
+@media (max-width: 768px) {
+  .day-tools-tray {
+    position: absolute;
+    z-index: 2;
+    top: 50%;
+    right: calc(100% + 6px);
+    width: max-content; /* size to the buttons, not the narrow toggle wrapper */
+    margin: 0;
+    padding: 8px 0;
+    transform: translate(14px, -50%);
+    background: linear-gradient(to right, transparent, var(--bg-page) 16px);
+  }
+
+  .day-tools.is-open .day-tools-tray {
+    padding-left: 18px;
+    transform: translate(0, -50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day-tools-tray,
+  .day-tools-toggle svg {
+    transition: none;
+  }
+}
+
+/* ==========================================================================
+   Previous / next day: round icon buttons (day-hop)
+   ========================================================================== */
+
+#dayPager {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-top: 20px;
+}
+
+/* the pager itself stays put on a day change; only the icons animate */
+#dayPager.is-entering-next,
+#dayPager.is-entering-prev {
+  animation: none;
+}
+
+.day-hop {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  border-radius: 18px;
+  color: var(--text-primary);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.day-hop-orb {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--btn-edge, var(--border-strong));
+  background: var(--btn-face, var(--bg-elevated));
+  box-shadow: var(--btn-shadow, var(--shadow-xs));
+  transition: transform 0.18s var(--ease-spring), box-shadow 0.18s var(--ease-apple);
+}
+
+.day-hop-orb svg {
+  transition: transform 0.2s var(--ease-apple), opacity 0.2s var(--ease-apple);
+}
+
+/* ripple ring used by the launch animation */
+.day-hop-orb::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-primary);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.day-hop-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  transition: color 0.18s var(--ease-apple);
+}
+
+@media (hover: hover) {
+  .day-hop:hover .day-hop-orb {
+    box-shadow: var(--btn-shadow-hover, var(--shadow-card));
+    transform: translateY(-2px);
+  }
+
+  .day-hop:hover .day-hop-label {
+    color: var(--text-primary);
+  }
+
+  .day-hop.is-next:hover .day-hop-orb svg {
+    transform: translateX(2px);
+  }
+
+  .day-hop.is-prev:hover .day-hop-orb svg {
+    transform: translateX(-2px);
+  }
+}
+
+.day-hop:active .day-hop-orb {
+  transform: scale(0.94);
+  box-shadow: var(--btn-shadow-pressed, none);
+}
+
+/* Tap: the icon slides out toward the new day while a ring ripples outward */
+.day-hop.is-launching .day-hop-orb {
+  transform: scale(0.94);
+}
+
+.day-hop.is-next.is-launching .day-hop-orb svg {
+  animation: hopOutNext 0.22s var(--ease-apple) forwards;
+}
+
+.day-hop.is-prev.is-launching .day-hop-orb svg {
+  animation: hopOutPrev 0.22s var(--ease-apple) forwards;
+}
+
+.day-hop.is-launching .day-hop-orb::after {
+  animation: hopRipple 0.45s var(--ease-apple);
+}
+
+.day-hop.is-launching .day-hop-label {
+  color: var(--text-primary);
+}
+
+/* New day: its icons slide in from the side we came from */
+#dayPager.is-entering-next .day-hop-orb svg {
+  animation: hopInNext 0.34s var(--ease-spring);
+}
+
+#dayPager.is-entering-prev .day-hop-orb svg {
+  animation: hopInPrev 0.34s var(--ease-spring);
+}
+
+#dayPager.is-entering-next .day-hop-orb,
+#dayPager.is-entering-prev .day-hop-orb {
+  animation: hopPop 0.34s var(--ease-spring);
+}
+
+@keyframes hopOutNext {
+  to {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+@keyframes hopOutPrev {
+  to {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+
+@keyframes hopInNext {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hopInPrev {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hopPop {
+  from {
+    transform: scale(0.9);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes hopRipple {
+  from {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day-hop-orb,
+  .day-hop-orb svg,
+  .day-hop-orb::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Cloud sheet footer: 登出 + 分享行程 side by side */
+.cloud-footer-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }

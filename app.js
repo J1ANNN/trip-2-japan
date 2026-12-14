@@ -7,6 +7,8 @@
 
   const STORAGE_KEY = "trip2japan_state_v6";
   const THEME_KEY = "trip2japan_theme_v1";
+  const SHARE_META_KEY = "trip2japan_share_meta_v1";
+  const BACKUP_KEY = "trip2japan_state_backup_v1";
 
   const CATEGORY_LABELS = {
     sight: "景點",
@@ -23,11 +25,29 @@
   let searchQuery = "";
   let itinFiltersOpen = false;
   let itinMapOpen = false; // phones / tablets only: the map stays tucked away until asked for
+  let itinToolsOpen = false; // banner tools (photo / transit / search / map) fold away to the right
+  let itinBannerExpanded = false; // phones: day summary clamped to two lines, tips hidden, until "更多"
+  const expandedDoneStops = new Set(); // finished stops fold to one line unless reopened here
+  const expandedNoteStops = new Set(); // a stop's small-print notes stay folded until opened
   let activeChecklistTab = "全部";
   let toastTimer = null;
 
   // Cloud sync status, reported by cloud.js through window.TripApp
   let cloudInfo = { status: "local" };
+
+  // Read-only shared link viewing state (never writes to localStorage or cloud)
+  let shareView = {
+    active: false,
+    loading: false,
+    source: "", // "cloud" | "hash"
+    shareId: "",
+    ownerName: "",
+    includeBudget: false,
+    updatedAt: null,
+    error: ""
+  };
+  let lastGeneratedShareUrl = "";
+  let lastGeneratedShareMode = ""; // "cloud" | "hash"
 
   // Daily Map State
   let selectedStopId = null;
@@ -116,6 +136,148 @@
     replaceIfUnchanged(item, freshItem, "text", "查證 Mi-HOTEL ASAKUSA 確切地址、入住時間與最近車站");
   }
 
+  // Shinjuku NUTS address/pin, Mi-HOTEL check-in hours, Kawaguchiko & Tokyo
+  // sunrise/sunset times, SHIBUYA SKY pricing, store hours, and Nov 2026
+  // tax-free refund rules verified (2026/12/13). Only replace untouched defaults.
+  function migrateVerifiedTripDetails(parsed) {
+    const defaults = window.DEFAULT_TRIP_DATA;
+    const replaceIfUnchanged = (target, source, key, oldValue) => {
+      if (target && source && target[key] === oldValue) target[key] = source[key];
+    };
+
+    replaceIfUnchanged(parsed.meta, defaults.meta, "exchangeRate", 0.215);
+    replaceIfUnchanged(
+      parsed.meta.hotel,
+      defaults.meta.hotel,
+      "address",
+      "1/6–7 新宿 NUTS 酒店（已確認）｜1/8 河口湖 HAOSTAY（大池公園一帶，分館未確認）"
+    );
+    replaceIfUnchanged(
+      parsed.meta.hotel,
+      defaults.meta.hotel,
+      "checkIn",
+      "1/9–13 Mi-HOTEL ASAKUSA 浅草（已確認 4 晚 NT$9,735）· 台東區千束 1-15-5（與 LA・PACE 同棟）· TX 淺草站步行約 5 分"
+    );
+
+    const findDay = (data, id) => (data.days || []).find((d) => d.id === id) || null;
+    const findStop = (data, id) => {
+      for (const day of data.days || []) {
+        const stop = (day.stops || []).find((s) => s.id === id);
+        if (stop) return stop;
+      }
+      return null;
+    };
+
+    const day3 = findDay(parsed, 3);
+    const freshDay3 = findDay(defaults, 3);
+    if (day3 && freshDay3 && day3.highlights && freshDay3.highlights) {
+      replaceIfUnchanged(day3.highlights, freshDay3.highlights, "tip", "不租車；12/8 訂去程巴士");
+    }
+    const day4 = findDay(parsed, 4);
+    const freshDay4 = findDay(defaults, 4);
+    if (day4 && freshDay4 && day4.highlights && freshDay4.highlights) {
+      replaceIfUnchanged(day4.highlights, freshDay4.highlights, "photo", "大池公園日出 6:50・忍野八海");
+    }
+
+    const oldStopValues = {
+      "d1-2": {
+        note: "預估 21:30–22:00 抵達新宿（估計值）\n1/6、1/7 連住兩晚（已確認）；飯店確切位置待查證",
+        transit: "新宿站前往飯店",
+        mapQuery: "NUTS Hotel Shinjuku Tokyo"
+      },
+      "d2-2": {
+        note: "地址：神宮前 4-24-14（帶護照辦免稅，退稅規定出發前確認）\n今日購買戰利品需自己帶去河口湖（1/8–1/9）\n備案：銀座概念店（銀座 5-6-2）／新宿全球最大旗艦店（新宿 3-11-26）"
+      },
+      "d3-1": {
+        note: "車程約 2 小時，全程不租車（巴士／大眾運輸／必要時計程車）\n待辦：12/8 訂去程巴士（1/9 回程另訂直達秋葉原班次）"
+      },
+      "d3-3": {
+        note: "拍照：Tamron 75mm 端拍富士山日落（日落時間出發前查證）\n零下電池掉電快，備用電池放外套內袋保暖"
+      },
+      "d3-4": {
+        note: "分館尚未確認，圖釘約在大池公園一帶、離湖約 300 公尺（估計值）\n早點休息，準備隔日 6:25 出門拍日出"
+      },
+      "d4-1": {
+        note: "6:25 出門步行約 5 分（日出約 6:50 未查證）；75mm 端拍攝、備用電池放內袋\n未定案：是否改走長崎公園日出（步行約 20–30 分估計）"
+      },
+      "d4-6": {
+        note: "1/9–1/13 連住 4 晚（已確認 NT$9,735）；與朋友會合改 2 人行\n地址：東京都台東区千束 1-15-5（與 LA・PACE ASAKUSA 同棟）\n待查證：入住時間"
+      },
+      "d5-4": {
+        note: "集中逛藥妝並吃晚餐，帶護照辦免稅（消耗品封袋出境前勿拆）"
+      },
+      "d6-2": {
+        note: "地址：道玄坂 2-29-22（11:00–20:00），日本旗艦店可客製刺繡\n當天為成人之日（成人の日），人潮較多步調放慢；帶護照辦免稅"
+      },
+      "d6-3": {
+        note: "需搶票：12/28 0:00 JST（台灣 12/27 23:00，出發前確認官網）\n禁帶三腳架與包包，Oakley 購物袋須先寄置物櫃",
+        cost: 2500
+      },
+      "d7-3": {
+        note: "期間 2026/12/1–2027/2/28，點燈 17:00–20:00，入場約 ¥500\n傍晚先拍江之島日落，接續拍攝燈飾夜景（海邊風大注意保暖）"
+      },
+      "d8-1": {
+        note: "確認護照、免稅消耗品未拆封\nSony a7C II、相機鋰電池與行動電源隨身登機"
+      },
+      "d8-3": {
+        note: "預留充裕時間報到、過安檢與機場免稅伴手禮採買"
+      }
+    };
+    Object.entries(oldStopValues).forEach(([id, fields]) => {
+      const stop = findStop(parsed, id);
+      const fresh = findStop(defaults, id);
+      if (!stop || !fresh) return;
+      Object.entries(fields).forEach(([key, oldValue]) => replaceIfUnchanged(stop, fresh, key, oldValue));
+      if (id === "d1-2" && stop.lat === 35.6915 && stop.lng === 139.7082) {
+        stop.lat = fresh.lat;
+        stop.lng = fresh.lng;
+      }
+    });
+
+    const checklistMigrations = [
+      { id: "c1", oldTexts: ["12/8 訂 1/8 新宿→河口湖去程巴士；並查 1/9 河口湖→秋葉原直達巴士 1 月時刻表與訂票（Fuji Express / VIP Liner）"] },
+      { id: "c2", oldTexts: ["12/28 0:00 JST（台灣 12/27 23:00）搶 1/11 澀谷 Sky 日落時段（出發前至官網確認開賣日）"] },
+      { id: "c3", oldTexts: ["查證 Mi-HOTEL ASAKUSA 入住時間（地址已確認：台東區千束 1-15-5，TX 淺草站步行約 5 分）"], markDone: true },
+      { id: "c4", oldTexts: ["查證東京新宿區 NUTS 酒店確切位置（評估 1/6 晚步行宵夜範圍）"], markDone: true },
+      { id: "c5", oldTexts: ["確認河口湖 HAOSTAY 確切分館位置（目前圖釘在大池公園一帶）"] },
+      {
+        id: "c7",
+        oldTexts: [
+          "出發前確認各店退稅規定、景點營業時間／票價與 1/8–1/9 實際日出日落時間",
+          "出發前確認各店退稅規定、景點營業時間／票價（1/8 日落 16:48、1/9 日出 06:55 已查證）"
+        ],
+        markDone: true
+      }
+    ];
+    checklistMigrations.forEach(({ id, oldTexts, markDone }) => {
+      const item = (parsed.checklist || []).find((c) => c.id === id);
+      const freshItem = (defaults.checklist || []).find((c) => c.id === id);
+      if (item && freshItem && oldTexts.includes(item.text)) {
+        item.text = freshItem.text;
+        if (markDone) item.done = true;
+      }
+    });
+  }
+
+  // Each day (except arrival day and departure day, which already start/end
+  // at the hotel) now begins with a "depart from hotel" stop. Insert them
+  // once into saved trips; the flag stops deleted ones from coming back.
+  function migrateHotelDepartures(parsed) {
+    if (parsed.meta.hotelDeparturesAdded) return;
+    const ids = ["d2-0", "d3-0", "d4-0", "d5-0", "d6-0", "d7-0"];
+    ids.forEach((id) => {
+      const dayId = Number(id.slice(1, id.indexOf("-")));
+      const day = (parsed.days || []).find((d) => d.id === dayId);
+      const freshDay = (window.DEFAULT_TRIP_DATA.days || []).find((d) => d.id === dayId);
+      const fresh = freshDay && (freshDay.stops || []).find((s) => s.id === id);
+      if (!day || !fresh) return;
+      if (!Array.isArray(day.stops)) day.stops = [];
+      if (day.stops.some((s) => s.id === id)) return;
+      day.stops.unshift(JSON.parse(JSON.stringify(fresh)));
+    });
+    parsed.meta.hotelDeparturesAdded = true;
+  }
+
   function ensureLedger(parsed) {
     const defaults = window.DEFAULT_TRIP_DATA.ledger;
     if (!parsed.ledger || typeof parsed.ledger !== "object") {
@@ -151,6 +313,8 @@
     });
     if (!Array.isArray(parsed.checklist)) parsed.checklist = [];
     migrateAsakusaHotel(parsed);
+    migrateVerifiedTripDetails(parsed);
+    migrateHotelDepartures(parsed);
     ensureLedger(parsed);
     return hydrateCoordinates(parsed);
   }
@@ -171,6 +335,7 @@
   // Persists locally, then hands the state to the optional Firebase layer
   // (cloud.js). skipCloud is used when the change itself came from the cloud.
   function saveState(options = {}) {
+    if (shareView.active) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (err) {
@@ -196,9 +361,175 @@
   }
 
   function formatTwd(jpyAmount) {
-    const rate = Number(state.meta.exchangeRate) || 0.215;
+    const rate = Number(state.meta.exchangeRate) || 0.209;
     const twd = Math.round((Number(jpyAmount) || 0) * rate);
     return `NT$${twd.toLocaleString("en-US")}`;
+  }
+
+  // ---------- Day photos chosen by the user ----------
+  // Kept out of the trip state on purpose: the whole state is one Firestore
+  // document (1 MiB cap), so each photo lives in IndexedDB on this device and,
+  // when signed in, in its own users/{uid}/photos/day-N document.
+  const PHOTO_DB_NAME = "trip2japan_photos_v1";
+  const PHOTO_MAX_EDGE = 1600;
+  const PHOTO_MAX_CHARS = 700000;
+  let customPhotos = {};
+
+  function openPhotoDb() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error("no indexedDB"));
+      const req = indexedDB.open(PHOTO_DB_NAME, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("photos");
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function photoDbRun(mode, fn) {
+    const db = await openPhotoDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction("photos", mode);
+      const result = fn(tx.objectStore("photos"));
+      tx.oncomplete = () => {
+        db.close();
+        resolve(result && "result" in result ? result.result : undefined);
+      };
+      tx.onerror = () => {
+        db.close();
+        reject(tx.error);
+      };
+    });
+  }
+
+  async function loadCustomPhotos() {
+    try {
+      const db = await openPhotoDb();
+      const photos = await new Promise((resolve, reject) => {
+        const out = {};
+        const req = db.transaction("photos", "readonly").objectStore("photos").openCursor();
+        req.onsuccess = () => {
+          const cur = req.result;
+          if (!cur) return resolve(out);
+          out[cur.key] = cur.value;
+          cur.continue();
+        };
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+      customPhotos = { ...photos, ...customPhotos };
+      renderDayBanner();
+    } catch (err) {
+      console.warn("Unable to read saved photos:", err);
+    }
+  }
+
+  function storeCustomPhoto(dayId, dataUrl) {
+    const key = String(dayId);
+    if (dataUrl) customPhotos[key] = dataUrl;
+    else delete customPhotos[key];
+    return photoDbRun("readwrite", (store) => (dataUrl ? store.put(dataUrl, key) : store.delete(key))).catch((err) =>
+      console.warn("Unable to save photo:", err)
+    );
+  }
+
+  function getDayPhoto(day) {
+    if (!shareView.active && customPhotos[String(day.id)]) return customPhotos[String(day.id)];
+    return day.photo || "";
+  }
+
+  function loadImageFile(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => resolve({ img, url });
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("decode failed"));
+      };
+      img.src = url;
+    });
+  }
+
+  // Shrink to at most 1600px on the long edge and re-encode as JPEG small
+  // enough for one Firestore document.
+  async function compressPhoto(file) {
+    const { img, url } = await loadImageFile(file);
+    try {
+      let edge = PHOTO_MAX_EDGE;
+      let quality = 0.82;
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        const scale = Math.min(1, edge / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL("image/jpeg", quality);
+        if (dataUrl.length <= PHOTO_MAX_CHARS) return dataUrl;
+        if (quality > 0.6) quality -= 0.1;
+        else edge = Math.round(edge * 0.8);
+      }
+      throw new Error("too large");
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  async function setDayPhotoFromFile(dayId, file) {
+    if (!file) return;
+    if (file.type && !file.type.startsWith("image/")) {
+      showToast("請選擇圖片檔");
+      return;
+    }
+    showToast("照片處理中…");
+    let dataUrl;
+    try {
+      dataUrl = await compressPhoto(file);
+    } catch (err) {
+      console.warn("Photo compress failed:", err);
+      showToast("無法讀取這張照片，請換一張（建議 JPG／PNG）");
+      return;
+    }
+    await storeCustomPhoto(dayId, dataUrl);
+    if (window.TripCloud && typeof window.TripCloud.pushPhoto === "function") {
+      window.TripCloud.pushPhoto(dayId, dataUrl);
+    }
+    renderDayBanner();
+    showToast(`已設定 Day ${dayId} 的照片`);
+  }
+
+  // Backups made after photos were added carry { dayId: dataUrl }. When the
+  // file has that field it becomes the full set; older backups leave photos as they are.
+  function restoreBackupPhotos(photos) {
+    if (!photos || typeof photos !== "object" || Array.isArray(photos)) return 0;
+    const dayIds = new Set(state.days.map((d) => String(d.id)));
+    const valid = Object.entries(photos).filter(
+      ([dayId, url]) =>
+        dayIds.has(String(dayId)) && typeof url === "string" && url.startsWith("data:image/") && url.length <= 1000000
+    );
+    const keep = new Set(valid.map(([dayId]) => String(dayId)));
+    const push = window.TripCloud && typeof window.TripCloud.pushPhoto === "function" ? window.TripCloud.pushPhoto : null;
+    Object.keys(customPhotos)
+      .filter((dayId) => !keep.has(dayId))
+      .forEach((dayId) => {
+        storeCustomPhoto(dayId, null);
+        if (push) push(dayId, null);
+      });
+    valid.forEach(([dayId, url]) => {
+      if (customPhotos[String(dayId)] === url) return;
+      storeCustomPhoto(dayId, url);
+      if (push) push(dayId, url);
+    });
+    return valid.length;
+  }
+
+  async function removeDayPhoto(dayId) {
+    if (!confirm(`移除 Day ${dayId} 自己加的照片？`)) return;
+    await storeCustomPhoto(dayId, null);
+    if (window.TripCloud && typeof window.TripCloud.pushPhoto === "function") {
+      window.TripCloud.pushPhoto(dayId, null);
+    }
+    renderDayBanner();
+    showToast("已移除照片");
   }
 
   function showToast(message) {
@@ -269,9 +600,48 @@
 
   // ---------- Rendering: Overview ----------
 
+  // First and last trip day as local dates (year from the date range, month/day from each day)
+  function getTripDates() {
+    const yearMatch = /(\d{4})/.exec(state.meta.dateRange || "");
+    if (!yearMatch || !state.days.length) return null;
+    const year = Number(yearMatch[1]);
+    const parse = (day) => {
+      const m = /^(\d{1,2})\/(\d{1,2})/.exec(String(day.date || ""));
+      return m ? new Date(year, Number(m[1]) - 1, Number(m[2])) : null;
+    };
+    const first = parse(state.days[0]);
+    const last = parse(state.days[state.days.length - 1]);
+    if (!first || !last) return null;
+    if (last < first) last.setFullYear(year + 1); // a trip over New Year
+    return { first, last };
+  }
+
+  function renderCountdown() {
+    const el = document.getElementById("heroCountdown");
+    if (!el) return;
+    const range = getTripDates();
+    if (!range) {
+      el.hidden = true;
+      return;
+    }
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const DAY_MS = 86400000;
+    const untilStart = Math.round((range.first - today) / DAY_MS);
+    const totalDays = Math.round((range.last - range.first) / DAY_MS) + 1;
+    let text;
+    if (untilStart > 1) text = `還有 ${untilStart} 天出發`;
+    else if (untilStart === 1) text = "明天出發";
+    else if (-untilStart < totalDays) text = `旅程第 ${1 - untilStart} 天`;
+    else text = "旅程已結束";
+    el.textContent = text;
+    el.hidden = false;
+  }
+
   function renderOverview() {
     const { meta } = state;
     document.getElementById("heroDateRange").textContent = meta.dateRange;
+    renderCountdown();
     document.getElementById("heroTitle").textContent = meta.title;
     document.getElementById("heroSubtitle").textContent = meta.subtitle;
     document.getElementById("heroTravelers").textContent = meta.travelers;
@@ -292,9 +662,7 @@
     const doneStops = allStops.filter((s) => s.done).length;
     document.getElementById("metricProgress").textContent = `${doneStops} / ${allStops.length}`;
 
-    const totalJpy = getFixedExpensesJpy() + getItineraryTotalJpy();
-    document.getElementById("metricTotalSpend").innerHTML =
-      `${formatJpy(totalJpy)}<span class="metric-sub">${formatTwd(totalJpy)}</span>`;
+    renderSpendMetric();
 
     const totalChecks = state.checklist.length;
     const doneChecks = state.checklist.filter((c) => c.done).length;
@@ -379,9 +747,15 @@
     const banner = document.getElementById("dayBanner");
     const dayCost = day.stops.reduce((sum, s) => sum + (Number(s.cost) || 0), 0);
     const doneCount = day.stops.filter((s) => s.done).length;
-    const hasPhoto = Boolean(day.photo);
+    const photoSrc = getDayPhoto(day);
+    const hasPhoto = Boolean(photoSrc);
+    const isCustomPhoto = !shareView.active && Boolean(customPhotos[String(day.id)]);
     const isToday = day.id === getTodayTripDayId();
-    const metaParts = [`DAY ${day.id}`, day.date, day.area].filter(Boolean).map(escapeHtml);
+    // DAY + date repeat the day row above, so phones hide that part (.day-meta-when)
+    const whenText = [`DAY ${day.id}`, day.date].filter(Boolean).map(escapeHtml).join(" · ");
+    const metaHtml = day.area
+      ? `<span class="day-meta-when">${whenText} · </span>${escapeHtml(day.area)}`
+      : whenText;
     const hl = day.highlights || {};
     const tips = [
       ["拍照", hl.photo],
@@ -399,55 +773,120 @@
     ].filter(Boolean);
 
     const filtered = isItinFiltered();
+    const summary = day.summary || "";
+    const hasMore = tips.length > 0 || summary.length > 48;
 
     banner.innerHTML = `
-      <div class="day-banner-inner${hasPhoto ? " has-photo" : ""}">
+      <div class="day-banner-inner${hasPhoto ? " has-photo" : ""}${isCustomPhoto ? " has-custom-photo" : ""}">
         <div class="day-banner-copy">
           <div class="day-banner-meta">
-            <span class="tabular">${metaParts.join(" · ")}</span>
+            <span class="tabular">${metaHtml}</span>
             ${isToday ? `<span class="day-today-badge">今天</span>` : ""}
           </div>
           <h3 class="day-banner-title">${escapeHtml(day.title)}</h3>
-          ${day.summary ? `<p class="day-banner-summary">${escapeHtml(day.summary)}</p>` : ""}
-          ${tips.length ? `<ul class="day-tips">${tips.join("")}</ul>` : ""}
+          <div id="dayNext" class="day-next-slot" hidden></div>
+          ${
+            summary || tips.length
+              ? `<div id="dayMore" class="day-more${itinBannerExpanded ? " is-expanded" : ""}">
+                  ${summary ? `<p class="day-banner-summary">${escapeHtml(summary)}</p>` : ""}
+                  ${tips.length ? `<ul class="day-tips">${tips.join("")}</ul>` : ""}
+                </div>
+                ${
+                  hasMore
+                    ? `<button type="button" class="day-more-btn" data-action="toggle-banner-more" aria-expanded="${itinBannerExpanded}" aria-controls="dayMore">${itinBannerExpanded ? "收起" : "更多"}<span class="day-more-chevron" aria-hidden="true"></span></button>`
+                    : ""
+                }`
+              : ""
+          }
           <div class="day-banner-footer">
             <p class="day-facts">${facts.join("")}</p>
-            <div class="day-tools">
+            <div class="day-tools${itinToolsOpen ? " is-open" : ""}">
+              <div id="dayToolsTray" class="day-tools-tray"${itinToolsOpen ? "" : " inert"}>
+                <button
+                  type="button"
+                  class="day-tool-btn day-tool-photo"
+                  data-action="pick-photo"
+                  aria-label="${isCustomPhoto ? "更換這天的照片" : "加入這天的照片"}"
+                  title="${isCustomPhoto ? "更換照片" : "加入照片"}"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.6"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="day-tool-btn day-tool-transit"
+                  data-action="open-transit"
+                  aria-label="交通班次查詢"
+                  title="交通班次"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="4" y="3" width="16" height="15" rx="3"></rect>
+                    <path d="M4 11h16"></path>
+                    <circle cx="8.5" cy="14.5" r="1"></circle>
+                    <circle cx="15.5" cy="14.5" r="1"></circle>
+                    <path d="M8 18l-2 3"></path>
+                    <path d="M16 18l2 3"></path>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="day-tool-btn${itinFiltersOpen ? " is-active" : ""}${filtered ? " has-dot" : ""}"
+                  data-action="toggle-filters"
+                  aria-expanded="${itinFiltersOpen}"
+                  aria-controls="itinToolbar"
+                  aria-label="搜尋與篩選"
+                  title="搜尋與篩選"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="day-tool-btn day-tool-map${itinMapOpen ? " is-active" : ""}"
+                  data-action="toggle-map"
+                  aria-expanded="${itinMapOpen}"
+                  aria-controls="dayMapPanel"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
+                    <line x1="8" y1="2" x2="8" y2="18"></line>
+                    <line x1="16" y1="6" x2="16" y2="22"></line>
+                  </svg>
+                  <span>${itinMapOpen ? "收起地圖" : "地圖"}</span>
+                </button>
+              </div>
               <button
                 type="button"
-                class="day-tool-btn${itinFiltersOpen ? " is-active" : ""}${filtered ? " has-dot" : ""}"
-                data-action="toggle-filters"
-                aria-expanded="${itinFiltersOpen}"
-                aria-controls="itinToolbar"
-                aria-label="搜尋與篩選"
-                title="搜尋與篩選"
+                class="day-tool-btn day-tools-toggle${!itinToolsOpen && filtered ? " has-dot" : ""}"
+                data-action="toggle-day-tools"
+                aria-expanded="${itinToolsOpen}"
+                aria-controls="dayToolsTray"
+                aria-label="${itinToolsOpen ? "收起工具" : "展開工具：照片、交通、搜尋、地圖"}"
+                title="${itinToolsOpen ? "收起" : "更多工具"}"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-                  <circle cx="11" cy="11" r="7"></circle>
-                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="15 6 9 12 15 18"></polyline>
                 </svg>
-              </button>
-              <button
-                type="button"
-                class="day-tool-btn day-tool-map${itinMapOpen ? " is-active" : ""}"
-                data-action="toggle-map"
-                aria-expanded="${itinMapOpen}"
-                aria-controls="dayMapPanel"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                  <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
-                  <line x1="8" y1="2" x2="8" y2="18"></line>
-                  <line x1="16" y1="6" x2="16" y2="22"></line>
-                </svg>
-                <span>${itinMapOpen ? "收起地圖" : "地圖"}</span>
               </button>
             </div>
           </div>
         </div>
         ${
           hasPhoto
-            ? `<div class="day-banner-photo"><img src="${escapeHtml(day.photo)}" alt="${escapeHtml(day.title)}" loading="lazy" />${
-                day.photoCaption
+            ? `<div class="day-banner-photo${isCustomPhoto ? " is-custom" : ""}"><img src="${escapeHtml(photoSrc)}" alt="${escapeHtml(day.title)}" loading="lazy" />${
+                isCustomPhoto
+                  ? `<div class="day-photo-actions">
+                      <button type="button" class="day-photo-btn" data-action="pick-photo">更換</button>
+                      <button type="button" class="day-photo-btn" data-action="remove-photo">移除</button>
+                    </div>`
+                  : ""
+              }${
+                !isCustomPhoto && day.photoCaption
                   ? `<span class="day-banner-photo-caption">${escapeHtml(day.photoCaption)}</span>`
                   : ""
               }</div>`
@@ -455,6 +894,134 @@
         }
       </div>
     `;
+    updateNextStopUi();
+  }
+
+  // ---------- Today: which stop is next ----------
+
+  function timeToMinutes(time) {
+    const m = /^(\d{1,2}):(\d{2})/.exec(String(time || ""));
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  }
+
+  function nowMinutes() {
+    const d = new Date();
+    return d.getHours() * 60 + d.getMinutes();
+  }
+
+  // The first stop still ahead today that isn't ticked off. Only on the trip day that is today.
+  function getNextStop(day) {
+    if (!day || day.id !== getTodayTripDayId()) return null;
+    const now = nowMinutes();
+    return (
+      [...day.stops]
+        .sort((a, b) => (a.time || "").localeCompare(b.time || ""))
+        .find((s) => {
+          const t = timeToMinutes(s.time);
+          return !s.done && t !== null && t >= now;
+        }) || null
+    );
+  }
+
+  function formatUntil(mins) {
+    if (mins <= 0) return "就是現在";
+    if (mins < 60) return `${mins} 分後`;
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m ? `${h} 小時 ${m} 分後` : `${h} 小時後`;
+  }
+
+  // Cheap refresh (no re-render): the banner chip and the list's "下一站" marker.
+  function updateNextStopUi() {
+    const next = getNextStop(getActiveDay());
+    document.querySelectorAll("#timelineList .timeline-item").forEach((el) => {
+      el.classList.toggle("is-next", Boolean(next) && el.dataset.stopId === next.id);
+    });
+    const slot = document.getElementById("dayNext");
+    if (!slot) return next;
+    if (!next) {
+      slot.hidden = true;
+      slot.innerHTML = "";
+      delete slot.dataset.key;
+      return null;
+    }
+    slot.hidden = false;
+    const until = formatUntil(timeToMinutes(next.time) - nowMinutes());
+    const key = `${next.id}|${next.time}|${next.title}|${until}`;
+    // The 30-second refresh only touches the DOM when something changed (keeps focus on the chip)
+    if (slot.dataset.key === key && slot.firstElementChild) return next;
+    slot.dataset.key = key;
+    slot.innerHTML = `
+      <button type="button" class="day-next" data-action="jump-next" data-stop-id="${escapeHtml(next.id)}">
+        <span class="day-next-label">下一站</span>
+        <span class="day-next-time tabular">${escapeHtml(next.time)}</span>
+        <span class="day-next-title">${escapeHtml(next.title)}</span>
+        <span class="day-next-until tabular">${until}</span>
+      </button>
+    `;
+    return next;
+  }
+
+  function findTimelineItem(stopId) {
+    return document.querySelector(`#timelineList .timeline-item[data-stop-id="${CSS.escape(stopId)}"]`);
+  }
+
+  // Bring a stop to the top of the list (below the sticky day row, and the map when it is pinned).
+  function scrollToStop(stopId, behavior = "smooth") {
+    let item = findTimelineItem(stopId);
+    if (!item && isItinFiltered()) {
+      setItinFiltersOpen(false);
+      item = findTimelineItem(stopId);
+    }
+    if (!item) return;
+    selectStop(stopId, { panMap: true });
+    syncItinOffsets();
+    item.scrollIntoView({ behavior, block: "start" });
+  }
+
+  // Sticky offsets for CSS: the navbar + day row (and the pinned map on narrow screens).
+  function syncItinOffsets() {
+    const section = document.getElementById("itinerary");
+    if (!section || activeView !== "itinerary") return;
+    const nav = document.querySelector(".navbar");
+    const stripWrap = section.querySelector(".day-strip-wrap");
+    const mapCard = document.getElementById("dayMapPanel");
+    const top = (nav ? nav.offsetHeight : 0) + (stripWrap ? stripWrap.offsetHeight : 0);
+    section.style.setProperty("--itin-top", `${top}px`);
+    const mapPinned = itinMapOpen && mapCard && window.matchMedia("(max-width: 960px)").matches;
+    section.style.setProperty("--itin-map-h", `${mapPinned ? mapCard.offsetHeight : 0}px`);
+  }
+
+  // Minimal line icons for the previous / next day buttons, picked from the
+  // day's places (a day can also set `icon` to one of these keys).
+  const DAY_ICONS = {
+    plane: '<path d="M3 13.2 21 6.5l-5.2 12.3-3.4-4.7L3 13.2z"></path><path d="M12.4 14.1 21 6.5"></path>',
+    torii:
+      '<path d="M3 6.2c3.2 1 14.8 1 18 0"></path><path d="M5 10h14"></path><path d="M7 7v13M17 7v13"></path><path d="M12 7.3V10"></path>',
+    fuji: '<path d="M2 19 9.6 8h4.8L22 19z"></path><path d="M7.4 11.2 9.6 12.6 12 11l2.4 1.6 2.2-1.4"></path>',
+    sun: '<path d="M3 18h18"></path><path d="M7 18a5 5 0 0 1 10 0"></path><path d="M12 6v3M5.6 9.6l1.8 1.8M18.4 9.6l-1.8 1.8"></path>',
+    lantern:
+      '<path d="M9.5 3h5M9.5 21h5"></path><path d="M12 3v1.6M12 19.4V21"></path><ellipse cx="12" cy="12" rx="5.6" ry="7.4"></ellipse><path d="M6.7 9.4h10.6M6.7 14.6h10.6"></path>',
+    wave: '<path d="M5 14.5c1.6-3.3 3.9-5 7-5s5.4 1.7 7 5"></path><path d="M12 9.5V4.8"></path><path d="M10.7 4.8h2.6"></path><path d="M2 18.5c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"></path>',
+    city: '<path d="M3 21h18"></path><path d="M5 21V10.5l4-2V21"></path><path d="M9 21V4h6v17"></path><path d="M15 21V9l4 2v10"></path><path d="M11.5 8h1M11.5 12h1M11.5 16h1"></path>',
+    pin: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"></path><circle cx="12" cy="10" r="2.3"></circle>'
+  };
+
+  const DAY_ICON_RULES = [
+    ["plane", /回台|返台|返國|回程|抵達|機場|成田|羽田/],
+    ["sun", /日出|日落|夕陽|朝陽/],
+    ["torii", /神宮|神社|鳥居|稻荷/],
+    ["fuji", /富士|河口湖|忍野|箱根/],
+    ["lantern", /淺草|浅草|寺|上野|雷門/],
+    ["wave", /江之島|江ノ島|鎌倉|湘南|海/],
+    ["city", /澀谷|渋谷|新宿|銀座|築地|池袋|秋葉原|東京/]
+  ];
+
+  function getDayIconKey(day) {
+    if (day.icon && DAY_ICONS[day.icon]) return day.icon;
+    const text = `${day.shortTitle || ""} ${day.title || ""}`;
+    const rule = DAY_ICON_RULES.find(([, re]) => re.test(text));
+    return rule ? rule[0] : "pin";
   }
 
   function renderDayPager() {
@@ -465,25 +1032,69 @@
     const next = idx >= 0 && idx < state.days.length - 1 ? state.days[idx + 1] : null;
     const btn = (day, dir) => {
       if (!day) return `<span class="day-pager-spacer"></span>`;
-      const label = dir === "prev" ? `← 前一天 · DAY ${day.id}` : `下一天 · DAY ${day.id} →`;
+      const name = `DAY ${day.id} · ${day.shortTitle}`;
+      const label = dir === "prev" ? `← DAY ${day.id}` : `DAY ${day.id} →`;
       return `
-        <button type="button" class="day-pager-btn is-${dir}" data-day-id="${day.id}" data-dir="${dir}">
-          <span class="day-pager-label tabular">${label}</span>
-          <span class="day-pager-title">${escapeHtml(day.shortTitle)}</span>
+        <button
+          type="button"
+          class="day-hop is-${dir}"
+          data-day-id="${day.id}"
+          data-dir="${dir}"
+          aria-label="${dir === "prev" ? "前一天" : "下一天"}：${escapeHtml(name)}"
+          title="${escapeHtml(name)}"
+        >
+          <span class="day-hop-orb" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${DAY_ICONS[getDayIconKey(day)]}</svg>
+          </span>
+          <span class="day-hop-label tabular" aria-hidden="true">${label}</span>
         </button>
       `;
     };
     pager.innerHTML = btn(prev, "prev") + btn(next, "next");
   }
 
-  function renderStopNotesHtml(note) {
+  function renderStopNotesHtml(note, stopId) {
     if (!note) return "";
     const lines = String(note)
       .split(/\n+/)
       .map((line) => line.trim())
       .filter(Boolean);
     if (!lines.length) return "";
-    return `<ul class="stop-bullets">${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>`;
+    const list = `<ul class="stop-bullets">${lines.map((l) => `<li>${linkifyAddress(l)}</li>`).join("")}</ul>`;
+    if (!stopId) return list;
+    // While searching, show the notes so the matching text is visible.
+    const open = expandedNoteStops.has(stopId) || searchQuery.trim() !== "";
+    return `
+      <div class="stop-notes${open ? " is-open" : ""}">
+        <button type="button" class="stop-notes-toggle" data-action="toggle-notes" data-stop-id="${escapeHtml(stopId)}" aria-expanded="${open}">
+          <span class="stop-notes-label">${open ? "收起備註" : `備註 ${lines.length} 則`}</span>
+          <span class="stop-notes-chevron" aria-hidden="true"></span>
+        </button>
+        <div class="stop-notes-body">${list}</div>
+      </div>`;
+  }
+
+  function setNotesOpen(item, stopId, open) {
+    if (open) expandedNoteStops.add(stopId);
+    else expandedNoteStops.delete(stopId);
+    const wrap = item && item.querySelector(".stop-notes");
+    if (!wrap) return;
+    wrap.classList.toggle("is-open", open);
+    const btn = wrap.querySelector(".stop-notes-toggle");
+    btn.setAttribute("aria-expanded", String(open));
+    const count = wrap.querySelectorAll(".stop-bullets li").length;
+    btn.querySelector(".stop-notes-label").textContent = open ? "收起備註" : `備註 ${count} 則`;
+  }
+
+  // "地址：神宮前 4-24-14（…）" → the address part opens Google Maps
+  function linkifyAddress(line) {
+    const m = /^(地址\s*[:：]\s*)([^（(，,；;]+)(.*)$/.exec(line);
+    if (!m) return escapeHtml(line);
+    const addr = m[2].trim();
+    if (!addr) return escapeHtml(line);
+    const query = /東京|都|県|府|市/.test(addr) ? addr : `東京都 ${addr}`;
+    const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+    return `${escapeHtml(m[1])}<a class="stop-addr" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="在 Google Maps 開啟 ${escapeHtml(addr)}">${escapeHtml(addr)}</a>${escapeHtml(m[3])}`;
   }
 
   function getFilteredStops() {
@@ -560,6 +1171,10 @@
     lane.classList.remove("is-playing");
     void lane.offsetWidth; // restart the CSS animation
     lane.style.setProperty("--travel", `${lane.clientWidth + 96}px`);
+    // How long the dashed track stays visible: the whole run, then it fades away again
+    const count = Number(lane.dataset.count) || 1;
+    const walkOnly = !lane.querySelector(".transit-vehicle");
+    lane.style.setProperty("--track-dur", `${((count - 1) * 1.15 + (walkOnly ? 3.1 : 2.3)).toFixed(2)}s`);
     lane.classList.add("is-playing");
   }
 
@@ -635,9 +1250,10 @@
                 </button>`
               : `<button type="button" class="stop-cost is-empty" data-action="edit-stop-cost" data-stop-id="${escapeHtml(stop.id)}">＋ 預估花費</button>`;
           const isSelected = stop.id === selectedStopId;
+          const isCollapsed = stop.done && !expandedDoneStops.has(stop.id);
 
           return `
-            <article class="timeline-item${stop.done ? " is-done" : ""}${isSelected ? " is-selected" : ""}${idx === filtered.length - 1 ? " is-last" : ""}" data-stop-id="${escapeHtml(stop.id)}">
+            <article class="timeline-item${stop.done ? " is-done" : ""}${isCollapsed ? " is-collapsed" : ""}${isSelected ? " is-selected" : ""}${idx === filtered.length - 1 ? " is-last" : ""}" data-stop-id="${escapeHtml(stop.id)}"${stop.done ? ` aria-expanded="${!isCollapsed}"` : ""}>
               <div class="stop-rail" aria-hidden="true">
                 <span class="stop-pin-badge" title="地圖編號 ${idx + 1}">${idx + 1}</span>
               </div>
@@ -648,7 +1264,7 @@
                   <span class="stop-cat" data-cat="${escapeHtml(stop.category)}">${catLabel}</span>
                 </div>
                 <h4 class="stop-title">${escapeHtml(stop.title)}</h4>
-                ${renderStopNotesHtml(stop.note)}
+                ${renderStopNotesHtml(stop.note, stop.id)}
                 ${
                   stop.transit
                     ? `<p class="stop-transit"${transitVehicle(stop.transit) ? ` data-action="play-transit" role="button" tabindex="0"` : ""}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 10 20 15 15 20"></polyline><path d="M4 4v7a4 4 0 0 0 4 4h12"></path></svg><span>${escapeHtml(stop.transit)}</span></p>${transitLaneHtml(transitVehicle(stop.transit), `${activeDayId}:${stop.id}`)}`
@@ -699,6 +1315,7 @@
 
     renderDayMap(filtered);
     observeLanes(list);
+    updateNextStopUi();
   }
 
   // Everything that changes when another day is picked, in one place.
@@ -716,7 +1333,7 @@
 
     if (direction) {
       const cls = direction > 0 ? "is-entering-next" : "is-entering-prev";
-      ["dayBanner", "timelineList"].forEach((id) => {
+      ["dayBanner", "timelineList", "dayPager"].forEach((id) => {
         const el = document.getElementById(id);
         if (!el) return;
         el.classList.remove("is-entering-next", "is-entering-prev");
@@ -771,12 +1388,12 @@
     const section = document.getElementById("itinerary");
     if (section) section.classList.toggle("is-map-open", open);
     renderDayBanner();
-    if (open) {
-      requestAnimationFrame(() => {
-        if (leafletMap) leafletMap.invalidateSize();
-        renderDayMap(getFilteredStops(), { refit: true });
-      });
-    }
+    requestAnimationFrame(() => {
+      syncItinOffsets();
+      if (!open) return;
+      if (leafletMap) leafletMap.invalidateSize();
+      renderDayMap(getFilteredStops(), { refit: true });
+    });
   }
 
   // ---------- Rendering: Daily Interactive Map & Virtual Route Map ----------
@@ -908,65 +1525,103 @@
       return;
     }
 
+    // Draw to the box's own shape so a tall desktop panel isn't letterboxed
+    const box = container.getBoundingClientRect();
     const W = 380;
-    const H = 300;
-    const padX = 54;
-    const padY = 48;
+    const H = box.width > 0 && box.height > 0 ? Math.round(Math.min(680, Math.max(220, (W * box.height) / box.width))) : 300;
+    const padX = 40;
+    const padY = 40;
 
+    // Half real geography, half rank order: a far-away leg (河口湖 → 東京) no longer
+    // squashes the nearby stops into one blob, but north/east still read correctly.
     const lats = plottedStops.map((p) => p.stop.lat);
     const lngs = plottedStops.map((p) => p.stop.lng);
-    const minLat = Math.min(...lats);
-    const maxLat = Math.max(...lats);
-    const minLng = Math.min(...lngs);
-    const maxLng = Math.max(...lngs);
-    const spanLat = Math.max(maxLat - minLat, 0.006);
-    const spanLng = Math.max(maxLng - minLng, 0.006);
+    const normalize = (vals) => {
+      const min = Math.min(...vals);
+      const span = Math.max(...vals) - min;
+      const uniq = [...new Set(vals.map((v) => v.toFixed(4)))].sort((a, b) => Number(a) - Number(b));
+      return vals.map((v) => {
+        const linear = span > 0.0005 ? (v - min) / span : 0.5;
+        const rank = uniq.length > 1 ? uniq.indexOf(v.toFixed(4)) / (uniq.length - 1) : 0.5;
+        return linear * 0.5 + rank * 0.5;
+      });
+    };
+    const nx = normalize(lngs);
+    const ny = normalize(lats);
 
-    const points = plottedStops.map((item, i) => {
-      let x =
-        plottedStops.length === 1
-          ? W / 2
-          : padX + ((item.stop.lng - minLng) / spanLng) * (W - padX * 2);
-      let y =
-        plottedStops.length === 1
-          ? H / 2
-          : H - padY - ((item.stop.lat - minLat) / spanLat) * (H - padY * 2);
+    const points = plottedStops.map((item, i) => ({
+      ...item,
+      x: plottedStops.length === 1 ? W / 2 : padX + nx[i] * (W - padX * 2),
+      y: plottedStops.length === 1 ? H / 2 : H - padY - ny[i] * (H - padY * 2)
+    }));
 
-      // Gentle radial spread if two stops sit very close together on the schematic
-      for (let j = 0; j < i; j++) {
-        const dx = x - plottedStops[j]._vx;
-        const dy = y - plottedStops[j]._vy;
-        if (Math.hypot(dx, dy) < 28) {
-          const angle = ((i % 6) * Math.PI) / 3 + 0.4;
-          x = Math.min(W - 34, Math.max(34, x + Math.cos(angle) * 28));
-          y = Math.min(H - 30, Math.max(30, y + Math.sin(angle) * 24));
+    // Push apart any stops still sitting on top of each other
+    const MIN_GAP = 32;
+    const clampX = (v) => Math.min(W - 22, Math.max(22, v));
+    const clampY = (v) => Math.min(H - 22, Math.max(22, v));
+    for (let pass = 0; pass < 60; pass++) {
+      let moved = false;
+      for (let i = 0; i < points.length; i++) {
+        for (let j = i + 1; j < points.length; j++) {
+          let dx = points[j].x - points[i].x;
+          let dy = points[j].y - points[i].y;
+          let dist = Math.hypot(dx, dy);
+          if (dist >= MIN_GAP) continue;
+          if (dist < 0.5) {
+            const angle = (j * Math.PI) / 3 + 0.5;
+            dx = Math.cos(angle);
+            dy = Math.sin(angle);
+            dist = 1;
+          }
+          const push = (MIN_GAP - dist) / 2 + 0.5;
+          const ux = dx / dist;
+          const uy = dy / dist;
+          points[i].x = clampX(points[i].x - ux * push);
+          points[i].y = clampY(points[i].y - uy * push);
+          points[j].x = clampX(points[j].x + ux * push);
+          points[j].y = clampY(points[j].y + uy * push);
+          moved = true;
         }
       }
-      item._vx = x;
-      item._vy = y;
-      return { ...item, x, y };
-    });
+      if (!moved) break;
+    }
 
     const pathD = points
       .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
       .join(" ");
 
-    const gridLines = [60, 120, 180, 240]
-      .map((y) => `<line x1="16" y1="${y}" x2="${W - 16}" y2="${y}" stroke="currentColor" stroke-opacity="0.06" stroke-width="1" />`)
-      .join("") +
-      [76, 152, 228, 304]
-        .map((x) => `<line x1="${x}" y1="16" x2="${x}" y2="${H - 16}" stroke="currentColor" stroke-opacity="0.06" stroke-width="1" />`)
+    const gridLines =
+      [1, 2, 3, 4]
+        .map((k) => {
+          const y = ((H / 5) * k).toFixed(1);
+          return `<line x1="16" y1="${y}" x2="${W - 16}" y2="${y}" stroke="currentColor" stroke-opacity="0.06" stroke-width="1" />`;
+        })
+        .join("") +
+      [1, 2, 3, 4]
+        .map((k) => {
+          const x = ((W / 5) * k).toFixed(1);
+          return `<line x1="${x}" y1="16" x2="${x}" y2="${H - 16}" stroke="currentColor" stroke-opacity="0.06" stroke-width="1" />`;
+        })
         .join("");
 
-    const nodesHtml = points
+    // Only the selected stop carries a name, so labels never pile up; the rest show their number.
+    // The selected node is drawn last so its name sits on top.
+    const isSelectedPoint = (p) => (p.stop.id === selectedStopId ? 1 : 0);
+    const nodesHtml = [...points]
+      .sort((a, b) => isSelectedPoint(a) - isSelectedPoint(b))
       .map((p) => {
         const isSel = p.stop.id === selectedStopId;
-        const label = p.stop.title.length > 9 ? p.stop.title.slice(0, 9) + "…" : p.stop.title;
-        const labelY = p.y < 52 ? p.y + 24 : p.y - 18;
-        const anchor = p.x < 80 ? "start" : p.x > W - 80 ? "end" : "middle";
-        const labelX = anchor === "start" ? p.x - 6 : anchor === "end" ? p.x + 6 : p.x;
+        let labelHtml = "";
+        if (isSel) {
+          const label = p.stop.title.length > 14 ? p.stop.title.slice(0, 14) + "…" : p.stop.title;
+          const labelY = p.y < 48 ? p.y + 30 : p.y - 22;
+          const anchor = p.x < 110 ? "start" : p.x > W - 110 ? "end" : "middle";
+          const labelX = anchor === "start" ? p.x - 10 : anchor === "end" ? p.x + 10 : p.x;
+          labelHtml = `<text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="${anchor}" class="vmap-label">${escapeHtml(label)}</text>`;
+        }
         return `
-          <g class="vmap-node" data-stop-id="${escapeHtml(p.stop.id)}" role="button" tabindex="0" aria-label="${escapeHtml(p.stop.title)}">
+          <g class="vmap-node${isSel ? " is-selected" : ""}" data-stop-id="${escapeHtml(p.stop.id)}" role="button" tabindex="0" aria-label="${p.num}. ${escapeHtml(p.stop.title)}">
+            <title>${p.num}. ${escapeHtml(p.stop.time || "")} ${escapeHtml(p.stop.title)}</title>
             ${isSel ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="18" fill="var(--accent)" fill-opacity="0.18" />` : ""}
             <circle
               cx="${p.x.toFixed(1)}"
@@ -985,7 +1640,7 @@
               font-weight="700"
               fill="${isSel ? "#ffffff" : "var(--bg-page)"}"
             >${p.num}</text>
-            <text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="${anchor}" class="vmap-label">${escapeHtml(label)}</text>
+            ${labelHtml}
           </g>
         `;
       })
@@ -999,6 +1654,69 @@
         ${nodesHtml}
       </svg>
     `;
+  }
+
+  // ---------- Map libraries, loaded after the page is up ----------
+  // Leaflet + MapLibre are ~1 MB from unpkg. Loading them as blocking tags held the whole app
+  // (every list on every tab) until they arrived — painful on a weak subway signal. Now the page
+  // renders straight away with the schematic route diagram, and the real map swaps in when ready.
+  const MAP_STYLES = [
+    { href: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css", integrity: "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" },
+    { href: "https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css", integrity: "sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" }
+  ];
+  const MAP_SCRIPTS = [
+    { src: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", integrity: "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=", required: true },
+    // MapLibre GL 5.x (latest UMD build; v6 is ESM-only) + Leaflet bridge: the OpenFreeMap vector basemap (raster fallback without them)
+    { src: "https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js", integrity: "sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL" },
+    { src: "https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js", integrity: "sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS" }
+  ];
+  let mapLibsState = typeof window.L !== "undefined" ? "ready" : "idle"; // idle | loading | ready | failed
+  let mapLibsPromise = null;
+
+  function loadAsset(tag, attrs) {
+    return new Promise((resolve, reject) => {
+      const el = document.createElement(tag);
+      Object.assign(el, attrs);
+      el.crossOrigin = "anonymous";
+      el.onload = () => resolve();
+      el.onerror = () => reject(new Error(`failed: ${attrs.src || attrs.href}`));
+      (tag === "link" ? document.head : document.body).appendChild(el);
+    });
+  }
+
+  function loadMapLibs() {
+    if (mapLibsPromise) return mapLibsPromise;
+    if (mapLibsState === "ready") return (mapLibsPromise = Promise.resolve(true));
+    mapLibsState = "loading";
+    const styles = Promise.all(
+      MAP_STYLES.map((st) => loadAsset("link", { rel: "stylesheet", href: st.href, integrity: st.integrity }).catch(() => {}))
+    );
+    // Scripts in order (the bridge needs both); only Leaflet itself is required
+    const scripts = MAP_SCRIPTS.reduce(
+      (chain, sc) =>
+        chain.then(() =>
+          loadAsset("script", { src: sc.src, integrity: sc.integrity }).catch((err) => {
+            if (sc.required) throw err;
+          })
+        ),
+      Promise.resolve()
+    );
+    mapLibsPromise = Promise.all([styles, scripts])
+      .then(() => {
+        mapLibsState = typeof window.L !== "undefined" ? "ready" : "failed";
+        if (mapLibsState === "ready" && activeView === "itinerary") {
+          renderDayMap(getFilteredStops(), { refit: true });
+          requestAnimationFrame(() => {
+            if (leafletMap) leafletMap.invalidateSize();
+          });
+        }
+        return mapLibsState === "ready";
+      })
+      .catch(() => {
+        mapLibsState = "failed";
+        return false;
+      });
+    return mapLibsPromise;
   }
 
   function ensureLeafletMap() {
@@ -1247,7 +1965,7 @@
     const jpyInput = document.getElementById("jpyInput");
     const twdInput = document.getElementById("twdInput");
     const taxFree = document.getElementById("taxFreeToggle").checked;
-    const rate = Number(state.meta.exchangeRate) || 0.215;
+    const rate = Number(state.meta.exchangeRate) || 0.209;
 
     const rawJpy = Number(jpyInput.value) || 0;
     const effectiveJpy = taxFree ? rawJpy / 1.1 : rawJpy;
@@ -1264,7 +1982,7 @@
     const jpyInput = document.getElementById("jpyInput");
     const twdInput = document.getElementById("twdInput");
     const taxFree = document.getElementById("taxFreeToggle").checked;
-    const rate = Number(state.meta.exchangeRate) || 0.215;
+    const rate = Number(state.meta.exchangeRate) || 0.209;
 
     const twd = Number(twdInput.value) || 0;
     const baseJpy = rate > 0 ? twd / rate : 0;
@@ -1379,7 +2097,7 @@
   }
 
   function getRate() {
-    return Number(state.meta.exchangeRate) || 0.215;
+    return Number(state.meta.exchangeRate) || 0.209;
   }
 
   function formatTwdAmount(twd) {
@@ -1566,7 +2284,7 @@
       .join("");
     if (members.some((m) => m.id === prev)) select.value = prev;
     else if (members.some((m) => m.id === fallbackId)) select.value = fallbackId;
-    else select.value = members[0].id;
+    else if (members[0]) select.value = members[0].id;
   }
 
   function initLedgerSelects() {
@@ -1859,7 +2577,8 @@
     const entries = state.ledger.entries;
     const hasEntries = entries.length > 0;
     document.getElementById("ledgerListTools").hidden = !hasEntries;
-    document.getElementById("ledgerExportCsvBtn").hidden = !hasEntries;
+    const exportBar = document.getElementById("ledgerExportBar");
+    if (exportBar) exportBar.classList.toggle("is-empty", !hasEntries);
 
     const members = getLedgerMembers();
     if (ledgerFilter.member !== "all" && !members.some((m) => m.id === ledgerFilter.member)) {
@@ -2085,7 +2804,23 @@
     `;
   }
 
+  // Overview "支出": what the ledger has recorded so far against the budget cap.
+  function renderSpendMetric() {
+    const el = document.getElementById("metricTotalSpend");
+    if (!el) return;
+    const spent = computeLedger().total;
+    const cap = Number(state.meta.budgetCapJpy) || 230000;
+    const left = cap - spent;
+    const ratio = cap > 0 ? Math.min(100, (spent / cap) * 100) : 0;
+    el.innerHTML =
+      `${formatJpy(spent)}<span class="metric-denom"> / ${formatJpy(cap)}</span>` +
+      `<span class="metric-bar${spent > cap ? " is-over" : ""}" aria-hidden="true"><span style="width:${ratio.toFixed(1)}%"></span></span>` +
+      `<span class="metric-sub">${left >= 0 ? `預算剩 ${formatJpy(left)}` : `超出預算 ${formatJpy(-left)}`}</span>`;
+    el.setAttribute("aria-label", `已支出 ${formatJpy(spent)}，預算 ${formatJpy(cap)}`);
+  }
+
   function renderLedger() {
+    renderSpendMetric();
     if (!document.getElementById("ledgerCard")) return;
     renderEntryForm(document.getElementById("ledgerForm"));
 
@@ -2850,6 +3585,684 @@
     showToast(`已匯出 ${entries.length} 筆記帳`);
   }
 
+  // ---------- Pure-JS Offline Excel (.xlsx) Export ----------
+
+  let xlsxCrcTable = null;
+  function crc32Bytes(bytes) {
+    if (!xlsxCrcTable) {
+      xlsxCrcTable = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        xlsxCrcTable[i] = c >>> 0;
+      }
+    }
+    let crc = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) {
+      crc = xlsxCrcTable[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  function buildZipBlob(files, mimeType) {
+    const enc = new TextEncoder();
+    const now = new Date();
+    const dosTime = ((now.getHours() & 0x1f) << 11) | ((now.getMinutes() & 0x3f) << 5) | ((now.getSeconds() >> 1) & 0x1f);
+    const dosDate = ((Math.max(0, now.getFullYear() - 1980) & 0x7f) << 9) | (((now.getMonth() + 1) & 0xf) << 5) | (now.getDate() & 0x1f);
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    files.forEach((file) => {
+      const nameBytes = enc.encode(file.name);
+      const dataBytes = typeof file.data === "string" ? enc.encode(file.data) : file.data;
+      const crc = crc32Bytes(dataBytes);
+      const size = dataBytes.length;
+
+      const local = new Uint8Array(30 + nameBytes.length);
+      const lv = new DataView(local.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0x0800, true); // UTF-8 flag
+      lv.setUint16(8, 0, true); // STORED (no compression — synchronous & universal)
+      lv.setUint16(10, dosTime, true);
+      lv.setUint16(12, dosDate, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, size, true);
+      lv.setUint32(22, size, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+      local.set(nameBytes, 30);
+      localParts.push(local, dataBytes);
+
+      const central = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(central.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, dosTime, true);
+      cv.setUint16(14, dosDate, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, size, true);
+      cv.setUint32(24, size, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      central.set(nameBytes, 46);
+      centralParts.push(central);
+
+      offset += local.length + size;
+    });
+
+    const centralSize = centralParts.reduce((sum, p) => sum + p.length, 0);
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, files.length, true);
+    ev.setUint16(10, files.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, offset, true);
+    ev.setUint16(20, 0, true);
+
+    return new Blob([...localParts, ...centralParts, eocd], { type: mimeType });
+  }
+
+  function xlsxEscape(value) {
+    return String(value ?? "")
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+  }
+
+  function xlsxColLetter(index) {
+    let n = index + 1;
+    let out = "";
+    while (n > 0) {
+      const rem = (n - 1) % 26;
+      out = String.fromCharCode(65 + rem) + out;
+      n = Math.floor((n - 1) / 26);
+    }
+    return out;
+  }
+
+  function xlsxDisplayWidth(text) {
+    let w = 0;
+    for (const ch of String(text ?? "")) {
+      w += ch.charCodeAt(0) > 255 ? 2.1 : 1.05;
+    }
+    return w;
+  }
+
+  function buildXlsxStylesXml() {
+    return (
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+      `<numFmts count="5">` +
+      `<numFmt numFmtId="164" formatCode="&quot;¥&quot;#,##0;-&quot;¥&quot;#,##0;&quot;¥&quot;0"/>` +
+      `<numFmt numFmtId="165" formatCode="&quot;NT$&quot;#,##0;-&quot;NT$&quot;#,##0;&quot;NT$&quot;0"/>` +
+      `<numFmt numFmtId="166" formatCode="#,##0"/>` +
+      `<numFmt numFmtId="167" formatCode="0.0%"/>` +
+      `<numFmt numFmtId="168" formatCode="0.000"/>` +
+      `</numFmts>` +
+      `<fonts count="6">` +
+      `<font><sz val="11"/><color rgb="FF1B1A17"/><name val="Calibri"/></font>` +
+      `<font><b/><sz val="11"/><color rgb="FF1B1A17"/><name val="Calibri"/></font>` +
+      `<font><b/><sz val="12"/><color rgb="FF1B1A17"/><name val="Calibri"/></font>` +
+      `<font><sz val="10"/><color rgb="FF6B655B"/><name val="Calibri"/></font>` +
+      `<font><b/><sz val="11"/><color rgb="FF2E5A3E"/><name val="Calibri"/></font>` +
+      `<font><b/><sz val="11"/><color rgb="FFA63D26"/><name val="Calibri"/></font>` +
+      `</fonts>` +
+      `<fills count="5">` +
+      `<fill><patternFill patternType="none"/></fill>` +
+      `<fill><patternFill patternType="gray125"/></fill>` +
+      `<fill><patternFill patternType="solid"><fgColor rgb="FFEFEBE3"/><bgColor indexed="64"/></patternFill></fill>` +
+      `<fill><patternFill patternType="solid"><fgColor rgb="FFF7F4EE"/><bgColor indexed="64"/></patternFill></fill>` +
+      `<fill><patternFill patternType="solid"><fgColor rgb="FFE5EFE8"/><bgColor indexed="64"/></patternFill></fill>` +
+      `</fills>` +
+      `<borders count="4">` +
+      `<border><left/><right/><top/><bottom/><diagonal/></border>` +
+      `<border>` +
+      `<left style="thin"><color rgb="FFDDD6C8"/></left>` +
+      `<right style="thin"><color rgb="FFDDD6C8"/></right>` +
+      `<top style="thin"><color rgb="FFDDD6C8"/></top>` +
+      `<bottom style="thin"><color rgb="FFDDD6C8"/></bottom>` +
+      `<diagonal/>` +
+      `</border>` +
+      `<border>` +
+      `<left style="thin"><color rgb="FFDDD6C8"/></left>` +
+      `<right style="thin"><color rgb="FFDDD6C8"/></right>` +
+      `<top style="thin"><color rgb="FFC9C0B1"/></top>` +
+      `<bottom style="medium"><color rgb="FF8D877C"/></bottom>` +
+      `<diagonal/>` +
+      `</border>` +
+      `<border>` +
+      `<left style="thin"><color rgb="FFDDD6C8"/></left>` +
+      `<right style="thin"><color rgb="FFDDD6C8"/></right>` +
+      `<top style="thin"><color rgb="FF8D877C"/></top>` +
+      `<bottom style="double"><color rgb="FF1B1A17"/></bottom>` +
+      `<diagonal/>` +
+      `</border>` +
+      `</borders>` +
+      `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
+      `<cellXfs count="19">` +
+      `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center"/></xf>` +
+      `<xf numFmtId="0" fontId="1" fillId="2" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` +
+      `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>` +
+      `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` +
+      `<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="167" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="0" fontId="1" fillId="3" borderId="3" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>` +
+      `<xf numFmtId="164" fontId="1" fillId="3" borderId="3" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="165" fontId="1" fillId="3" borderId="3" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="166" fontId="1" fillId="3" borderId="3" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="0" fontId="2" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>` +
+      `<xf numFmtId="164" fontId="4" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="164" fontId="5" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="168" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>` +
+      `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>` +
+      `<xf numFmtId="167" fontId="1" fillId="3" borderId="3" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `</cellXfs>` +
+      `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>` +
+      `</styleSheet>`
+    );
+  }
+
+  function buildXlsxSheetXml(sheet) {
+    const rows = sheet.rows || [];
+    const maxCols = rows.reduce((m, r) => Math.max(m, (r.cells || []).length), 1);
+    const widths = Array.from({ length: maxCols }, (_, i) => (sheet.minWidths && sheet.minWidths[i]) || 8);
+
+    const rowXmls = rows.map((row, rIdx) => {
+      const rowNum = rIdx + 1;
+      const cells = row.cells || [];
+      const ht = row.height ? ` ht="${row.height}" customHeight="1"` : "";
+      const cellXmls = cells.map((cell, cIdx) => {
+        if (cell === null || cell === undefined) return "";
+        const obj = typeof cell === "object" && !Array.isArray(cell) ? cell : { v: cell };
+        const ref = `${xlsxColLetter(cIdx)}${rowNum}`;
+        const sAttr = obj.s ? ` s="${obj.s}"` : "";
+
+        if (obj.f) {
+          const val = Number.isFinite(obj.v) ? `<v>${obj.v}</v>` : "";
+          widths[cIdx] = Math.max(widths[cIdx], xlsxDisplayWidth(String(obj.v ?? "")) + 5);
+          return `<c r="${ref}"${sAttr}><f>${xlsxEscape(obj.f)}</f>${val}</c>`;
+        }
+        if (typeof obj.v === "number" && Number.isFinite(obj.v)) {
+          widths[cIdx] = Math.max(widths[cIdx], xlsxDisplayWidth(String(Math.round(obj.v))) + 6);
+          return `<c r="${ref}"${sAttr}><v>${obj.v}</v></c>`;
+        }
+        const text = String(obj.v ?? "");
+        if (!text) return sAttr ? `<c r="${ref}"${sAttr}/>` : "";
+        const lineMax = text.split(/\r?\n/).reduce((m, line) => Math.max(m, xlsxDisplayWidth(line)), 0);
+        widths[cIdx] = Math.max(widths[cIdx], lineMax + 3);
+        const preserve = /^\s|\s$|\n/.test(text) ? ' xml:space="preserve"' : "";
+        return `<c r="${ref}" t="inlineStr"${sAttr}><is><t${preserve}>${xlsxEscape(text)}</t></is></c>`;
+      });
+      return `<row r="${rowNum}"${ht}>${cellXmls.join("")}</row>`;
+    });
+
+    const colsXml = widths
+      .map((w, i) => {
+        const clamped = Math.min(Math.max(w, 8), (sheet.maxWidths && sheet.maxWidths[i]) || 36);
+        return `<col min="${i + 1}" max="${i + 1}" width="${clamped.toFixed(1)}" customWidth="1"/>`;
+      })
+      .join("");
+
+    const paneXml = sheet.freezeHeader
+      ? `<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>`
+      : "";
+    const dimRef = `A1:${xlsxColLetter(maxCols - 1)}${Math.max(1, rows.length)}`;
+    const autoFilterXml = sheet.autoFilter ? `<autoFilter ref="${sheet.autoFilter}"/>` : "";
+
+    return (
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+      `<dimension ref="${dimRef}"/>` +
+      `<sheetViews><sheetView workbookViewId="0">${paneXml}</sheetView></sheetViews>` +
+      `<sheetFormatPr defaultRowHeight="21"/>` +
+      `<cols>${colsXml}</cols>` +
+      `<sheetData>${rowXmls.join("")}</sheetData>` +
+      autoFilterXml +
+      `</worksheet>`
+    );
+  }
+
+  function buildXlsxBlob(sheets) {
+    const sheetOverrides = sheets
+      .map(
+        (_, i) =>
+          `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
+      )
+      .join("");
+    const contentTypes =
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+      `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+      `<Default Extension="xml" ContentType="application/xml"/>` +
+      `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
+      `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>` +
+      sheetOverrides +
+      `</Types>`;
+
+    const rootRels =
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+      `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>` +
+      `</Relationships>`;
+
+    const workbookSheets = sheets
+      .map((s, i) => `<sheet name="${xlsxEscape(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`)
+      .join("");
+    const workbook =
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+      `<sheets>${workbookSheets}</sheets>` +
+      `</workbook>`;
+
+    const sheetRels = sheets
+      .map(
+        (_, i) =>
+          `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`
+      )
+      .join("");
+    const stylesRelId = sheets.length + 1;
+    const workbookRels =
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+      sheetRels +
+      `<Relationship Id="rId${stylesRelId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
+      `</Relationships>`;
+
+    const files = [
+      { name: "[Content_Types].xml", data: contentTypes },
+      { name: "_rels/.rels", data: rootRels },
+      { name: "xl/workbook.xml", data: workbook },
+      { name: "xl/_rels/workbook.xml.rels", data: workbookRels },
+      { name: "xl/styles.xml", data: buildXlsxStylesXml() },
+      ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: buildXlsxSheetXml(s) }))
+    ];
+
+    return buildZipBlob(files, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  }
+
+  function exportLedgerXlsx() {
+    const entries = [...state.ledger.entries].sort(
+      (a, b) => String(a.date).localeCompare(String(b.date)) || (a.createdAt || 0) - (b.createdAt || 0)
+    );
+    if (!entries.length) {
+      showToast("還沒有記帳可以匯出");
+      return;
+    }
+
+    const rate = getRate();
+    const { total, balances, transfers } = computeLedger();
+    const expenses = entries.filter((e) => !isSettle(e));
+    const settlements = entries.filter(isSettle);
+
+    // Style index shorthand (matches buildXlsxStylesXml cellXfs order)
+    const S = {
+      HDR: 1,
+      TXT: 2,
+      CTR: 3,
+      JPY: 4,
+      TWD: 5,
+      INT: 6,
+      PCT: 7,
+      TOT_LBL: 8,
+      TOT_JPY: 9,
+      TOT_TWD: 10,
+      TOT_INT: 11,
+      SEC: 12,
+      POS: 13,
+      NEG: 14,
+      RATE: 15,
+      MUTE: 16,
+      WRAP: 17,
+      TOT_PCT: 18
+    };
+
+    const entryTwd = (e) => {
+      if (e.currency === "TWD" && Number(e.twd) > 0) return Math.round(Number(e.twd));
+      return Math.round(entryJpy(e) * rate);
+    };
+
+    // --- Sheet 1: 記帳明細 ---
+    const detailHeaders = [
+      "日期",
+      "行程天數",
+      "類型",
+      "項目",
+      "分類",
+      "金額 (JPY)",
+      "換算台幣 (TWD)",
+      "原幣",
+      "原幣金額",
+      "付款人",
+      "分攤成員",
+      "每人分攤 (JPY)",
+      "付款方式",
+      "標籤",
+      "備註"
+    ];
+    let expenseJpySum = 0;
+    let expenseTwdSum = 0;
+    let settleJpySum = 0;
+    let settleTwdSum = 0;
+
+    const detailRows = [
+      { height: 26, cells: detailHeaders.map((h) => ({ v: h, s: S.HDR })) },
+      ...entries.map((e) => {
+        const jpy = Math.round(entryJpy(e));
+        const twd = entryTwd(e);
+        const isTwd = e.currency === "TWD" && Number(e.twd) > 0;
+        const tripDay = getTripDayForDate(e.date);
+        const dayLabel = tripDay ? `DAY ${tripDay.id}` : "";
+        const origCur = isTwd ? "TWD" : "JPY";
+        const origAmt = isTwd ? Math.round(Number(e.twd)) : jpy;
+
+        if (isSettle(e)) {
+          settleJpySum += jpy;
+          settleTwdSum += twd;
+          const to = getMemberName(getSettleTo(e));
+          return {
+            cells: [
+              { v: e.date || "", s: S.CTR },
+              { v: dayLabel, s: S.CTR },
+              { v: "還款", s: S.CTR },
+              { v: `${getMemberName(e.paidBy)} → ${to}`, s: S.TXT },
+              { v: "", s: S.CTR },
+              { v: jpy, s: S.JPY },
+              { v: twd, s: S.TWD },
+              { v: origCur, s: S.CTR },
+              { v: origAmt, s: isTwd ? S.TWD : S.JPY },
+              { v: getMemberName(e.paidBy), s: S.CTR },
+              { v: to, s: S.TXT },
+              { v: "", s: S.TXT },
+              { v: e.method || "", s: S.CTR },
+              { v: "", s: S.TXT },
+              { v: e.note || "", s: S.WRAP }
+            ]
+          };
+        }
+
+        expenseJpySum += jpy;
+        expenseTwdSum += twd;
+        const split = (e.split || []).length ? e.split : [e.paidBy];
+        return {
+          cells: [
+            { v: e.date || "", s: S.CTR },
+            { v: dayLabel, s: S.CTR },
+            { v: "支出", s: S.CTR },
+            { v: e.title || "", s: S.TXT },
+            { v: e.category || "其他", s: S.CTR },
+            { v: jpy, s: S.JPY },
+            { v: twd, s: S.TWD },
+            { v: origCur, s: S.CTR },
+            { v: origAmt, s: isTwd ? S.TWD : S.JPY },
+            { v: getMemberName(e.paidBy), s: S.CTR },
+            { v: split.map(getMemberName).join("、"), s: S.TXT },
+            { v: Math.round(jpy / split.length), s: S.JPY },
+            { v: e.method || "", s: S.CTR },
+            { v: normalizeTagList(e.tags).join("、"), s: S.TXT },
+            { v: e.note || "", s: S.WRAP }
+          ]
+        };
+      })
+    ];
+
+    const lastDataRow = entries.length + 1;
+    detailRows.push({
+      height: 24,
+      cells: [
+        { v: "支出總計", s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL },
+        { v: `${expenses.length} 筆`, s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL },
+        { f: `SUMIF(C2:C${lastDataRow},"支出",F2:F${lastDataRow})`, v: expenseJpySum, s: S.TOT_JPY },
+        { f: `SUMIF(C2:C${lastDataRow},"支出",G2:G${lastDataRow})`, v: expenseTwdSum, s: S.TOT_TWD },
+        { v: "", s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL }
+      ]
+    });
+
+    if (settlements.length) {
+      detailRows.push({
+        height: 22,
+        cells: [
+          { v: "還款總計", s: S.MUTE },
+          { v: "", s: S.MUTE },
+          { v: `${settlements.length} 筆`, s: S.MUTE },
+          { v: "（還款不計入旅費總支出）", s: S.MUTE },
+          { v: "", s: S.MUTE },
+          { f: `SUMIF(C2:C${lastDataRow},"還款",F2:F${lastDataRow})`, v: settleJpySum, s: S.JPY },
+          { f: `SUMIF(C2:C${lastDataRow},"還款",G2:G${lastDataRow})`, v: settleTwdSum, s: S.TWD }
+        ]
+      });
+    }
+
+    // --- Sheet 2: 分帳結算 ---
+    const settleRows = [
+      { height: 26, cells: [{ v: "旅程記帳總覽", s: S.SEC }, { v: "", s: S.SEC }, { v: "", s: S.SEC }, { v: "", s: S.SEC }] },
+      { cells: [{ v: "旅程名稱", s: S.HDR }, { v: (state.meta && state.meta.title) || "東京、八日間", s: S.TXT }, { v: "匯出日期", s: S.HDR }, { v: todayIso(), s: S.CTR }] },
+      { cells: [{ v: "換算匯率 (1 JPY → TWD)", s: S.HDR }, { v: rate, s: S.RATE }, { v: "記帳筆數", s: S.HDR }, { v: settlements.length ? `支出 ${expenses.length} 筆 · 還款 ${settlements.length} 筆` : `支出 ${expenses.length} 筆`, s: S.CTR }] },
+      { cells: [{ v: "旅費總支出 (JPY)", s: S.HDR }, { v: Math.round(total), s: S.TOT_JPY }, { v: "換算台幣 (TWD)", s: S.HDR }, { v: Math.round(total * rate), s: S.TOT_TWD }] },
+      { cells: [] },
+      { height: 26, cells: [{ v: "每人收支", s: S.SEC }, ...Array(7).fill({ v: "", s: S.SEC })] },
+      {
+        height: 25,
+        cells: ["成員", "已付 (JPY)", "應分攤 (JPY)", "已還 (JPY)", "已收 (JPY)", "淨額 (JPY)", "淨額 (TWD)", "結算狀態"].map((h) => ({ v: h, s: S.HDR }))
+      },
+      ...balances.map((b) => {
+        const net = Math.sign(b.net) * Math.round(Math.abs(b.net));
+        const netStyle = net > 0 ? S.POS : net < 0 ? S.NEG : S.JPY;
+        const status = net > 0 ? `應收 ¥${net.toLocaleString("en-US")}` : net < 0 ? `應付 ¥${(-net).toLocaleString("en-US")}` : "已平衡";
+        return {
+          cells: [
+            { v: b.name, s: S.TXT },
+            { v: Math.round(b.paid), s: S.JPY },
+            { v: Math.round(b.share), s: S.JPY },
+            { v: Math.round(b.sent), s: S.JPY },
+            { v: Math.round(b.received), s: S.JPY },
+            { v: net, s: netStyle },
+            { v: Math.round(net * rate), s: S.TWD },
+            { v: status, s: S.CTR }
+          ]
+        };
+      }),
+      {
+        height: 24,
+        cells: [
+          { v: "合計", s: S.TOT_LBL },
+          { v: Math.round(balances.reduce((s, b) => s + b.paid, 0)), s: S.TOT_JPY },
+          { v: Math.round(balances.reduce((s, b) => s + b.share, 0)), s: S.TOT_JPY },
+          { v: Math.round(balances.reduce((s, b) => s + b.sent, 0)), s: S.TOT_JPY },
+          { v: Math.round(balances.reduce((s, b) => s + b.received, 0)), s: S.TOT_JPY },
+          { v: 0, s: S.TOT_JPY },
+          { v: 0, s: S.TOT_TWD },
+          { v: "", s: S.TOT_LBL }
+        ]
+      },
+      { cells: [] },
+      { height: 26, cells: [{ v: "結算建議（最少轉帳次數）", s: S.SEC }, { v: "", s: S.SEC }, { v: "", s: S.SEC }, { v: "", s: S.SEC }] },
+      {
+        height: 25,
+        cells: ["付款人", "收款人", "金額 (JPY)", "換算台幣 (TWD)"].map((h) => ({ v: h, s: S.HDR }))
+      },
+      ...(transfers.length
+        ? transfers.map((t) => ({
+            cells: [
+              { v: t.from, s: S.CTR },
+              { v: t.to, s: S.CTR },
+              { v: Math.round(t.jpy), s: S.JPY },
+              { v: Math.round(t.jpy * rate), s: S.TWD }
+            ]
+          }))
+        : [{ cells: [{ v: "目前帳目已平衡，不需要互相轉帳。", s: S.MUTE }] }])
+    ];
+
+    // --- Sheet 3: 花費統計 ---
+    const byCat = new Map();
+    const byDate = new Map();
+    const byMethod = new Map();
+    const byTag = new Map();
+    let statTotal = 0;
+
+    expenses.forEach((e) => {
+      const v = entryJpy(e);
+      const twd = entryTwd(e);
+      statTotal += v;
+      const add = (map, key) => {
+        const cur = map.get(key) || { count: 0, jpy: 0, twd: 0 };
+        cur.count += 1;
+        cur.jpy += v;
+        cur.twd += twd;
+        map.set(key, cur);
+      };
+      add(byCat, e.category || "其他");
+      add(byDate, e.date || "未指定");
+      add(byMethod, e.method || "其他");
+      normalizeTagList(e.tags).forEach((t) => add(byTag, `#${t}`));
+    });
+
+    const catList = [...byCat.entries()].sort((a, b) => b[1].jpy - a[1].jpy);
+    const dateList = [...byDate.entries()].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    const methodList = [...byMethod.entries()].sort((a, b) => b[1].jpy - a[1].jpy);
+    const tagList = [...byTag.entries()].sort((a, b) => b[1].jpy - a[1].jpy);
+
+    const statsRows = [];
+    if (!expenses.length) {
+      statsRows.push({ cells: [{ v: "目前尚無支出紀錄可統計。", s: S.MUTE }] });
+    } else {
+      statsRows.push(
+        { height: 26, cells: [{ v: "依分類統計", s: S.SEC }, ...Array(4).fill({ v: "", s: S.SEC })] },
+        { height: 25, cells: ["分類", "筆數", "金額 (JPY)", "換算台幣 (TWD)", "佔比"].map((h) => ({ v: h, s: S.HDR })) },
+        ...catList.map(([label, d]) => ({
+          cells: [
+            { v: label, s: S.TXT },
+            { v: d.count, s: S.INT },
+            { v: Math.round(d.jpy), s: S.JPY },
+            { v: Math.round(d.twd), s: S.TWD },
+            { v: statTotal > 0 ? d.jpy / statTotal : 0, s: S.PCT }
+          ]
+        })),
+        {
+          height: 24,
+          cells: [
+            { v: "合計", s: S.TOT_LBL },
+            { v: expenses.length, s: S.TOT_INT },
+            { v: Math.round(statTotal), s: S.TOT_JPY },
+            { v: expenseTwdSum, s: S.TOT_TWD },
+            { v: 1, s: S.TOT_PCT }
+          ]
+        },
+        { cells: [] },
+        { height: 26, cells: [{ v: "依日期統計", s: S.SEC }, ...Array(4).fill({ v: "", s: S.SEC })] },
+        { height: 25, cells: ["日期", "行程天數", "筆數", "金額 (JPY)", "換算台幣 (TWD)"].map((h) => ({ v: h, s: S.HDR })) },
+        ...dateList.map(([date, d]) => {
+          const tripDay = getTripDayForDate(date);
+          return {
+            cells: [
+              { v: date, s: S.CTR },
+              { v: tripDay ? `DAY ${tripDay.id}` : "", s: S.CTR },
+              { v: d.count, s: S.INT },
+              { v: Math.round(d.jpy), s: S.JPY },
+              { v: Math.round(d.twd), s: S.TWD }
+            ]
+          };
+        }),
+        {
+          height: 24,
+          cells: [
+            { v: `日均（${dateList.length} 天）`, s: S.TOT_LBL },
+            { v: "", s: S.TOT_LBL },
+            { v: expenses.length, s: S.TOT_INT },
+            { v: Math.round(statTotal / Math.max(1, dateList.length)), s: S.TOT_JPY },
+            { v: Math.round(expenseTwdSum / Math.max(1, dateList.length)), s: S.TOT_TWD }
+          ]
+        },
+        { cells: [] },
+        { height: 26, cells: [{ v: "依付款方式統計", s: S.SEC }, ...Array(4).fill({ v: "", s: S.SEC })] },
+        { height: 25, cells: ["付款方式", "筆數", "金額 (JPY)", "換算台幣 (TWD)", "佔比"].map((h) => ({ v: h, s: S.HDR })) },
+        ...methodList.map(([label, d]) => ({
+          cells: [
+            { v: label, s: S.TXT },
+            { v: d.count, s: S.INT },
+            { v: Math.round(d.jpy), s: S.JPY },
+            { v: Math.round(d.twd), s: S.TWD },
+            { v: statTotal > 0 ? d.jpy / statTotal : 0, s: S.PCT }
+          ]
+        }))
+      );
+
+      if (tagList.length) {
+        statsRows.push(
+          { cells: [] },
+          { height: 26, cells: [{ v: "依標籤統計（一筆多標籤會分別計入）", s: S.SEC }, ...Array(4).fill({ v: "", s: S.SEC })] },
+          { height: 25, cells: ["標籤", "筆數", "金額 (JPY)", "換算台幣 (TWD)", "佔比"].map((h) => ({ v: h, s: S.HDR })) },
+          ...tagList.map(([label, d]) => ({
+            cells: [
+              { v: label, s: S.TXT },
+              { v: d.count, s: S.INT },
+              { v: Math.round(d.jpy), s: S.JPY },
+              { v: Math.round(d.twd), s: S.TWD },
+              { v: statTotal > 0 ? d.jpy / statTotal : 0, s: S.PCT }
+            ]
+          }))
+        );
+      }
+    }
+
+    const blob = buildXlsxBlob([
+      {
+        name: "記帳明細",
+        rows: detailRows,
+        freezeHeader: true,
+        autoFilter: `A1:O${lastDataRow}`,
+        minWidths: [12, 10, 8, 18, 11, 14, 15, 8, 14, 10, 16, 15, 11, 14, 22],
+        maxWidths: [14, 12, 10, 34, 14, 16, 16, 10, 16, 14, 26, 16, 14, 24, 42]
+      },
+      {
+        name: "分帳結算",
+        rows: settleRows,
+        minWidths: [20, 15, 15, 14, 14, 14, 15, 16]
+      },
+      {
+        name: "花費統計",
+        rows: statsRows,
+        minWidths: [18, 12, 15, 16, 11]
+      }
+    ]);
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `tokyo-ledger-${todayIso()}.xlsx`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`已匯出 Excel（${entries.length} 筆記帳，含結算與統計）`);
+  }
+
   // ---------- Rendering: Cloud Sync Status ----------
 
   const CLOUD_STATUS_TEXT = {
@@ -2878,8 +4291,9 @@
 
     const footer = document.getElementById("footerSyncText");
     if (footer) {
-      footer.textContent =
-        status === "synced" || status === "syncing" || status === "connecting" || status === "offline"
+      footer.textContent = shareView.active
+        ? "正在檢視唯讀分享行程 · 不會影響你的本機與雲端資料"
+        : status === "synced" || status === "syncing" || status === "connecting" || status === "offline"
           ? "東京八日旅程指南 · 已與 Firebase 雲端同步，本機也保留一份"
           : "東京八日旅程指南 · 所有修改自動儲存於本機瀏覽器";
     }
@@ -2942,6 +4356,642 @@
     document.getElementById("cloudReconnectBtn").hidden = !(user && (status === "stalled" || status === "error"));
   }
 
+  // ---------- Read-Only Trip Sharing (Cloud Short Link + Compact Hash Fallback) ----------
+
+  function isBudgetHiddenInShare() {
+    return shareView.active && !shareView.includeBudget;
+  }
+
+  function readShareMeta() {
+    try {
+      return JSON.parse(localStorage.getItem(SHARE_META_KEY)) || {};
+    } catch {
+      return {};
+    }
+  }
+
+  function writeShareMeta(next) {
+    try {
+      localStorage.setItem(SHARE_META_KEY, JSON.stringify(next || {}));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function buildShareSnapshot(srcState, includeBudget) {
+    const copy = JSON.parse(JSON.stringify(srcState));
+    if (!includeBudget) {
+      copy.expenses = [];
+      copy.ledger = { members: [{ id: "m1", name: "我" }], entries: [] };
+      if (copy.meta) copy.meta.budgetCapJpy = 0;
+    }
+    return copy;
+  }
+
+  function computeTripDiff(snapshot, includeBudget) {
+    const base = window.DEFAULT_TRIP_DATA;
+    const diff = {};
+
+    // Meta diff
+    const metaDiff = {};
+    Object.keys(snapshot.meta || {}).forEach((k) => {
+      if (!includeBudget && k === "budgetCapJpy") return;
+      if (JSON.stringify(snapshot.meta[k]) !== JSON.stringify(base.meta[k])) {
+        metaDiff[k] = snapshot.meta[k];
+      }
+    });
+    if (Object.keys(metaDiff).length) diff.meta = metaDiff;
+
+    // Days diff: store only days that differ from default
+    const daysChanged = {};
+    let hasDayDiff = (snapshot.days || []).length !== (base.days || []).length;
+    if (!hasDayDiff) {
+      (snapshot.days || []).forEach((day, idx) => {
+        if (JSON.stringify(day) !== JSON.stringify(base.days[idx])) {
+          daysChanged[idx] = day;
+          hasDayDiff = true;
+        }
+      });
+      if (Object.keys(daysChanged).length) diff.dayPatches = daysChanged;
+    } else {
+      diff.days = snapshot.days;
+    }
+
+    // Checklist diff
+    if (JSON.stringify(snapshot.checklist || []) !== JSON.stringify(base.checklist || [])) {
+      const baseById = new Map((base.checklist || []).map((c) => [c.id, c]));
+      const sameShape =
+        (snapshot.checklist || []).length === (base.checklist || []).length &&
+        (snapshot.checklist || []).every((c, idx) => c.id === base.checklist[idx].id && c.text === base.checklist[idx].text && c.category === base.checklist[idx].category);
+      if (sameShape) {
+        const doneMap = {};
+        (snapshot.checklist || []).forEach((c) => {
+          const orig = baseById.get(c.id);
+          if (!orig || orig.done !== c.done) doneMap[c.id] = c.done ? 1 : 0;
+        });
+        if (Object.keys(doneMap).length) diff.checkDone = doneMap;
+      } else {
+        diff.checklist = snapshot.checklist;
+      }
+    }
+
+    if (includeBudget) {
+      if (JSON.stringify(snapshot.expenses || []) !== JSON.stringify(base.expenses || [])) {
+        diff.expenses = snapshot.expenses;
+      }
+      if (JSON.stringify(snapshot.ledger || {}) !== JSON.stringify(base.ledger || {})) {
+        diff.ledger = snapshot.ledger;
+      }
+    }
+    return diff;
+  }
+
+  function applyTripDiff(diff, includeBudget) {
+    const merged = cloneDefault();
+    if (diff && typeof diff === "object") {
+      if (diff.meta && typeof diff.meta === "object") {
+        merged.meta = { ...merged.meta, ...diff.meta };
+      }
+      if (Array.isArray(diff.days)) {
+        merged.days = diff.days;
+      } else if (diff.dayPatches && typeof diff.dayPatches === "object") {
+        Object.entries(diff.dayPatches).forEach(([idxStr, dayObj]) => {
+          const idx = Number(idxStr);
+          if (Number.isInteger(idx) && idx >= 0 && idx < merged.days.length && dayObj) {
+            merged.days[idx] = dayObj;
+          }
+        });
+      }
+      if (Array.isArray(diff.checklist)) {
+        merged.checklist = diff.checklist;
+      } else if (diff.checkDone && typeof diff.checkDone === "object") {
+        merged.checklist.forEach((c) => {
+          if (Object.prototype.hasOwnProperty.call(diff.checkDone, c.id)) {
+            c.done = Boolean(diff.checkDone[c.id]);
+          }
+        });
+      }
+      if (includeBudget) {
+        if (Array.isArray(diff.expenses)) merged.expenses = diff.expenses;
+        if (diff.ledger && typeof diff.ledger === "object") merged.ledger = diff.ledger;
+      }
+    }
+    return buildShareSnapshot(merged, includeBudget);
+  }
+
+  function bytesToBase64Url(bytes) {
+    let binary = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function base64UrlToBytes(str) {
+    const padded = str.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (str.length % 4)) % 4);
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+
+  async function deflateBytes(bytes) {
+    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+
+  async function inflateBytes(bytes) {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+
+  async function encodeShareHash(snapshot, { ownerName, includeBudget }) {
+    const payload = {
+      v: 1,
+      o: String(ownerName || "").trim().slice(0, 24),
+      b: includeBudget ? 1 : 0,
+      at: Date.now(),
+      d: computeTripDiff(snapshot, includeBudget)
+    };
+    const rawBytes = new TextEncoder().encode(JSON.stringify(payload));
+    if (typeof CompressionStream === "function") {
+      try {
+        const compressed = await deflateBytes(rawBytes);
+        if (compressed.length < rawBytes.length) {
+          return `z.${bytesToBase64Url(compressed)}`;
+        }
+      } catch {
+        /* fall back to plain utf-8 base64url */
+      }
+    }
+    return `j.${bytesToBase64Url(rawBytes)}`;
+  }
+
+  async function decodeShareHash(encoded) {
+    if (!encoded || encoded.length < 4) return null;
+    const prefix = encoded.slice(0, 2);
+    const body = encoded.slice(2);
+    if (prefix !== "z." && prefix !== "j.") return null;
+    const bytes = base64UrlToBytes(body);
+    const jsonBytes = prefix === "z." ? await inflateBytes(bytes) : bytes;
+    const payload = JSON.parse(new TextDecoder().decode(jsonBytes));
+    if (!payload || payload.v !== 1) return null;
+    const includeBudget = Boolean(payload.b);
+    const reconstructed = applyTripDiff(payload.d || {}, includeBudget);
+    const normalized = normalizeState(reconstructed);
+    if (!normalized) return null;
+    return {
+      state: normalized,
+      ownerName: String(payload.o || "").trim(),
+      includeBudget,
+      updatedAt: Number(payload.at) || null
+    };
+  }
+
+  function buildShareUrl({ mode, shareId, hashPayload }) {
+    const base = `${location.origin}${location.pathname}`;
+    if (mode === "cloud" && shareId) {
+      return `${base}?share=${encodeURIComponent(shareId)}`;
+    }
+    return `${base}#share=${hashPayload}`;
+  }
+
+  function formatShareTime(ms) {
+    if (!ms) return "";
+    return new Date(ms).toLocaleString("zh-TW", {
+      month: "numeric",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    });
+  }
+
+  function renderShareBanner() {
+    const banner = document.getElementById("shareBanner");
+    if (!banner) return;
+    document.body.classList.toggle("is-share-view", shareView.active);
+    document.body.classList.toggle("is-share-no-budget", isBudgetHiddenInShare());
+
+    if (!shareView.active) {
+      banner.hidden = true;
+      return;
+    }
+
+    banner.hidden = false;
+    const badgeEl = document.getElementById("shareBannerBadge");
+    const titleEl = document.getElementById("shareBannerTitle");
+    const metaEl = document.getElementById("shareBannerMeta");
+    const saveBtn = document.getElementById("saveSharedTripBtn");
+
+    if (shareView.loading) {
+      badgeEl.textContent = "載入中";
+      titleEl.textContent = "正在載入分享行程…";
+      metaEl.textContent = "免登入即可瀏覽，不會更動你的本機資料";
+      saveBtn.hidden = true;
+      return;
+    }
+
+    if (shareView.error) {
+      badgeEl.textContent = "無法開啟";
+      titleEl.textContent = shareView.error;
+      metaEl.textContent = "你可以點右側按鈕回到自己的行程";
+      saveBtn.hidden = true;
+      return;
+    }
+
+    badgeEl.textContent = "唯讀分享";
+    const ownerLabel = shareView.ownerName ? `來自 ${shareView.ownerName} 的東京行程` : "朋友分享的東京行程";
+    titleEl.textContent = ownerLabel;
+
+    const parts = [];
+    if (shareView.updatedAt) {
+      parts.push(`${shareView.source === "cloud" ? "更新於" : "建立於"} ${formatShareTime(shareView.updatedAt)}`);
+    }
+    parts.push(shareView.includeBudget ? "含旅費與記帳" : "已隱藏記帳與預算");
+    parts.push("可點「另存成我的行程」帶走編輯");
+    metaEl.textContent = parts.join(" · ");
+    saveBtn.hidden = false;
+  }
+
+  function renderShareModal() {
+    const meta = readShareMeta();
+    const ownerInput = document.getElementById("shareOwnerInput");
+    const budgetToggle = document.getElementById("shareIncludeBudgetToggle");
+    const linkBox = document.getElementById("shareLinkBox");
+    const modeBadge = document.getElementById("shareLinkModeBadge");
+    const linkMeta = document.getElementById("shareLinkMeta");
+    const urlInput = document.getElementById("shareUrlInput");
+    const previewLink = document.getElementById("sharePreviewLink");
+    const nativeBtn = document.getElementById("shareNativeBtn");
+    const revokeBtn = document.getElementById("shareRevokeBtn");
+    const publishBtn = document.getElementById("sharePublishBtn");
+    const noticeEl = document.getElementById("shareNotice");
+
+    if (!ownerInput.value) {
+      ownerInput.value = meta.ownerName || (cloudInfo.user && cloudInfo.user.displayName) || "黃敦健";
+    }
+    budgetToggle.checked = Boolean(meta.includeBudget);
+
+    const hasCloudShare = Boolean(meta.shareId);
+    const activeUrl = lastGeneratedShareUrl || (hasCloudShare ? buildShareUrl({ mode: "cloud", shareId: meta.shareId }) : "");
+    const activeMode = lastGeneratedShareMode || (hasCloudShare ? "cloud" : "");
+
+    if (activeUrl) {
+      linkBox.hidden = false;
+      urlInput.value = activeUrl;
+      previewLink.href = activeUrl;
+      modeBadge.textContent = activeMode === "cloud" ? "雲端短網址" : "免登入快照連結";
+      const metaParts = [];
+      if (meta.updatedAt) metaParts.push(`更新於 ${formatShareTime(meta.updatedAt)}`);
+      metaParts.push(meta.includeBudget ? "含旅費記帳" : "不含記帳");
+      linkMeta.textContent = metaParts.join(" · ");
+      nativeBtn.hidden = typeof navigator.share !== "function";
+    } else {
+      linkBox.hidden = true;
+    }
+
+    const signedIn = Boolean(window.TripCloud && typeof window.TripCloud.isSignedIn === "function" && window.TripCloud.isSignedIn());
+    revokeBtn.hidden = !(hasCloudShare && signedIn);
+    publishBtn.textContent = hasCloudShare && signedIn ? "更新分享連結" : activeUrl ? "重新產生連結" : "建立分享連結";
+    if (!noticeEl.textContent) noticeEl.hidden = true;
+  }
+
+  function openShareModal() {
+    if (shareView.active) {
+      // In read-only view, copy the current shared link directly
+      copyShareText(location.href, "已複製這份分享連結");
+      return;
+    }
+    const noticeEl = document.getElementById("shareNotice");
+    if (noticeEl) {
+      noticeEl.textContent = "";
+      noticeEl.hidden = true;
+    }
+    renderShareModal();
+    openModal("shareModal");
+  }
+
+  function copyShareText(text, successMsg) {
+    if (!text) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard
+        .writeText(text)
+        .then(() => showToast(successMsg || "已複製分享連結"))
+        .catch(() => {
+          fallbackCopyText(text, successMsg);
+        });
+    } else {
+      fallbackCopyText(text, successMsg);
+    }
+  }
+
+  function fallbackCopyText(text, successMsg) {
+    const input = document.getElementById("shareUrlInput");
+    if (input && input.value === text) {
+      input.focus();
+      input.select();
+      try {
+        document.execCommand("copy");
+        showToast(successMsg || "已複製分享連結");
+        return;
+      } catch {
+        /* ignore */
+      }
+    }
+    showToast("請手動長按連結複製");
+  }
+
+  async function publishShareLink() {
+    const ownerInput = document.getElementById("shareOwnerInput");
+    const budgetToggle = document.getElementById("shareIncludeBudgetToggle");
+    const publishBtn = document.getElementById("sharePublishBtn");
+    const noticeEl = document.getElementById("shareNotice");
+
+    const ownerName = (ownerInput.value || "").trim().slice(0, 24) || "旅人";
+    const includeBudget = Boolean(budgetToggle.checked);
+    const prevMeta = readShareMeta();
+    const snapshot = buildShareSnapshot(state, includeBudget);
+    const signedIn = Boolean(window.TripCloud && typeof window.TripCloud.isSignedIn === "function" && window.TripCloud.isSignedIn());
+
+    publishBtn.disabled = true;
+    publishBtn.textContent = "產生中…";
+    noticeEl.hidden = true;
+    noticeEl.textContent = "";
+
+    try {
+      if (signedIn && typeof window.TripCloud.publishShare === "function") {
+        try {
+          const res = await window.TripCloud.publishShare({
+            stateJson: JSON.stringify(snapshot),
+            ownerName,
+            includeBudget,
+            existingShareId: prevMeta.shareId || ""
+          });
+          writeShareMeta({
+            shareId: res.shareId,
+            ownerName,
+            includeBudget,
+            updatedAt: res.updatedAt
+          });
+          lastGeneratedShareMode = "cloud";
+          lastGeneratedShareUrl = buildShareUrl({ mode: "cloud", shareId: res.shareId });
+          renderShareModal();
+          showToast(prevMeta.shareId ? "已更新雲端分享內容" : "已建立唯讀分享連結");
+          return;
+        } catch (err) {
+          console.warn("Cloud share fallback to hash:", err);
+          const hashPayload = await encodeShareHash(snapshot, { ownerName, includeBudget });
+          writeShareMeta({ ...prevMeta, ownerName, includeBudget, updatedAt: Date.now() });
+          lastGeneratedShareMode = "hash";
+          lastGeneratedShareUrl = buildShareUrl({ mode: "hash", hashPayload });
+          renderShareModal();
+          noticeEl.hidden = false;
+          noticeEl.textContent =
+            err && err.code === "share-rules-needed"
+              ? "已先產生免登入快照連結（現在就能直接分享）。若想改用可隨時更新／停用的超短網址，請到 Firebase Console → Firestore Database → 規則，貼上最新 firestore.rules 並按「發布」。"
+              : "目前無法連上雲端，已先產生免登入快照連結，朋友直接打開即可瀏覽。";
+          showToast("已產生唯讀快照連結");
+          return;
+        }
+      }
+
+      const hashPayload = await encodeShareHash(snapshot, { ownerName, includeBudget });
+      writeShareMeta({ ...prevMeta, ownerName, includeBudget, updatedAt: Date.now() });
+      lastGeneratedShareMode = "hash";
+      lastGeneratedShareUrl = buildShareUrl({ mode: "hash", hashPayload });
+      renderShareModal();
+      noticeEl.hidden = false;
+      noticeEl.textContent = "已產生免登入快照連結，朋友不用登入即可瀏覽。若先登入右上角 Google 雲端同步，可建立更短且可隨時更新／停用的雲端短網址。";
+      showToast("已建立唯讀分享連結");
+    } catch (err) {
+      console.warn("Share link creation failed:", err);
+      showToast("產生分享連結失敗，請稍後再試");
+    } finally {
+      publishBtn.disabled = false;
+      renderShareModal();
+    }
+  }
+
+  async function revokeShareLink() {
+    const meta = readShareMeta();
+    if (!meta.shareId) return;
+    if (!confirm("確定要停用這條雲端分享連結嗎？原本的連結將會失效，朋友無法再打開。")) return;
+    const revokeBtn = document.getElementById("shareRevokeBtn");
+    revokeBtn.disabled = true;
+    try {
+      if (window.TripCloud && typeof window.TripCloud.revokeShare === "function") {
+        await window.TripCloud.revokeShare(meta.shareId);
+      }
+      writeShareMeta({ ownerName: meta.ownerName || "", includeBudget: Boolean(meta.includeBudget) });
+      lastGeneratedShareUrl = "";
+      lastGeneratedShareMode = "";
+      renderShareModal();
+      showToast("已停用分享連結");
+    } catch (err) {
+      console.warn("Revoke share failed:", err);
+      showToast("停用失敗，請確認網路或稍後再試");
+    } finally {
+      revokeBtn.disabled = false;
+    }
+  }
+
+  async function loadCloudShareIntoView(shareId) {
+    if (!shareView.active || shareView.shareId !== shareId) return;
+    if (!window.TripCloud || typeof window.TripCloud.loadShare !== "function") return;
+    try {
+      const data = await window.TripCloud.loadShare(shareId);
+      if (!shareView.active || shareView.shareId !== shareId) return;
+      if (!data || !data.stateJson) {
+        shareView.loading = false;
+        shareView.error = "找不到這份分享行程，可能已被建立者停用或連結有誤。";
+        renderShareBanner();
+        return;
+      }
+      const parsed = normalizeState(JSON.parse(data.stateJson));
+      if (!parsed) {
+        shareView.loading = false;
+        shareView.error = "這份分享資料格式無法讀取。";
+        renderShareBanner();
+        return;
+      }
+      state = buildShareSnapshot(parsed, data.includeBudget);
+      shareView.loading = false;
+      shareView.ownerName = data.ownerName || "";
+      shareView.includeBudget = Boolean(data.includeBudget);
+      shareView.updatedAt = data.updatedAt;
+      shareView.error = "";
+      if (!state.days.some((d) => d.id === activeDayId)) activeDayId = state.days[0]?.id || 1;
+      renderShareBanner();
+      if (isBudgetHiddenInShare() && activeView === "budget") activeView = "overview";
+      renderAll();
+      switchView(activeView, { freshScroll: true });
+    } catch (err) {
+      console.warn("Load cloud share failed:", err);
+      shareView.loading = false;
+      shareView.error =
+        err && err.code === "share-rules-needed"
+          ? "雲端分享尚未啟用公開讀取權限（請建立者發布最新 firestore.rules）。"
+          : "無法載入這份分享行程，請確認網路連線後重新整理。";
+      renderShareBanner();
+    }
+  }
+
+  async function initIncomingShare() {
+    const params = new URLSearchParams(location.search);
+    const cloudShareId = (params.get("share") || "").trim();
+    const hashMatch = /^#share=(.+)$/.exec(location.hash || "");
+
+    if (cloudShareId) {
+      shareView = {
+        active: true,
+        loading: true,
+        source: "cloud",
+        shareId: cloudShareId,
+        ownerName: "",
+        includeBudget: false,
+        updatedAt: null,
+        error: ""
+      };
+      // Hold neutral sanitized default in memory until cloud snapshot arrives
+      state = buildShareSnapshot(cloneDefault(), false);
+      renderShareBanner();
+      if (window.TripCloud && typeof window.TripCloud.loadShare === "function") {
+        loadCloudShareIntoView(cloudShareId);
+      }
+      return;
+    }
+
+    if (hashMatch) {
+      shareView = {
+        active: true,
+        loading: true,
+        source: "hash",
+        shareId: "",
+        ownerName: "",
+        includeBudget: false,
+        updatedAt: null,
+        error: ""
+      };
+      state = buildShareSnapshot(cloneDefault(), false);
+      renderShareBanner();
+      try {
+        const decoded = await decodeShareHash(hashMatch[1]);
+        if (!decoded) {
+          shareView.loading = false;
+          shareView.error = "這條分享連結不完整或格式有誤，請對方重新複製完整網址。";
+          renderShareBanner();
+          return;
+        }
+        state = decoded.state;
+        shareView.loading = false;
+        shareView.ownerName = decoded.ownerName;
+        shareView.includeBudget = decoded.includeBudget;
+        shareView.updatedAt = decoded.updatedAt;
+        shareView.error = "";
+        if (!state.days.some((d) => d.id === activeDayId)) activeDayId = state.days[0]?.id || 1;
+        renderShareBanner();
+        if (isBudgetHiddenInShare() && activeView === "budget") activeView = "overview";
+        renderAll();
+        switchView(activeView, { freshScroll: true });
+      } catch (err) {
+        console.warn("Decode share hash failed:", err);
+        shareView.loading = false;
+        shareView.error = "無法解析這條分享連結，請對方重新分享一次。";
+        renderShareBanner();
+      }
+    }
+  }
+
+  function clearShareUrl() {
+    try {
+      history.replaceState(null, "", location.pathname);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function saveSharedCopyToLocal() {
+    if (!shareView.active || shareView.loading || shareView.error) return;
+    let existingRaw = null;
+    try {
+      existingRaw = localStorage.getItem(STORAGE_KEY);
+    } catch {
+      /* ignore */
+    }
+    if (existingRaw) {
+      if (
+        !confirm(
+          "確定要將這份分享行程另存成你的行程嗎？\n你這台裝置原本的資料會自動備份在本機，不會直接遺失。"
+        )
+      ) {
+        return;
+      }
+      try {
+        localStorage.setItem(
+          BACKUP_KEY,
+          JSON.stringify({ reason: "replaced-by-shared-copy", savedAt: Date.now(), stateJson: existingRaw })
+        );
+      } catch {
+        /* ignore */
+      }
+    }
+
+    const copied = JSON.parse(JSON.stringify(state));
+    if (!shareView.includeBudget) {
+      copied.meta.budgetCapJpy = window.DEFAULT_TRIP_DATA.meta.budgetCapJpy;
+      copied.expenses = [];
+      copied.ledger = JSON.parse(JSON.stringify(window.DEFAULT_TRIP_DATA.ledger));
+    }
+
+    shareView = {
+      active: false,
+      loading: false,
+      source: "",
+      shareId: "",
+      ownerName: "",
+      includeBudget: false,
+      updatedAt: null,
+      error: ""
+    };
+    clearShareUrl();
+    state = normalizeState(copied) || cloneDefault();
+    if (!state.days.some((d) => d.id === activeDayId)) activeDayId = state.days[0]?.id || 1;
+    saveState();
+    renderShareBanner();
+    renderAll();
+    switchView(activeView, { freshScroll: true });
+    if (window.TripCloud && typeof window.TripCloud.resumePersonalSync === "function") {
+      window.TripCloud.resumePersonalSync();
+    }
+    showToast("已另存為你的行程，現在可以自由編輯");
+  }
+
+  function exitShareView() {
+    if (!shareView.active) return;
+    shareView = {
+      active: false,
+      loading: false,
+      source: "",
+      shareId: "",
+      ownerName: "",
+      includeBudget: false,
+      updatedAt: null,
+      error: ""
+    };
+    clearShareUrl();
+    state = loadState();
+    if (!state.days.some((d) => d.id === activeDayId)) activeDayId = state.days[0]?.id || 1;
+    renderShareBanner();
+    renderAll();
+    switchView(activeView, { freshScroll: true });
+    if (window.TripCloud && typeof window.TripCloud.resumePersonalSync === "function") {
+      window.TripCloud.resumePersonalSync();
+    }
+    showToast("已回到你的行程");
+  }
+
   // ---------- Rendering: Checklist ----------
 
   function renderChecklist() {
@@ -2954,9 +5004,13 @@
     const totalDone = state.checklist.filter((c) => c.done).length;
     document.getElementById("checklistProgressText").textContent =
       `已完成 ${totalDone} / ${state.checklist.length} 項`;
+    const meterFill = document.getElementById("checklistMeterFill");
+    if (meterFill) {
+      meterFill.style.width = `${state.checklist.length ? Math.round((totalDone / state.checklist.length) * 100) : 0}%`;
+    }
 
     if (!items.length) {
-      grid.innerHTML = `<p style="color: var(--text-secondary); font-size: 14px; padding: 12px 0;">此分類尚無項目。</p>`;
+      grid.innerHTML = `<p class="checklist-empty">此分類尚無項目。</p>`;
       return;
     }
 
@@ -2977,7 +5031,7 @@
             <span class="check-row-text">${escapeHtml(item.text)}</span>
           </div>
           <button
-            class="icon-btn"
+            class="icon-btn check-delete"
             type="button"
             data-action="delete-check"
             data-check-id="${escapeHtml(item.id)}"
@@ -3013,30 +5067,79 @@
       .join("");
   }
 
-  function switchView(viewId) {
+  // Where each tab was scrolled to, so coming back to a tab picks up where you left it
+  const scrollMemory = {};
+  const SCROLL_MEMORY_MS = 15 * 60 * 1000;
+
+  // Tab changes from the nav: cross-fade with the View Transitions API where the browser has it.
+  // Tapping the tab you're already on scrolls back to the top, like iOS.
+  function navigateTo(viewId, options = {}) {
+    if (viewId === activeView && !options.force) {
+      window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "instant" : "smooth" });
+      return;
+    }
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true;
+      if (options.before) options.before();
+      switchView(viewId, options);
+    };
+    if (document.startViewTransition && !prefersReducedMotion()) {
+      const transition = document.startViewTransition(go);
+      // A transition can be cut short (e.g. the phone rotates mid-fade). Swallow that, and make
+      // sure the tab still changes even if the browser skipped the update.
+      const settle = () => go();
+      transition.updateCallbackDone.catch(settle);
+      transition.ready.catch(() => {});
+      transition.finished.then(settle, settle);
+    } else {
+      go();
+    }
+  }
+
+  function switchView(viewId, options = {}) {
+    if (viewId === "budget" && isBudgetHiddenInShare()) {
+      viewId = "overview";
+    }
+    if (activeView && activeView !== viewId) {
+      scrollMemory[activeView] = { y: window.scrollY, t: Date.now() };
+    }
+    const saved = options.freshScroll ? null : scrollMemory[viewId];
+    const restoreY = saved && Date.now() - saved.t < SCROLL_MEMORY_MS ? saved.y : null;
     activeView = viewId;
     document.querySelectorAll("main > section[id]").forEach((sec) => {
       sec.classList.toggle("is-active-view", sec.id === viewId);
     });
+    // 交通班次 has no tab of its own: it opens from 行程, so 行程 stays lit.
+    const navView = viewId === "transit" ? "itinerary" : viewId;
     document.querySelectorAll(".nav-link[data-view]").forEach((btn) => {
-      const isActive = btn.dataset.view === viewId;
+      const isActive = btn.dataset.view === navView;
       btn.classList.toggle("is-active", isActive);
       btn.setAttribute("aria-selected", String(isActive));
     });
     document.querySelectorAll("#mobileTabbar .tab-item").forEach((btn) => {
-      btn.classList.toggle("is-active", btn.dataset.tab === viewId);
+      btn.classList.toggle("is-active", btn.dataset.tab === navView);
     });
-    window.scrollTo({ top: 0, behavior: "instant" });
+    window.scrollTo({ top: restoreY || 0, behavior: "instant" });
+    document.body.dataset.view = viewId;
     const fab = document.getElementById("ledgerFab");
-    if (fab) fab.hidden = viewId !== "budget";
+    if (fab) fab.hidden = viewId !== "budget" || shareView.active;
     if (viewId === "itinerary") {
+      loadMapLibs();
       requestAnimationFrame(() => {
         scrollActiveDayPill("instant");
+        syncItinOffsets();
         if (leafletMap && mapMode === "real") {
           leafletMap.invalidateSize();
-          renderDayMap(getFilteredStops(), { refit: true });
-        } else {
-          renderDayMap(getFilteredStops(), { refit: true });
+        }
+        renderDayMap(getFilteredStops(), { refit: true });
+        // On today's day, open at the stop that's coming up rather than the top of the page
+        // (unless we're returning to a spot the reader left a moment ago)
+        const next = updateNextStopUi();
+        if (next && restoreY === null) {
+          const sorted = getFilteredStops();
+          if (sorted.length && sorted[0].id !== next.id) scrollToStop(next.id, "instant");
         }
       });
     }
@@ -3054,12 +5157,160 @@
     openModal("phraseModal");
   }
 
+  // ---------- Rendering: Transit & Timetable Lookup ----------
+
+  let activeTransitFilter = "all";
+
+  function buildYahooTransitUrl(fromJp, toJp, dateStr, timeStr) {
+    const params = new URLSearchParams({
+      from: fromJp,
+      to: toJp,
+      type: "1"
+    });
+    if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      const [y, m, d] = dateStr.split("-");
+      params.set("y", y);
+      params.set("m", m);
+      params.set("d", d);
+    }
+    if (timeStr && /^\d{2}:\d{2}$/.test(timeStr)) {
+      const [hh, mm] = timeStr.split(":");
+      params.set("hh", hh);
+      params.set("m1", mm[0]);
+      params.set("m2", mm[1]);
+    }
+    return `https://transit.yahoo.co.jp/search/result?${params.toString()}`;
+  }
+
+  function buildGmapsTransitUrl(fromGmaps, toGmaps) {
+    return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(fromGmaps)}&destination=${encodeURIComponent(toGmaps)}&travelmode=transit`;
+  }
+
+  // "1/8 (五)" → "2027-01-08", using the trip's year from the date range.
+  function dayIsoDate(day) {
+    const m = /(\d{1,2})\s*\/\s*(\d{1,2})/.exec(String((day && day.date) || ""));
+    const y = /(\d{4})/.exec(String(state.meta.dateRange || ""));
+    if (!m || !y) return "";
+    return `${y[1]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+  }
+
+  function openTransitForDay(day) {
+    const iso = dayIsoDate(day);
+    const dateInput = document.getElementById("transitDateInput");
+    if (iso && dateInput) {
+      dateInput.value = iso;
+      updateTransitLookupLinks();
+    }
+    navigateTo("transit", { force: true, freshScroll: true });
+  }
+
+  function updateTransitLookupLinks() {
+    const fromSelect = document.getElementById("transitFromSelect");
+    const toSelect = document.getElementById("transitToSelect");
+    const dateInput = document.getElementById("transitDateInput");
+    const timeInput = document.getElementById("transitTimeInput");
+    const yahooBtn = document.getElementById("transitYahooBtn");
+    const gmapsBtn = document.getElementById("transitGmapsBtn");
+    if (!fromSelect || !toSelect || !yahooBtn || !gmapsBtn) return;
+
+    const stations = window.DEFAULT_TRIP_DATA.transitStations || [];
+    const fromSt = stations.find((s) => s.id === fromSelect.value) || stations[0];
+    const toSt = stations.find((s) => s.id === toSelect.value) || stations[1] || stations[0];
+    if (!fromSt || !toSt) return;
+
+    yahooBtn.href = buildYahooTransitUrl(
+      fromSt.jp,
+      toSt.jp,
+      dateInput ? dateInput.value : "",
+      timeInput ? timeInput.value : ""
+    );
+    gmapsBtn.href = buildGmapsTransitUrl(fromSt.gmaps, toSt.gmaps);
+  }
+
+  function initTransitLookup() {
+    const fromSelect = document.getElementById("transitFromSelect");
+    const toSelect = document.getElementById("transitToSelect");
+    if (!fromSelect || !toSelect) return;
+
+    const stations = window.DEFAULT_TRIP_DATA.transitStations || [];
+    if (!fromSelect.options.length && stations.length) {
+      const optsHtml = stations
+        .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.label)}</option>`)
+        .join("");
+      fromSelect.innerHTML = optsHtml;
+      toSelect.innerHTML = optsHtml;
+      fromSelect.value = "nrt2";
+      toSelect.value = "shinjuku";
+    }
+    updateTransitLookupLinks();
+  }
+
+  function renderTransitGuide() {
+    const grid = document.getElementById("transitGuideGrid");
+    if (!grid) return;
+
+    const routes = window.DEFAULT_TRIP_DATA.transitGuide || [];
+    const filtered = routes.filter((r) => {
+      if (activeTransitFilter === "all") return true;
+      if (activeTransitFilter === "booking") return Boolean(r.needsBooking);
+      return r.group === activeTransitFilter;
+    });
+
+    if (!filtered.length) {
+      grid.innerHTML = `<div class="empty-state">找不到符合條件的交通路段。</div>`;
+      return;
+    }
+
+    grid.innerHTML = filtered
+      .map((r) => {
+        const yahooUrl = buildYahooTransitUrl(r.fromJp, r.toJp);
+        const gmapsUrl = buildGmapsTransitUrl(r.fromGmaps, r.toGmaps);
+        return `
+          <article class="transit-card">
+            <div class="transit-card-top">
+              <span class="transit-day-pill">Day ${r.dayId} · ${escapeHtml(r.date)}</span>
+              <span class="transit-badge${r.needsBooking ? " is-booking" : ""}">${escapeHtml(r.badge)}</span>
+            </div>
+            <div>
+              <h3 class="transit-card-title">${escapeHtml(r.title)}</h3>
+              <p class="transit-card-line">${escapeHtml(r.line)}</p>
+            </div>
+            <div class="transit-card-meta">
+              <span>車程 ${escapeHtml(r.duration)}</span>
+              <span>車資 ${escapeHtml(r.fare)}</span>
+            </div>
+            ${renderStopNotesHtml(r.note)}
+            <div class="transit-card-actions">
+              <a class="transit-action-link is-primary" href="${yahooUrl}" target="_blank" rel="noopener noreferrer">
+                Yahoo! 查班次 ↗
+              </a>
+              <a class="transit-action-link" href="${gmapsUrl}" target="_blank" rel="noopener noreferrer">
+                Google Maps ↗
+              </a>
+              ${
+                r.officialUrl
+                  ? `<a class="transit-action-link" href="${escapeHtml(r.officialUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(r.officialLabel || "官方時刻表")} ↗</a>`
+                  : ""
+              }
+              <button class="transit-action-link" type="button" data-jump-day="${r.dayId}">
+                查看 Day ${r.dayId}
+              </button>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
   function renderAll() {
+    renderShareBanner();
     renderOverview();
     renderDayStrip();
     renderDayBanner();
     renderTimeline();
     renderDayPager();
+    initTransitLookup();
+    renderTransitGuide();
     renderBudget();
     renderLedger();
     syncConverterFromJpy();
@@ -3070,7 +5321,21 @@
 
   // ---------- Modals ----------
 
+  const READONLY_BLOCKED_MODALS = new Set([
+    "stopModal",
+    "logisticsModal",
+    "ledgerSheet",
+    "expenseModal",
+    "budgetCapModal",
+    "ledgerBudgetModal",
+    "cloudModal"
+  ]);
+
   function openModal(id) {
+    if (shareView.active && READONLY_BLOCKED_MODALS.has(id)) {
+      showToast("唯讀分享模式無法編輯，請先點「另存成我的行程」");
+      return;
+    }
     document.getElementById(id).classList.add("is-open");
     document.body.style.overflow = "hidden";
   }
@@ -3083,8 +5348,8 @@
   }
 
   function goToDay(dayId) {
-    setActiveDay(dayId, { scroll: false });
-    switchView("itinerary");
+    // A specific day was asked for: show it from the top, not from the remembered scroll spot
+    navigateTo("itinerary", { force: true, freshScroll: true, before: () => setActiveDay(dayId, { scroll: false }) });
   }
 
   function openDayPreview(dayId) {
@@ -3199,7 +5464,7 @@
   function bindEvents() {
     // Independent View Switching (Desktop Navbar, Mobile Tab Bar & Quick Shortcuts)
     document.querySelectorAll(".nav-link[data-view]").forEach((btn) => {
-      btn.addEventListener("click", () => switchView(btn.dataset.view));
+      btn.addEventListener("click", () => navigateTo(btn.dataset.view));
     });
 
     const mobileTabbar = document.getElementById("mobileTabbar");
@@ -3207,13 +5472,62 @@
       mobileTabbar.addEventListener("click", (e) => {
         const btn = e.target.closest("[data-tab]");
         if (!btn) return;
-        switchView(btn.dataset.tab);
+        navigateTo(btn.dataset.tab);
       });
     }
 
     document.querySelectorAll("[data-jump-tab]").forEach((btn) => {
-      btn.addEventListener("click", () => switchView(btn.dataset.jumpTab));
+      btn.addEventListener("click", () => navigateTo(btn.dataset.jumpTab, { force: true }));
     });
+
+    // Transit & Timetable Lookup Controls
+    ["transitFromSelect", "transitToSelect", "transitDateInput", "transitTimeInput"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener("change", updateTransitLookupLinks);
+        el.addEventListener("input", updateTransitLookupLinks);
+      }
+    });
+
+    const transitSwapBtn = document.getElementById("transitSwapBtn");
+    if (transitSwapBtn) {
+      transitSwapBtn.addEventListener("click", () => {
+        const fromSel = document.getElementById("transitFromSelect");
+        const toSel = document.getElementById("transitToSelect");
+        if (!fromSel || !toSel) return;
+        const tmp = fromSel.value;
+        fromSel.value = toSel.value;
+        toSel.value = tmp;
+        updateTransitLookupLinks();
+      });
+    }
+
+    const transitFilter = document.getElementById("transitFilter");
+    if (transitFilter) {
+      transitFilter.addEventListener("click", (e) => {
+        const btn = e.target.closest(".filter-pill[data-transit-filter]");
+        if (!btn) return;
+        activeTransitFilter = btn.dataset.transitFilter;
+        transitFilter.querySelectorAll(".filter-pill").forEach((el) => {
+          el.classList.toggle("is-active", el === btn);
+        });
+        renderTransitGuide();
+      });
+    }
+
+    const transitGuideGrid = document.getElementById("transitGuideGrid");
+    if (transitGuideGrid) {
+      transitGuideGrid.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-jump-day]");
+        if (!btn) return;
+        activeDayId = Number(btn.dataset.jumpDay);
+        renderDayStrip();
+        renderDayBanner();
+        renderTimeline();
+        renderDayPager();
+        navigateTo("itinerary", { force: true });
+      });
+    }
 
     const overviewDaysList = document.getElementById("overviewDaysList");
     if (overviewDaysList) {
@@ -3292,7 +5606,7 @@
     if (brandLink) {
       brandLink.addEventListener("click", (e) => {
         e.preventDefault();
-        switchView("overview");
+        navigateTo("overview");
       });
     }
 
@@ -3316,6 +5630,81 @@
       setActiveDay(dayId, { direction: Math.sign(to - from) });
     });
 
+    // 實用資訊 collapsible cards + category buttons (display each card separately without anchor jumping)
+    const essGrid = document.getElementById("essentialsGrid");
+    const essToggleAllBtn = document.getElementById("essToggleAllBtn");
+    const essIndex = document.querySelector(".ess-index");
+    let activeEssFilter = "all";
+    const setEssentialOpen = (card, open) => {
+      if (!card) return;
+      card.classList.toggle("is-collapsed", !open);
+      const toggle = card.querySelector(".ess-toggle");
+      if (toggle) toggle.setAttribute("aria-expanded", String(open));
+    };
+    const syncEssToggleAll = () => {
+      if (!essGrid || !essToggleAllBtn) return;
+      const isSingle = activeEssFilter !== "all";
+      essToggleAllBtn.hidden = isSingle;
+      if (isSingle) return;
+      const cards = Array.from(essGrid.querySelectorAll(".essential-card"));
+      const allOpen = cards.length > 0 && cards.every((c) => !c.classList.contains("is-collapsed"));
+      essToggleAllBtn.textContent = allOpen ? "全部收合" : "全部展開";
+      essToggleAllBtn.setAttribute("aria-pressed", String(allOpen));
+    };
+    const applyEssFilter = (filterId) => {
+      if (!essGrid || !essIndex) return;
+      activeEssFilter = filterId || "all";
+      const isSingle = activeEssFilter !== "all";
+      essGrid.classList.toggle("is-single", isSingle);
+      essIndex.querySelectorAll("[data-ess-filter]").forEach((btn) => {
+        const active = btn.dataset.essFilter === activeEssFilter;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-selected", String(active));
+      });
+      essGrid.querySelectorAll(".essential-card").forEach((card) => {
+        const visible = !isSingle || card.id === activeEssFilter;
+        card.hidden = !visible;
+        if (isSingle && visible) {
+          setEssentialOpen(card, true);
+        } else if (!isSingle) {
+          setEssentialOpen(card, false);
+        }
+      });
+      syncEssToggleAll();
+    };
+    if (essGrid) {
+      essGrid.addEventListener("click", (e) => {
+        const toggle = e.target.closest(".ess-toggle");
+        if (!toggle) return;
+        const card = toggle.closest(".essential-card");
+        if (!card) return;
+        const nextOpen = card.classList.contains("is-collapsed");
+        setEssentialOpen(card, nextOpen);
+        syncEssToggleAll();
+      });
+    }
+    if (essToggleAllBtn && essGrid) {
+      essToggleAllBtn.addEventListener("click", () => {
+        const cards = Array.from(essGrid.querySelectorAll(".essential-card"));
+        const allOpen = cards.every((c) => !c.classList.contains("is-collapsed"));
+        cards.forEach((c) => setEssentialOpen(c, !allOpen));
+        syncEssToggleAll();
+      });
+    }
+    if (essIndex) {
+      essIndex.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-ess-filter]");
+        if (!btn) return;
+        const targetFilter = btn.dataset.essFilter;
+        // Clicking the already-active single category returns to "all" (collapsed overview)
+        if (targetFilter !== "all" && targetFilter === activeEssFilter) {
+          applyEssFilter("all");
+        } else {
+          applyEssFilter(targetFilter);
+        }
+      });
+    }
+
     // Arrow keys move between days inside the tab strip
     dayStripEl.addEventListener("keydown", (e) => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -3328,17 +5717,81 @@
 
     // Previous / next day buttons under the list
     document.getElementById("dayPager").addEventListener("click", (e) => {
-      const btn = e.target.closest(".day-pager-btn[data-day-id]");
-      if (!btn) return;
-      setActiveDay(Number(btn.dataset.dayId), { direction: btn.dataset.dir === "next" ? 1 : -1 });
+      const btn = e.target.closest(".day-hop[data-day-id]");
+      if (!btn || btn.classList.contains("is-launching")) return;
+      const go = () => setActiveDay(Number(btn.dataset.dayId), { direction: btn.dataset.dir === "next" ? 1 : -1 });
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        go();
+        return;
+      }
+      // Let the icon slide off in the direction of travel, then switch days
+      btn.classList.add("is-launching");
+      setTimeout(go, 220);
     });
 
     // Banner tools: search & filter panel, and the map on phones
     document.getElementById("dayBanner").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-action]");
       if (!btn) return;
-      if (btn.dataset.action === "toggle-filters") setItinFiltersOpen(!itinFiltersOpen);
-      if (btn.dataset.action === "toggle-map") setItinMapOpen(!itinMapOpen);
+      const action = btn.dataset.action;
+      if (action === "toggle-day-tools") {
+        // Animate in place instead of re-rendering the banner
+        itinToolsOpen = !itinToolsOpen;
+        const tools = btn.closest(".day-tools");
+        const tray = document.getElementById("dayToolsTray");
+        tools.classList.toggle("is-open", itinToolsOpen);
+        tray.inert = !itinToolsOpen;
+        btn.setAttribute("aria-expanded", String(itinToolsOpen));
+        btn.setAttribute("aria-label", itinToolsOpen ? "收起工具" : "展開工具：照片、交通、搜尋、地圖");
+        btn.title = itinToolsOpen ? "收起" : "更多工具";
+        btn.classList.toggle("has-dot", !itinToolsOpen && !!tray.querySelector(".has-dot"));
+        return;
+      }
+      if (action === "toggle-filters") setItinFiltersOpen(!itinFiltersOpen);
+      if (action === "toggle-map") setItinMapOpen(!itinMapOpen);
+      if (action === "open-transit") openTransitForDay(getActiveDay());
+      if (action === "jump-next") scrollToStop(btn.dataset.stopId);
+      if (action === "pick-photo" && !shareView.active) {
+        const input = document.getElementById("dayPhotoInput");
+        input.dataset.dayId = String(activeDayId);
+        input.value = "";
+        input.click();
+      }
+      if (action === "remove-photo" && !shareView.active) removeDayPhoto(activeDayId);
+      if (action === "toggle-banner-more") {
+        itinBannerExpanded = !itinBannerExpanded;
+        const more = document.getElementById("dayMore");
+        if (more) more.classList.toggle("is-expanded", itinBannerExpanded);
+        btn.setAttribute("aria-expanded", String(itinBannerExpanded));
+        btn.firstChild.textContent = itinBannerExpanded ? "收起" : "更多";
+      }
+    });
+
+    document.getElementById("dayPhotoInput").addEventListener("change", (e) => {
+      const input = e.target;
+      const file = input.files && input.files[0];
+      const dayId = Number(input.dataset.dayId) || activeDayId;
+      input.value = "";
+      if (file) setDayPhotoFromFile(dayId, file);
+    });
+
+    // Keep "下一站" current while the itinerary is open, and when the app comes back to the front
+    setInterval(() => {
+      if (activeView === "itinerary" && !document.hidden) updateNextStopUi();
+    }, 30000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && activeView === "itinerary") updateNextStopUi();
+    });
+
+    let resizeTimer = null;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (activeView !== "itinerary") return;
+        syncItinOffsets();
+        // The schematic route diagram is drawn to the box's shape, so redraw it
+        if (mapMode !== "real" || typeof window.L === "undefined") renderDayMap(getFilteredStops());
+      }, 150);
     });
 
     // Swipe left / right on the day's content to change day (touch screens)
@@ -3408,9 +5861,14 @@
         const day = getActiveDay();
 
         if (action === "toggle-stop") {
+          if (shareView.active) {
+            showToast("唯讀分享模式無法修改，可先「另存成我的行程」");
+            return;
+          }
           const stop = day.stops.find((s) => s.id === stopId);
           if (stop) {
             stop.done = !stop.done;
+            expandedDoneStops.delete(stop.id); // freshly ticked stops fold away
             saveState();
             renderOverview();
             renderDayStrip();
@@ -3423,9 +5881,13 @@
           setItinFiltersOpen(false);
         } else if (action === "edit-stop") {
           openEditStopModal(stopId);
+        } else if (action === "toggle-notes") {
+          const item = btn.closest(".timeline-item");
+          setNotesOpen(item, stopId, !expandedNoteStops.has(stopId));
         } else if (action === "play-transit") {
           playLane(btn.parentElement.querySelector(".transit-lane"));
         } else if (action === "edit-stop-cost") {
+          if (shareView.active) return;
           openEditStopModal(stopId);
           const costInput = document.getElementById("stopCostInput");
           costInput.focus({ preventScroll: true });
@@ -3437,7 +5899,18 @@
       if (e.target.closest("a, button, input")) return;
       const item = e.target.closest(".timeline-item[data-stop-id]");
       if (item) {
-        selectStop(item.dataset.stopId, { panMap: true, scrollToTimeline: false });
+        const stopId = item.dataset.stopId;
+        // A finished stop opens back up (or folds again) when tapped
+        if (item.classList.contains("is-done")) {
+          if (expandedDoneStops.has(stopId)) expandedDoneStops.delete(stopId);
+          else expandedDoneStops.add(stopId);
+          const open = expandedDoneStops.has(stopId);
+          item.classList.toggle("is-collapsed", !open);
+          item.setAttribute("aria-expanded", String(open));
+        } else if (item.querySelector(".stop-notes") && !window.getSelection().toString()) {
+          setNotesOpen(item, stopId, !expandedNoteStops.has(stopId));
+        }
+        selectStop(stopId, { panMap: true, scrollToTimeline: false });
       }
     });
 
@@ -3483,7 +5956,15 @@
         if (modeBtn) {
           const nextMode = modeBtn.dataset.mapMode;
           if (nextMode === "real" && typeof window.L === "undefined") {
-            showToast("離線模式或地圖元件尚未載入，已維持虛擬路線圖");
+            if (mapLibsState === "failed") {
+              showToast("地圖暫時連不上，先用路線圖；有網路時再試一次");
+              mapLibsPromise = null;
+              mapLibsState = "idle";
+            } else {
+              showToast("地圖載入中…");
+            }
+            mapMode = "real";
+            loadMapLibs();
             return;
           }
           mapMode = nextMode;
@@ -3653,6 +6134,7 @@
       saveState();
       closeModal("budgetCapModal");
       renderBudget();
+      renderSpendMetric();
       showToast(`預算上限改為 ${formatJpy(state.meta.budgetCapJpy)}`);
     });
 
@@ -3679,6 +6161,10 @@
     document.getElementById("checklistGrid").addEventListener("click", (e) => {
       const target = e.target.closest("[data-action]");
       if (!target) return;
+      if (shareView.active) {
+        showToast("唯讀分享模式無法修改，可先「另存成我的行程」");
+        return;
+      }
       const action = target.dataset.action;
       const id = target.dataset.checkId;
 
@@ -3691,6 +6177,8 @@
           renderChecklist();
         }
       } else if (action === "delete-check") {
+        const item = state.checklist.find((c) => c.id === id);
+        if (item && !confirm(`刪除「${item.text}」？`)) return;
         state.checklist = state.checklist.filter((c) => c.id !== id);
         saveState();
         renderOverview();
@@ -3701,6 +6189,7 @@
 
     document.getElementById("addChecklistForm").addEventListener("submit", (e) => {
       e.preventDefault();
+      if (shareView.active) return;
       const input = document.getElementById("checklistTextInput");
       const cat = document.getElementById("checklistCategoryInput").value;
       const text = input.value.trim();
@@ -4032,9 +6521,11 @@
       renderLedgerEntries();
     });
 
+    document.getElementById("ledgerExportXlsxBtn").addEventListener("click", exportLedgerXlsx);
     document.getElementById("ledgerExportCsvBtn").addEventListener("click", exportLedgerCsv);
 
     document.getElementById("ledgerMembers").addEventListener("click", (e) => {
+      if (shareView.active) return;
       const rename = e.target.closest('[data-action="rename-member"]');
       if (rename) {
         const member = getLedgerMembers().find((m) => m.id === rename.dataset.memberId);
@@ -4064,6 +6555,7 @@
 
     document.getElementById("ledgerMemberForm").addEventListener("submit", (e) => {
       e.preventDefault();
+      if (shareView.active) return;
       const input = document.getElementById("ledgerMemberInput");
       const name = input.value.trim().slice(0, 12);
       if (!name) return;
@@ -4135,6 +6627,32 @@
 
     [ledgerForm, expenseForm].forEach(bindTagField);
 
+    // Share Trip (Read-Only Link)
+    // 分享行程 sits inside the cloud sheet: close it first, then open sharing
+    document.getElementById("shareBtn").addEventListener("click", () => {
+      closeModal("cloudModal");
+      openShareModal();
+    });
+    document.getElementById("sharePublishBtn").addEventListener("click", publishShareLink);
+    document.getElementById("shareRevokeBtn").addEventListener("click", revokeShareLink);
+    document.getElementById("shareCopyBtn").addEventListener("click", () => {
+      const url = document.getElementById("shareUrlInput").value;
+      copyShareText(url, "已複製分享連結");
+    });
+    document.getElementById("shareNativeBtn").addEventListener("click", () => {
+      const url = document.getElementById("shareUrlInput").value;
+      if (!url || typeof navigator.share !== "function") return;
+      navigator
+        .share({
+          title: state.meta.title || "東京、八日間。",
+          text: "分享我的東京 8 日自由行行程給你（免登入即可瀏覽）",
+          url
+        })
+        .catch(() => {});
+    });
+    document.getElementById("saveSharedTripBtn").addEventListener("click", saveSharedCopyToLocal);
+    document.getElementById("exitSharedTripBtn").addEventListener("click", exitShareView);
+
     // Cloud Sync (Firebase) — the actual work lives in cloud.js
     document.getElementById("cloudBtn").addEventListener("click", () => {
       renderCloudStatus();
@@ -4164,7 +6682,10 @@
 
     // Export / Import / Reset
     document.getElementById("exportJsonBtn").addEventListener("click", () => {
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      // Day photos live outside the state; carry them in the backup file too.
+      const photos = { ...customPhotos };
+      const backup = Object.keys(photos).length ? { ...state, customPhotos: photos } : state;
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -4175,23 +6696,29 @@
     });
 
     document.getElementById("importJsonBtn").addEventListener("click", () => {
+      if (shareView.active) return;
       document.getElementById("importFileInput").click();
     });
 
     document.getElementById("importFileInput").addEventListener("change", (e) => {
+      if (shareView.active) return;
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const parsed = normalizeState(JSON.parse(String(reader.result)));
+          const raw = JSON.parse(String(reader.result));
+          const photos = raw && typeof raw === "object" ? raw.customPhotos : undefined;
+          if (raw && typeof raw === "object") delete raw.customPhotos;
+          const parsed = normalizeState(raw);
           if (parsed) {
             state = parsed;
+            const photoCount = restoreBackupPhotos(photos);
             activeDayId = state.days[0]?.id || 1;
             closeStaleLedgerSheets();
             saveState();
             renderAll();
-            showToast("已成功匯入旅程備份");
+            showToast(photoCount ? `已成功匯入旅程備份（含 ${photoCount} 張照片）` : "已成功匯入旅程備份");
           } else {
             showToast("備份檔案格式不正確");
           }
@@ -4204,6 +6731,7 @@
     });
 
     document.getElementById("resetDataBtn").addEventListener("click", () => {
+      if (shareView.active) return;
       if (!confirm("確定要重設為預設的東京 8 日行程嗎？這會覆蓋目前的自訂修改。")) {
         return;
       }
@@ -4235,8 +6763,27 @@
     getState() {
       return state;
     },
+    getCustomPhotos() {
+      return { ...customPhotos };
+    },
+    // A day photo added, changed or removed on another device.
+    applyRemotePhoto(dayId, dataUrl) {
+      const key = String(dayId);
+      if ((customPhotos[key] || null) === (dataUrl || null)) return;
+      storeCustomPhoto(key, dataUrl || null);
+      if (String(activeDayId) === key) renderDayBanner();
+    },
+    isShareView() {
+      return shareView.active;
+    },
+    onCloudReady() {
+      if (shareView.active && shareView.source === "cloud" && shareView.shareId) {
+        loadCloudShareIntoView(shareView.shareId);
+      }
+    },
     // Replace the whole state with one that came from the cloud.
     applyRemoteState(next) {
+      if (shareView.active) return false;
       const normalized = normalizeState(next);
       if (!normalized) return false;
       state = normalized;
@@ -4251,19 +6798,54 @@
     setCloudStatus(info) {
       cloudInfo = { ...info };
       renderCloudStatus();
+      if (document.getElementById("shareModal")?.classList.contains("is-open")) {
+        renderShareModal();
+      }
     },
     toast: showToast
   };
 
   // ---------- Init ----------
+  // The app places the scroll itself (each tab remembers its spot; trip days open at 下一站).
+  // The browser's own restore-on-reload fires when loading finishes — often after web fonts
+  // arrive — and would yank the page back to an old position, so it is turned off.
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+
   // During the trip, open the itinerary on today's day
   const todayTripDayId = getTodayTripDayId();
   if (todayTripDayId) activeDayId = todayTripDayId;
   initTheme();
+  initIncomingShare();
   initLedgerSelects();
   renderAll();
+  loadCustomPhotos();
   setSheetKind("expense");
   switchView(activeView);
   bindEvents();
   registerServiceWorker();
+  // The navbar's hairline and denser glass appear only once the page scrolls under it
+  if (window.CSS && CSS.supports && CSS.supports("view-transition-name", "none") && document.startViewTransition) {
+    document.documentElement.classList.add("has-vt");
+  }
+  const navbarEl = document.querySelector(".navbar");
+  let navTicking = false;
+  const syncNavbar = () => {
+    navTicking = false;
+    if (navbarEl) navbarEl.classList.toggle("is-scrolled", window.scrollY > 4);
+  };
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (!navTicking) {
+        navTicking = true;
+        requestAnimationFrame(syncNavbar);
+      }
+    },
+    { passive: true }
+  );
+  syncNavbar();
+
+  // Fetch the map files in the background once the first screen is drawn
+  const whenIdle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1200));
+  whenIdle(() => loadMapLibs(), { timeout: 3000 });
 })();

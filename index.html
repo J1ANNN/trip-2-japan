@@ -16,26 +16,24 @@
   <link rel="apple-touch-icon" href="./assets/icon-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <!-- Web fonts load without holding up the first paint (system fonts show until they arrive) -->
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@500;700&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+JP:wght@500;600&family=Noto+Serif+TC:wght@500;600&display=swap"
     rel="stylesheet"
+    media="print"
+    onload="this.media='all'"
   />
+  <noscript>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@500;700&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+JP:wght@500;600&family=Noto+Serif+TC:wght@500;600&display=swap"
+      rel="stylesheet"
+    />
+  </noscript>
+  <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link
     rel="icon"
     type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231B1A17'/%3E%3Ccircle cx='32' cy='32' r='13' fill='%23A63D26'/%3E%3C/svg%3E"
-  />
-  <link
-    rel="stylesheet"
-    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-    crossorigin=""
-  />
-  <link
-    rel="stylesheet"
-    href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
-    integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V"
-    crossorigin=""
   />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -73,7 +71,7 @@
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
           </svg>
         </button>
-        <button id="openAddStopNavBtn" class="btn btn-primary" type="button">
+        <button id="openAddStopNavBtn" class="btn btn-primary" type="button" aria-label="新增行程">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <line x1="12" y1="5" x2="12" y2="19"></line>
             <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -85,22 +83,52 @@
   </header>
 
   <main>
+    <!-- Read-Only Shared Trip Banner (shown only when opening a share link) -->
+    <div id="shareBanner" class="share-banner" role="region" aria-label="分享行程提示" hidden>
+      <div class="container share-banner-inner">
+        <div class="share-banner-copy">
+          <span id="shareBannerBadge" class="share-banner-badge">唯讀分享</span>
+          <div class="share-banner-text">
+            <p id="shareBannerTitle" class="share-banner-title">正在載入分享行程…</p>
+            <p id="shareBannerMeta" class="share-banner-meta"></p>
+          </div>
+        </div>
+        <div class="share-banner-actions">
+          <button id="saveSharedTripBtn" class="btn btn-primary btn-sm" type="button">另存成我的行程</button>
+          <button id="exitSharedTripBtn" class="btn btn-secondary btn-sm" type="button">回到我的行程</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Hero / Trip Overview -->
     <section id="overview" class="hero is-active-view">
       <div class="container">
-        <!-- 8-Day Overview Timeline (connected nodes) -->
-        <div class="overview-days-card">
-          <div class="logistics-top">
-            <span class="logistics-kicker">八日行程一覽（點擊切換・長按預覽）</span>
-            <button type="button" class="btn btn-ghost" data-jump-tab="itinerary">展開每日行程 →</button>
-          </div>
-          <ol id="overviewDaysList" class="overview-timeline" aria-label="八日行程時間軸"></ol>
-        </div>
-
         <div class="hero-header">
-          <p class="hero-eyebrow" id="heroDateRange">2027 / 01 / 06 (三) — 01 / 13 (三)</p>
-          <h1 class="hero-title" id="heroTitle" lang="ja">東京、八日間。</h1>
-          <p class="hero-subtitle" id="heroSubtitle">
+          <p class="hero-eyebrow">
+            <span id="heroDateRange">2027 / 01 / 06 (三) — 01 / 13 (三)</span>
+            <span id="heroCountdown" class="hero-countdown" hidden></span>
+          </p>
+          <div class="hero-title-row">
+            <h1 class="hero-title" id="heroTitle" lang="ja">東京、八日間。</h1>
+            <!-- Original line drawing: Mt. Fuji on the horizon, Tokyo Tower in front -->
+            <svg class="hero-landmark" viewBox="0 0 140 172" role="img" aria-label="富士山與東京鐵塔">
+              <g class="lm-fuji">
+                <path d="M2 170 L48 118 Q54 112 60 114 Q66 110 72 113 Q78 112 82 118 L128 170" />
+                <path d="M48 118 L54 127 L60 121 L66 129 L72 121 L77 127 L82 118" />
+              </g>
+              <g class="lm-tower">
+                <path d="M80 170 C 89 140 96 92 98 42 L99 14" />
+                <path d="M120 170 C 111 140 104 92 102 42 L101 14" />
+                <path d="M100 14 V1" />
+                <path d="M85 170 Q100 152 115 170" />
+                <path d="M84 152 H116 M88 134 H112 M95 96 H105 M97 78 H103 M98.5 30 H101.5" />
+                <path d="M84 152 L112 134 M116 152 L88 134 M91 112 L105 96 M109 112 L95 96 M95.5 96 L103 78 M104.5 96 L97 78" />
+                <rect x="87" y="110" width="26" height="6" rx="1" class="lm-deck" />
+                <rect x="95" y="56" width="10" height="5" rx="1" class="lm-deck" />
+              </g>
+            </svg>
+          </div>
+          <p class="hero-subtitle" id="heroSubtitle" hidden>
             新宿 · 河口湖 · 淺草。黃敦健的首次東京冬日慢旅，帶著 Sony a7C II + Tamron 28-75mm，chill 漫步不排太滿。
           </p>
 
@@ -113,8 +141,8 @@
               <span class="metric-label">行程進度</span>
               <span class="metric-value tabular" id="metricProgress">0 / 34</span>
             </div>
-            <div class="metric-item">
-              <span class="metric-label">預估總支出</span>
+            <div id="metricBudgetItem" class="metric-item">
+              <span class="metric-label">支出</span>
               <span class="metric-value tabular" id="metricTotalSpend">¥0</span>
             </div>
             <div class="metric-item">
@@ -123,7 +151,7 @@
             </div>
           </div>
 
-          <!-- One-tap Mobile Quick Actions -->
+          <!-- One-tap Mobile Quick Actions (hidden on phones: the tab bar already does this) -->
           <div class="mobile-quick-actions" aria-label="快捷入口">
             <button class="quick-action-btn" type="button" data-jump-tab="itinerary">
               <span class="quick-action-label">每日行程</span>
@@ -138,6 +166,15 @@
               <span class="quick-action-sub">拍點・備案・日語</span>
             </button>
           </div>
+        </div>
+
+        <!-- 8-Day Overview Timeline (connected nodes) -->
+        <div class="overview-days-card">
+          <div class="logistics-top">
+            <span class="logistics-kicker">八日行程<span class="overview-days-hint">長按可預覽</span></span>
+            <button type="button" class="btn btn-ghost" data-jump-tab="itinerary">每日行程 →</button>
+          </div>
+          <ol id="overviewDaysList" class="overview-timeline" aria-label="八日行程時間軸"></ol>
         </div>
 
         <figure class="hero-media">
@@ -158,7 +195,7 @@
             </div>
             <div>
               <p class="logistics-main tabular" id="flightOutbound">1/6 JX804 · TPE T1 15:00 → NRT T2 19:00</p>
-              <p class="logistics-main tabular" id="flightInbound" style="font-size: 15px; color: var(--text-secondary); font-weight: 500; margin-top: 2px;">1/13 JX801 · NRT T2 13:45 → TPE T1 16:50</p>
+              <p class="logistics-main logistics-main-sub tabular" id="flightInbound">1/13 JX801 · NRT T2 13:45 → TPE T1 16:50</p>
             </div>
             <p class="logistics-detail" id="flightNote">星宇航空經濟艙（已確認機位）· 去程約 3h / 回程約 4h5m · 全程大眾運輸＋巴士</p>
           </article>
@@ -274,6 +311,90 @@
       </div>
     </section>
 
+    <!-- Transit & Timetable Lookup Guide Section -->
+    <section id="transit" class="section section-subtle">
+      <div class="container">
+        <button type="button" class="transit-back" data-jump-tab="itinerary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          <span>回到每日行程</span>
+        </button>
+        <div class="section-header">
+          <div>
+            <p class="section-kicker">Transit &amp; Timetables</p>
+            <h2 class="section-title">交通班次查詢導覽</h2>
+            <p class="section-desc">整合八天旅程的機場快線、高速巴士、近郊鐵道與市區地鐵，一鍵開啟官方時刻表、Yahoo! 乗換案内或 Google Maps 即時班次。</p>
+          </div>
+        </div>
+
+        <!-- Instant Route & Schedule Lookup Card -->
+        <div class="surface-card transit-lookup-card">
+          <div class="transit-lookup-head">
+            <div>
+              <h3 class="card-title">即時班次快速查詢</h3>
+              <p class="card-subtitle">選擇旅程站點與預計出發日期時間，直接跳轉即時時刻表（支援 Google Maps 與 Yahoo! 乗換案内）。</p>
+            </div>
+          </div>
+
+          <div class="transit-lookup-grid">
+            <div class="field">
+              <label for="transitFromSelect">出發站</label>
+              <select id="transitFromSelect" class="input"></select>
+            </div>
+
+            <button id="transitSwapBtn" class="icon-btn transit-swap-btn" type="button" aria-label="互換起訖站" title="互換起訖站">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="17 1 21 5 17 9"></polyline>
+                <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                <polyline points="7 23 3 19 7 15"></polyline>
+                <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+              </svg>
+            </button>
+
+            <div class="field">
+              <label for="transitToSelect">抵達站</label>
+              <select id="transitToSelect" class="input"></select>
+            </div>
+
+            <div class="field">
+              <label for="transitDateInput">出發日期</label>
+              <input id="transitDateInput" class="input tabular" type="date" value="2027-01-06" />
+            </div>
+
+            <div class="field">
+              <label for="transitTimeInput">出發時間</label>
+              <input id="transitTimeInput" class="input tabular" type="time" value="09:00" />
+            </div>
+          </div>
+
+          <div class="transit-lookup-actions">
+            <a id="transitYahooBtn" class="btn btn-primary" href="#" target="_blank" rel="noopener noreferrer">
+              Yahoo! 乗換案内查班次 ↗
+            </a>
+            <a id="transitGmapsBtn" class="btn btn-secondary" href="#" target="_blank" rel="noopener noreferrer">
+              Google Maps 路線時刻 ↗
+            </a>
+            <a class="btn btn-ghost" href="https://japantravel.navitime.com/zh-tw/area/jp/route/" target="_blank" rel="noopener noreferrer">
+              NAVITIME 繁中轉乘 ↗
+            </a>
+          </div>
+        </div>
+
+        <!-- Transit Filter Pills -->
+        <div class="toolbar">
+          <div id="transitFilter" class="filter-pills" role="group" aria-label="依交通類型篩選">
+            <button class="filter-pill is-active" type="button" data-transit-filter="all">全部路段</button>
+            <button class="filter-pill" type="button" data-transit-filter="booking">需預約訂票</button>
+            <button class="filter-pill" type="button" data-transit-filter="airport">機場往返</button>
+            <button class="filter-pill" type="button" data-transit-filter="fuji">河口湖・近郊</button>
+            <button class="filter-pill" type="button" data-transit-filter="city">東京市區</button>
+          </div>
+        </div>
+
+        <!-- 8-Day Transit Guide Cards -->
+        <div id="transitGuideGrid" class="transit-guide-grid"></div>
+      </div>
+    </section>
+
     <!-- Budget & Instant JPY ↔ TWD Converter -->
     <section id="budget" class="section lt-page">
       <div class="container">
@@ -313,7 +434,6 @@
             <div class="ledger-main">
               <div class="ledger-list-head">
                 <h4 class="ledger-block-title">明細</h4>
-                <button id="ledgerExportCsvBtn" class="btn btn-ghost" type="button" hidden>匯出 CSV</button>
               </div>
               <div id="ledgerListTools" class="ledger-list-tools" hidden>
                 <div class="ledger-toolbar">
@@ -356,6 +476,29 @@
                 </form>
               </div>
             </aside>
+          </div>
+
+          <div id="ledgerExportBar" class="ledger-footer is-empty">
+            <span class="ledger-footer-hint">行程結束後可匯出完整帳本</span>
+            <div class="ledger-footer-actions">
+              <button
+                id="ledgerExportXlsxBtn"
+                class="btn-excel"
+                type="button"
+                aria-label="匯出旅費記帳 Excel (.xlsx)"
+                title="匯出旅費記帳 Excel (.xlsx)"
+              >
+                <svg class="excel-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <rect x="4" y="2.5" width="15" height="19" rx="2.5" stroke="currentColor" stroke-width="1.45" opacity="0.48" />
+                  <path d="M13.5 2.5V7a1 1 0 0 0 1 1H19" stroke="currentColor" stroke-width="1.45" opacity="0.48" />
+                  <path d="M13.5 12h3M13.5 15.5h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity="0.48" />
+                  <rect x="1.5" y="7.5" width="11.5" height="11" rx="2.2" class="excel-icon-badge" />
+                  <path d="M5.1 10.6l4.3 4.8M9.4 10.6l-4.3 4.8" stroke="#ffffff" stroke-width="1.75" stroke-linecap="round" />
+                </svg>
+                <span>匯出 .xlsx</span>
+              </button>
+              <button id="ledgerExportCsvBtn" class="ledger-csv-link" type="button" title="改以純文字 CSV 匯出">CSV</button>
+            </div>
           </div>
         </div>
 
@@ -413,7 +556,7 @@
                   type="number"
                   step="0.001"
                   min="0.01"
-                  value="0.215"
+                  value="0.209"
                   aria-label="日圓匯率"
                 />
                 <span>TWD</span>
@@ -475,7 +618,10 @@
               <button class="segmented-btn" type="button" data-cat="攝影與 3C">攝影與 3C</button>
               <button class="segmented-btn" type="button" data-cat="冬日衣物與日常">冬日衣物與日常</button>
             </div>
-            <span id="checklistProgressText" class="checklist-progress tabular">已完成 0 / 18 項</span>
+            <div class="checklist-status">
+              <span id="checklistProgressText" class="checklist-progress tabular">已完成 0 / 18 項</span>
+              <span class="checklist-meter" aria-hidden="true"><span id="checklistMeterFill" class="checklist-meter-fill"></span></span>
+            </div>
           </div>
 
           <div id="checklistGrid" class="checklist-grid"></div>
@@ -488,7 +634,7 @@
               placeholder="新增待辦或必帶物品..."
               required
             />
-            <select id="checklistCategoryInput" class="input-field" style="max-width: 170px;" aria-label="清單分類">
+            <select id="checklistCategoryInput" class="input-field checklist-add-cat" aria-label="清單分類">
               <option value="行前待辦">行前待辦</option>
               <option value="證件與票券">證件與票券</option>
               <option value="攝影與 3C">攝影與 3C</option>
@@ -511,118 +657,195 @@
           </div>
         </div>
 
-        <div class="essentials-grid">
-          <article class="essential-card">
-            <div>
-              <h3 class="card-title">交通與轉乘攻略</h3>
-              <p class="card-subtitle" style="margin-bottom: 0;">河口湖不租車 · 全程大眾運輸＋巴士</p>
+        <nav class="ess-index" role="tablist" aria-label="實用資訊分類">
+          <button class="ess-index-link is-active" type="button" role="tab" aria-selected="true" data-ess-filter="all">全部</button>
+          <button class="ess-index-link" type="button" role="tab" aria-selected="false" data-ess-filter="ess-transit">交通</button>
+          <button class="ess-index-link" type="button" role="tab" aria-selected="false" data-ess-filter="ess-photo">攝影</button>
+          <button class="ess-index-link" type="button" role="tab" aria-selected="false" data-ess-filter="ess-shop">購物</button>
+          <button class="ess-index-link" type="button" role="tab" aria-selected="false" data-ess-filter="ess-stay">住宿</button>
+          <button class="ess-index-link" type="button" role="tab" aria-selected="false" data-ess-filter="ess-phrases">日語</button>
+          <button class="ess-index-link" type="button" role="tab" aria-selected="false" data-ess-filter="ess-emergency">緊急</button>
+          <button id="essToggleAllBtn" class="ess-index-link ess-toggle-all" type="button" aria-pressed="false">全部展開</button>
+        </nav>
+
+        <div class="essentials-grid" id="essentialsGrid">
+          <article class="essential-card is-collapsed" id="ess-transit">
+            <button class="ess-toggle" type="button" aria-expanded="false" aria-controls="ess-transit-body">
+              <span class="ess-toggle-text">
+                <span class="card-title">交通與轉乘攻略</span>
+                <span class="card-subtitle">河口湖不租車 · 全程大眾運輸＋巴士</span>
+              </span>
+              <span class="ess-chevron" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </span>
+            </button>
+            <div class="ess-collapse" id="ess-transit-body">
+              <div class="ess-collapse-inner">
+                <ul class="essential-list">
+                  <li class="essential-item">
+                    <p class="essential-label">成田 T2 往返市區</p>
+                    <p class="essential-desc">1/6 晚搭 N'EX 成田特快直達新宿（約 90 分）；1/13 約 9:30 從淺草搭都營淺草線直達成田 T2（約 1 小時）。</p>
+                  </li>
+                  <li class="essential-item">
+                    <p class="essential-label">河口湖高速巴士（1/8 去程已開賣）</p>
+                    <p class="essential-desc">1/8 去程從新宿搭高速巴士（約 2 小時）；1/9 回程與 4 人團分開搭，從河口湖直達秋葉原（約 2 小時 15 分、約 ¥2,200；Fuji Express、VIP Liner 皆有，1 月班次需查時刻表與訂票）。當地靠周遊巴士、路線巴士或計程車。</p>
+                  </li>
+                  <li class="essential-item">
+                    <p class="essential-label">1/9 河口湖 → 秋葉原 → 淺草（自行扛行李）</p>
+                    <p class="essential-desc">高速巴士直達秋葉原後直接轉筑波快線（TX）至淺草，不用經新宿、也不用 JR 轉乘；行李自己扛，不使用宅配。</p>
+                  </li>
+                </ul>
+              </div>
             </div>
-            <ul class="essential-list">
-              <li class="essential-item">
-                <p class="essential-label">成田 T2 往返市區</p>
-                <p class="essential-desc">1/6 晚搭 N'EX 成田特快直達新宿（約 90 分）；1/13 約 9:30 從淺草搭都營淺草線直達成田 T2（約 1 小時）。</p>
-              </li>
-              <li class="essential-item">
-                <p class="essential-label">河口湖高速巴士（去程 12/8 訂票）</p>
-                <p class="essential-desc">1/8 去程從新宿搭高速巴士（約 2 小時）；1/9 回程與 4 人團分開搭，從河口湖直達秋葉原（約 2 小時 15 分、約 ¥2,200；Fuji Express、VIP Liner 皆有，1 月班次需查時刻表與訂票）。當地靠周遊巴士、路線巴士或計程車。</p>
-              </li>
-              <li class="essential-item">
-                <p class="essential-label">1/9 河口湖 → 秋葉原 → 淺草（自行扛行李）</p>
-                <p class="essential-desc">高速巴士直達秋葉原後直接轉筑波快線（TX）至淺草，不用經新宿、也不用 JR 轉乘；行李自己扛，不使用宅配。</p>
-              </li>
-            </ul>
           </article>
 
-          <article class="essential-card">
-            <div>
-              <h3 class="card-title">攝影攻略（a7C II + 28-75mm）</h3>
-              <p class="card-subtitle" style="margin-bottom: 0;">冬日東京與富士山全拍點清單</p>
+          <article class="essential-card is-collapsed" id="ess-photo">
+            <button class="ess-toggle" type="button" aria-expanded="false" aria-controls="ess-photo-body">
+              <span class="ess-toggle-text">
+                <span class="card-title">攝影攻略（a7C II + 28-75mm）</span>
+                <span class="card-subtitle">冬日東京與富士山全拍點清單</span>
+              </span>
+              <span class="ess-chevron" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </span>
+            </button>
+            <div class="ess-collapse" id="ess-photo-body">
+              <div class="ess-collapse-inner">
+                <ul class="essential-list">
+                  <li class="essential-item">
+                    <p class="essential-label">市區街拍與夜景</p>
+                    <p class="essential-desc">1/6 晚歌舞伎町霓虹 · 1/7 明治神宮參道（上午人少）＆表參道街景 · 1/10 雷門（早上人少）＆上野公園 · 1/11 澀谷 Sky 日落 16:47（禁帶三腳架與包包）。</p>
+                  </li>
+                  <li class="essential-item">
+                    <p class="essential-label">富士山與湘南海岸</p>
+                    <p class="essential-desc">1/8 河口湖北岸日落 16:48 · 1/9 大池公園日出 06:55＆上午忍野八海 · 1/12 江之島日落 16:50＋湘南の宝石冬季燈飾（17:00–20:00）。</p>
+                  </li>
+                  <li class="essential-item">
+                    <p class="essential-label">焦段與低溫電池提醒</p>
+                    <p class="essential-desc">拍富士山善用 Tamron 75mm 端壓縮構圖；河口湖零下氣溫掉電極快，備用電池務必放外套內袋保暖！</p>
+                  </li>
+                </ul>
+              </div>
             </div>
-            <ul class="essential-list">
-              <li class="essential-item">
-                <p class="essential-label">市區街拍與夜景</p>
-                <p class="essential-desc">1/6 晚歌舞伎町霓虹 · 1/7 明治神宮參道（上午人少）＆表參道街景 · 1/10 雷門（早上人少）＆上野公園 · 1/11 澀谷 Sky 日落（禁帶三腳架與包包）。</p>
-              </li>
-              <li class="essential-item">
-                <p class="essential-label">富士山與湘南海岸</p>
-                <p class="essential-desc">1/8 傍晚河口湖北岸日落 · 1/9 6:50 大池公園日出＆上午忍野八海 · 1/12 江之島日落＋湘南の宝石冬季燈飾夜景（17:00–20:00）。</p>
-              </li>
-              <li class="essential-item">
-                <p class="essential-label">焦段與低溫電池提醒</p>
-                <p class="essential-desc">拍富士山善用 Tamron 75mm 端壓縮構圖；河口湖零下氣溫掉電極快，備用電池務必放外套內袋保暖！日出日落時間出發前再逐日查證。</p>
-              </li>
-            </ul>
           </article>
 
-          <article class="essential-card">
-            <div>
-              <h3 class="card-title">購物計畫與備案門市</h3>
-              <p class="card-subtitle" style="margin-bottom: 0;">帶護照辦免稅 · 退稅規定出發前再確認</p>
+          <article class="essential-card is-collapsed" id="ess-shop">
+            <button class="ess-toggle" type="button" aria-expanded="false" aria-controls="ess-shop-body">
+              <span class="ess-toggle-text">
+                <span class="card-title">購物計畫與備案門市</span>
+                <span class="card-subtitle">2026/11 起改為「先付後退」新制 · 結帳出示護照正本</span>
+              </span>
+              <span class="ess-chevron" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </span>
+            </button>
+            <div class="ess-collapse" id="ess-shop-body">
+              <div class="ess-collapse-inner">
+                <ul class="essential-list">
+                  <li class="essential-item">
+                    <p class="essential-label">鬼塚虎 Onitsuka Tiger（1/7 表參道）</p>
+                    <p class="essential-desc">表參道旗艦店（神宮前 4-24-14，11:00–20:00）。備案：銀座概念店（銀座 5-6-2，Yellow Collection 時裝線）、新宿全球最大旗艦店（新宿 3-11-26，約 11:00–20:00）。</p>
+                  </li>
+                  <li class="essential-item">
+                    <p class="essential-label">Diptyque（1/7 表參道）＆ Oakley（1/11 澀谷）</p>
+                    <p class="essential-desc">Diptyque 表參道（神宮前 5-10-10，11:00–20:00；備案銀座三越 1F 10:00–20:00、伊勢丹新宿本館 1F）。Oakley 澀谷旗艦店（道玄坂 2-29-22，11:00–21:00，可客製刺繡）。</p>
+                  </li>
+                  <li class="essential-item">
+                    <p class="essential-label">藥妝與攜帶原則</p>
+                    <p class="essential-desc">藥妝集中 1/10 上野阿美橫丁。1/7 買的東西需自己帶去河口湖（1/8–1/9）；1/11 進澀谷 Sky 前，Oakley 購物袋與包包須先寄置物櫃。</p>
+                  </li>
+                </ul>
+              </div>
             </div>
-            <ul class="essential-list">
-              <li class="essential-item">
-                <p class="essential-label">鬼塚虎 Onitsuka Tiger（1/7 表參道）</p>
-                <p class="essential-desc">表參道旗艦店（神宮前 4-24-14）。備案：銀座概念店（銀座 5-6-2，Yellow Collection 時裝線）、新宿全球最大旗艦店（新宿 3-11-26，2026/7 開幕，約 11:00–20:00）。</p>
-              </li>
-              <li class="essential-item">
-                <p class="essential-label">Diptyque（1/7 表參道）＆ Oakley（1/11 澀谷）</p>
-                <p class="essential-desc">Diptyque 表參道（神宮前 5-10-10，11:00–20:00；備案銀座三越 1F 10:00–20:00、伊勢丹新宿本館 1F）。Oakley 澀谷旗艦店（道玄坂 2-29-22，11:00–20:00，可客製刺繡）。</p>
-              </li>
-              <li class="essential-item">
-                <p class="essential-label">藥妝與攜帶原則</p>
-                <p class="essential-desc">藥妝集中 1/10 上野阿美橫丁。1/7 買的東西需自己帶去河口湖（1/8–1/9）；1/11 進澀谷 Sky 前，Oakley 購物袋與包包須先寄置物櫃。</p>
-              </li>
-            </ul>
           </article>
 
-          <article class="essential-card">
-            <div>
-              <h3 class="card-title">住宿備忘與未定案事項</h3>
-              <p class="card-subtitle" style="margin-bottom: 0;">出發前查證與關鍵搶票時程</p>
+          <article class="essential-card is-collapsed" id="ess-stay">
+            <button class="ess-toggle" type="button" aria-expanded="false" aria-controls="ess-stay-body">
+              <span class="ess-toggle-text">
+                <span class="card-title">住宿備忘與未定案事項</span>
+                <span class="card-subtitle">已查證資訊與關鍵搶票時程</span>
+              </span>
+              <span class="ess-chevron" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </span>
+            </button>
+            <div class="ess-collapse" id="ess-stay-body">
+              <div class="ess-collapse-inner">
+                <ul class="essential-list">
+                  <li class="essential-item">
+                    <p class="essential-label">3 間住宿確認狀態</p>
+                    <p class="essential-desc">1/6–7 新宿 CITY HOTEL N.U.T.S（新宿 1-16-5，新宿御苑前站 3 號口步行 2–3 分；入住 16:00／退房 10:00）· 1/8 河口湖 HAOSTAY（分館未確認：船津 251-4 本館或河口 2793 美術館前館）· 1/9–13 Mi-HOTEL ASAKUSA（台東區千束 1-15-5，入住 16:00–00:00／退房 11:00，自助入住、無電梯）。</p>
+                  </li>
+                  <li class="essential-item">
+                    <p class="essential-label">關鍵訂票與搶票日</p>
+                    <p class="essential-desc tabular">確認 1/8 新宿→河口湖去程巴士（12/8 已開賣）；1/9 河口湖→秋葉原直達巴士查 1 月時刻表與訂票（Fuji Express / VIP Liner）· 12/28 0:00 JST（台灣 12/27 23:00）搶 1/11 澀谷 Sky 日落票（14 天前開賣，15:00 後網路票 ¥3,400）。</p>
+                  </li>
+                  <li class="essential-item">
+                    <p class="essential-label">未定案事項</p>
+                    <p class="essential-desc">① 河口湖 HAOSTAY 對照訂房信確認分館 ② 1/9 是否改走長崎公園拍日出（步行約 20–30 分）③ 確認 1/8–1/9 河口湖巴士班次。teamLab Planets 預算考量已捨棄。</p>
+                  </li>
+                </ul>
+              </div>
             </div>
-            <ul class="essential-list">
-              <li class="essential-item">
-                <p class="essential-label">3 間住宿確認狀態</p>
-                <p class="essential-desc">1/6–7 新宿 NUTS 酒店（已確認，確切位置待查證）· 1/8 河口湖 HAOSTAY（分館未確認，圖釘約大池公園離湖 300m）· 1/9–13 Mi-HOTEL ASAKUSA（已確認 4 晚 NT$9,735；台東區千束 1-15-5，與 LA・PACE 同棟，TX 淺草站步行約 5 分；入住時間待查證）。</p>
-              </li>
-              <li class="essential-item">
-                <p class="essential-label">關鍵訂票與搶票日</p>
-                <p class="essential-desc tabular">12/8 訂 1/8 新宿→河口湖巴士；1/9 河口湖→秋葉原直達巴士查 1 月時刻表與訂票（Fuji Express / VIP Liner）· 12/28 0:00 JST（台灣 12/27 23:00）搶 1/11 澀谷 Sky 日落票（以 14 天前計算，請先至官網確認）。</p>
-              </li>
-              <li class="essential-item">
-                <p class="essential-label">未定案＆未查證估計值</p>
-                <p class="essential-desc">① 1/9 長崎公園日出是否步行（約 20–30 分估計）② 日出 6:50、各步行時間、景點營業時間與票價出發前再確認一次。teamLab Planets 預算考量已捨棄。</p>
-              </li>
-            </ul>
           </article>
 
-          <article class="essential-card">
-            <div>
-              <h3 class="card-title">實用日語卡</h3>
-              <p class="card-subtitle" style="margin-bottom: 0;">輕觸放大出示給店員，或一鍵複製</p>
+          <article class="essential-card is-collapsed" id="ess-phrases">
+            <button class="ess-toggle" type="button" aria-expanded="false" aria-controls="ess-phrases-body">
+              <span class="ess-toggle-text">
+                <span class="card-title">實用日語卡</span>
+                <span class="card-subtitle">輕觸放大出示給店員，或一鍵複製</span>
+              </span>
+              <span class="ess-chevron" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </span>
+            </button>
+            <div class="ess-collapse" id="ess-phrases-body">
+              <div class="ess-collapse-inner">
+                <div id="phraseList" class="essential-list"></div>
+              </div>
             </div>
-            <div id="phraseList" class="essential-list"></div>
           </article>
 
-          <article class="essential-card">
-            <div>
-              <h3 class="card-title">退稅與緊急聯絡</h3>
-              <p class="card-subtitle" style="margin-bottom: 0;">旅途中隨時備查</p>
+          <article class="essential-card is-collapsed" id="ess-emergency">
+            <button class="ess-toggle" type="button" aria-expanded="false" aria-controls="ess-emergency-body">
+              <span class="ess-toggle-text">
+                <span class="card-title">退稅與緊急聯絡</span>
+                <span class="card-subtitle">旅途中隨時備查</span>
+              </span>
+              <span class="ess-chevron" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </span>
+            </button>
+            <div class="ess-collapse" id="ess-emergency-body">
+              <div class="ess-collapse-inner">
+                <ul class="essential-list">
+                  <li class="essential-item">
+                    <p class="essential-label">2026/11 免稅新制（先付後退）＆ Suica</p>
+                    <p class="essential-desc">單店單日未稅滿 ¥5,000 出示「護照正本」登記並先付含稅價，已取消消耗品封袋（但不可於日本境內拆用）；離境前於機場海關免稅機台刷護照（綠燈完成／紅燈查驗）即可退稅。iPhone 錢包綁定 Suica 設為快速交通卡最順手。</p>
+                  </li>
+                  <li class="essential-item">
+                    <p class="essential-label">日本緊急報案電話</p>
+                    <p class="essential-desc tabular">警察 110 · 救護車／火警 119 · 觀光客多語醫療專線 050-3816-2787</p>
+                  </li>
+                  <li class="essential-item">
+                    <p class="essential-label">台北駐日經濟文化代表處</p>
+                    <p class="essential-desc tabular">急難救助專線：080-1009-7179（日本境內直撥）</p>
+                  </li>
+                </ul>
+              </div>
             </div>
-            <ul class="essential-list">
-              <li class="essential-item">
-                <p class="essential-label">免稅與 Apple Wallet Suica</p>
-                <p class="essential-desc">購物結帳出示「護照正本」辦理退稅（規定出發前再確認，消耗品封袋出境前不可拆）；iPhone 錢包綁定 Suica 設為快速交通卡最順手。</p>
-              </li>
-              <li class="essential-item">
-                <p class="essential-label">日本緊急報案電話</p>
-                <p class="essential-desc tabular">警察 110 · 救護車／火警 119 · 觀光客多語醫療專線 050-3816-2787</p>
-              </li>
-              <li class="essential-item">
-                <p class="essential-label">台北駐日經濟文化代表處</p>
-                <p class="essential-desc tabular">急難救助專線：080-1009-7179（日本境內直撥）</p>
-              </li>
-            </ul>
           </article>
         </div>
       </div>
@@ -638,6 +861,7 @@
         <button id="importJsonBtn" class="footer-link" type="button">匯入備份</button>
         <button id="resetDataBtn" class="footer-link" type="button">重設為預設行程</button>
         <input id="importFileInput" type="file" accept="application/json" hidden />
+        <input id="dayPhotoInput" type="file" accept="image/*" hidden />
       </div>
     </div>
   </footer>
@@ -1167,7 +1391,18 @@
       </div>
       <div id="cloudModalBody" class="modal-body cloud-body"></div>
       <div class="modal-footer">
-        <button id="cloudSignOutBtn" class="btn btn-secondary modal-footer-start" type="button" hidden>登出</button>
+        <!-- 登出 and 分享行程 sit side by side at the start of the footer -->
+        <div class="modal-footer-start cloud-footer-actions">
+          <button id="cloudSignOutBtn" class="btn btn-secondary" type="button" hidden>登出</button>
+          <button id="shareBtn" class="btn btn-secondary" type="button" title="傳唯讀連結給旅伴看行程與地圖，預設不含記帳">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"></path>
+              <polyline points="16 6 12 2 8 6"></polyline>
+              <line x1="12" y1="2" x2="12" y2="15"></line>
+            </svg>
+            <span>分享行程</span>
+          </button>
+        </div>
         <button id="cloudReconnectBtn" class="btn btn-primary" type="button" hidden>重新連線</button>
         <button id="cloudSignInBtn" class="btn btn-primary" type="button" hidden>
           <svg width="15" height="15" viewBox="0 0 48 48" aria-hidden="true">
@@ -1178,6 +1413,64 @@
           </svg>
           <span>使用 Google 登入</span>
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Share Trip (Read-Only Link) -->
+  <div id="shareModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
+    <div class="modal-sheet share-sheet">
+      <div class="modal-header">
+        <h3 id="shareModalTitle" class="modal-title">分享行程</h3>
+        <button class="icon-btn" type="button" data-close-modal="shareModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body share-body">
+        <p class="cloud-note">
+          建立免登入唯讀連結，朋友打開就能瀏覽你的東京行程與路線地圖，也可以一鍵「另存成我的行程」帶走編輯，完全不會更動你的資料。
+        </p>
+
+        <div class="form-group">
+          <label class="form-label" for="shareOwnerInput">分享者顯示名稱</label>
+          <input id="shareOwnerInput" class="input-field" type="text" maxlength="24" placeholder="例如：黃敦健" />
+        </div>
+
+        <label class="share-toggle-row" for="shareIncludeBudgetToggle">
+          <span class="share-toggle-copy">
+            <span class="share-toggle-title">包含旅費、預算與記帳明細</span>
+            <span class="share-toggle-hint">預設關閉：只分享行程、地圖、清單與實用資訊，隱藏所有個人預算與記帳</span>
+          </span>
+          <span class="switch-wrap">
+            <input id="shareIncludeBudgetToggle" class="switch-input" type="checkbox" />
+            <span class="switch" aria-hidden="true"></span>
+          </span>
+        </label>
+
+        <div id="shareLinkBox" class="share-link-box" hidden>
+          <div class="share-link-head">
+            <span id="shareLinkModeBadge" class="share-mode-badge">雲端短網址</span>
+            <span id="shareLinkMeta" class="share-link-meta tabular"></span>
+          </div>
+          <div class="share-url-row">
+            <input id="shareUrlInput" class="input-field share-url-input" type="text" readonly aria-label="分享連結" />
+            <button id="shareCopyBtn" class="btn btn-secondary btn-sm" type="button">複製</button>
+          </div>
+          <div class="share-link-subactions">
+            <button id="shareNativeBtn" class="btn btn-ghost btn-sm" type="button" hidden>透過系統分享…</button>
+            <a id="sharePreviewLink" class="btn btn-ghost btn-sm" href="#" target="_blank" rel="noopener noreferrer">開新分頁預覽 ↗</a>
+          </div>
+        </div>
+
+        <p id="shareNotice" class="cloud-note share-notice" hidden></p>
+      </div>
+      <div class="modal-footer">
+        <button id="shareRevokeBtn" class="btn btn-danger-ghost modal-footer-start" type="button" hidden>停用連結</button>
+        <button class="btn btn-secondary" type="button" data-close-modal="shareModal">關閉</button>
+        <button id="sharePublishBtn" class="btn btn-primary" type="button">建立分享連結</button>
       </div>
     </div>
   </div>
@@ -1229,22 +1522,7 @@
   <!-- Toast Feedback -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script
-    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-    crossorigin=""
-  ></script>
-  <!-- MapLibre GL + Leaflet bridge: renders the OpenFreeMap vector basemap -->
-  <script
-    src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"
-    integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj"
-    crossorigin=""
-  ></script>
-  <script
-    src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js"
-    integrity="sha384-4CB9Vtol9LN6lGgBCvmPLbUEZwilrqIvPieSRurgAXAB7FVJaLS9n8WyAIA5wjQ+"
-    crossorigin=""
-  ></script>
+  <!-- Leaflet + MapLibre (about 1 MB) are loaded by app.js after the page is up, so they never hold it back -->
   <script src="data.js"></script>
   <script src="firebase-config.js"></script>
   <script src="app.js"></script>

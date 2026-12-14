@@ -347,7 +347,61 @@ async function main() {
     setWaiting("connecting");
   }
 
+  // Day photos: one document per day under users/{uid}/photos, kept apart
+  // from the trip document so photos never push it past Firestore's 1 MiB cap.
+  let photosUnsub = null;
+  let photosUid = null;
+
+  function photoRef(uid, dayId) {
+    return fs.doc(db, "users", uid, "photos", `day-${dayId}`);
+  }
+
+  function pushPhoto(dayId, dataUrl) {
+    const uid = photosUid;
+    if (!uid) return Promise.resolve();
+    const ref = photoRef(uid, dayId);
+    const write = dataUrl
+      ? fs.setDoc(ref, { dayId: Number(dayId), dataUrl, updatedAt: fs.serverTimestamp(), device: deviceLabel() })
+      : fs.deleteDoc(ref);
+    return write.catch((err) => {
+      console.warn("Photo sync failed:", err);
+      tripApp.toast("照片已存在這台裝置，但上傳雲端失敗");
+    });
+  }
+
+  function listenPhotos(uid) {
+    photosUid = uid;
+    let first = true;
+    photosUnsub = fs.onSnapshot(
+      fs.collection(db, "users", uid, "photos"),
+      (snap) => {
+        if (uid !== photosUid) return;
+        if (first) {
+          if (snap.metadata.fromCache) return;
+          first = false;
+          // Photos added on this device before signing in go up once.
+          const remote = new Set(snap.docs.map((d) => String(d.get("dayId"))));
+          const local = tripApp.getCustomPhotos ? tripApp.getCustomPhotos() : {};
+          Object.entries(local).forEach(([dayId, dataUrl]) => {
+            if (!remote.has(dayId)) pushPhoto(dayId, dataUrl);
+          });
+          snap.docs.forEach((d) => tripApp.applyRemotePhoto(d.get("dayId"), d.get("dataUrl")));
+          return;
+        }
+        snap.docChanges().forEach((change) => {
+          if (change.doc.metadata.hasPendingWrites) return;
+          const dayId = change.doc.get("dayId") || change.doc.id.replace("day-", "");
+          tripApp.applyRemotePhoto(dayId, change.type === "removed" ? null : change.doc.get("dataUrl"));
+        });
+      },
+      (err) => console.warn("Photo listener error:", err)
+    );
+  }
+
   function stopListening() {
+    if (photosUnsub) photosUnsub();
+    photosUnsub = null;
+    photosUid = null;
     if (unsubscribe) unsubscribe();
     unsubscribe = null;
     docRef = null;
@@ -467,6 +521,7 @@ async function main() {
     currentUid = user.uid;
     docRef = fs.doc(db, "users", user.uid, "trips", TRIP_DOC_ID);
     const uid = user.uid;
+    listenPhotos(uid);
 
     unsubscribe = fs.onSnapshot(
       docRef,
@@ -538,7 +593,108 @@ async function main() {
     tripApp.toast("已登出，資料仍保留在這台裝置");
   }
 
-  window.TripCloud = { signIn, signOut, push, reconnect };
+  function makeShareId() {
+    const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+    const bytes = new Uint8Array(10);
+    if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
+  }
+
+  async function publishShare({ stateJson, ownerName = "", includeBudget = false, existingShareId = "" }) {
+    const user = auth.currentUser;
+    if (!user) {
+      throw Object.assign(new Error("not signed in"), { code: "auth-required" });
+    }
+    const shareId = /^[a-z0-9_-]{6,32}$/i.test(existingShareId) ? existingShareId : makeShareId();
+    const ref = fs.doc(db, "shares", shareId);
+    try {
+      await withTimeout(
+        fs.setDoc(ref, {
+          ownerUid: user.uid,
+          ownerName: String(ownerName || user.displayName || "").trim().slice(0, 24),
+          includeBudget: Boolean(includeBudget),
+          stateJson: String(stateJson || ""),
+          updatedAt: fs.serverTimestamp(),
+          schema: 1
+        }),
+        PROBE_TIMEOUT_MS
+      );
+      return { shareId, updatedAt: Date.now() };
+    } catch (err) {
+      const code = (err && err.code) || "";
+      if (code === "permission-denied") {
+        throw Object.assign(new Error("shares rule missing"), { code: "share-rules-needed" });
+      }
+      throw err;
+    }
+  }
+
+  async function revokeShare(shareId) {
+    const user = auth.currentUser;
+    if (!user || !shareId) return false;
+    const ref = fs.doc(db, "shares", shareId);
+    await withTimeout(fs.deleteDoc(ref), PROBE_TIMEOUT_MS);
+    return true;
+  }
+
+  async function loadShare(shareId) {
+    if (!/^[a-z0-9_-]{6,32}$/i.test(shareId || "")) return null;
+    const ref = fs.doc(db, "shares", shareId);
+    let snap;
+    try {
+      snap = await withTimeout(fs.getDocFromServer(ref), PROBE_TIMEOUT_MS);
+    } catch (err) {
+      const code = (err && err.code) || "";
+      if (code === "permission-denied") {
+        throw Object.assign(new Error("shares rule missing"), { code: "share-rules-needed" });
+      }
+      // Fall back to cached/default read if server timed out or offline
+      snap = await fs.getDoc(ref);
+    }
+    if (!snap || !snap.exists()) return null;
+    const updated = snap.get("updatedAt");
+    return {
+      shareId,
+      ownerName: snap.get("ownerName") || "",
+      includeBudget: Boolean(snap.get("includeBudget")),
+      stateJson: snap.get("stateJson") || "",
+      updatedAt: updated && typeof updated.toMillis === "function" ? updated.toMillis() : null
+    };
+  }
+
+  function resumePersonalSync() {
+    if (tripApp.isShareView && tripApp.isShareView()) return;
+    const user = auth.currentUser;
+    if (!user) {
+      setStatus("signed-out", { user: null, lastSyncedAt: null });
+      return;
+    }
+    if (docRef && currentUid === user.uid) return;
+    const meta = readMeta();
+    setStatus("connecting", {
+      user: pickUser(user),
+      message: "",
+      lastSyncedAt: meta.uid === user.uid && meta.at ? meta.at : null
+    });
+    listen(user);
+  }
+
+  window.TripCloud = {
+    signIn,
+    signOut,
+    push,
+    pushPhoto,
+    reconnect,
+    publishShare,
+    revokeShare,
+    loadShare,
+    resumePersonalSync,
+    isSignedIn: () => Boolean(auth.currentUser)
+  };
 
   window.addEventListener("online", () => {
     if (docRef && status.status === "offline") setWaiting(pushTimer || pendingState ? "syncing" : "connecting");
@@ -575,6 +731,12 @@ async function main() {
       return;
     }
     const meta = readMeta();
+    // While viewing someone else's read-only shared link, keep personal sync
+    // paused so local/cloud personal data is never mixed with the shared trip.
+    if (tripApp.isShareView && tripApp.isShareView()) {
+      setStatus("signed-out", { user: pickUser(user), lastSyncedAt: meta.uid === user.uid && meta.at ? meta.at : null });
+      return;
+    }
     setStatus("connecting", {
       user: pickUser(user),
       message: "",
@@ -582,6 +744,10 @@ async function main() {
     });
     listen(user);
   });
+
+  if (typeof tripApp.onCloudReady === "function") {
+    tripApp.onCloudReady();
+  }
 }
 
 main().catch((err) => {
