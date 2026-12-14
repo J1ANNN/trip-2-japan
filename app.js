@@ -992,6 +992,38 @@
     section.style.setProperty("--itin-map-h", `${mapPinned ? mapCard.offsetHeight : 0}px`);
   }
 
+  // Minimal line icons for the previous / next day buttons, picked from the
+  // day's places (a day can also set `icon` to one of these keys).
+  const DAY_ICONS = {
+    plane: '<path d="M3 13.2 21 6.5l-5.2 12.3-3.4-4.7L3 13.2z"></path><path d="M12.4 14.1 21 6.5"></path>',
+    torii:
+      '<path d="M3 6.2c3.2 1 14.8 1 18 0"></path><path d="M5 10h14"></path><path d="M7 7v13M17 7v13"></path><path d="M12 7.3V10"></path>',
+    fuji: '<path d="M2 19 9.6 8h4.8L22 19z"></path><path d="M7.4 11.2 9.6 12.6 12 11l2.4 1.6 2.2-1.4"></path>',
+    sun: '<path d="M3 18h18"></path><path d="M7 18a5 5 0 0 1 10 0"></path><path d="M12 6v3M5.6 9.6l1.8 1.8M18.4 9.6l-1.8 1.8"></path>',
+    lantern:
+      '<path d="M9.5 3h5M9.5 21h5"></path><path d="M12 3v1.6M12 19.4V21"></path><ellipse cx="12" cy="12" rx="5.6" ry="7.4"></ellipse><path d="M6.7 9.4h10.6M6.7 14.6h10.6"></path>',
+    wave: '<path d="M5 14.5c1.6-3.3 3.9-5 7-5s5.4 1.7 7 5"></path><path d="M12 9.5V4.8"></path><path d="M10.7 4.8h2.6"></path><path d="M2 18.5c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"></path>',
+    city: '<path d="M3 21h18"></path><path d="M5 21V10.5l4-2V21"></path><path d="M9 21V4h6v17"></path><path d="M15 21V9l4 2v10"></path><path d="M11.5 8h1M11.5 12h1M11.5 16h1"></path>',
+    pin: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"></path><circle cx="12" cy="10" r="2.3"></circle>'
+  };
+
+  const DAY_ICON_RULES = [
+    ["plane", /回台|返台|返國|回程|抵達|機場|成田|羽田/],
+    ["sun", /日出|日落|夕陽|朝陽/],
+    ["torii", /神宮|神社|鳥居|稻荷/],
+    ["fuji", /富士|河口湖|忍野|箱根/],
+    ["lantern", /淺草|浅草|寺|上野|雷門/],
+    ["wave", /江之島|江ノ島|鎌倉|湘南|海/],
+    ["city", /澀谷|渋谷|新宿|銀座|築地|池袋|秋葉原|東京/]
+  ];
+
+  function getDayIconKey(day) {
+    if (day.icon && DAY_ICONS[day.icon]) return day.icon;
+    const text = `${day.shortTitle || ""} ${day.title || ""}`;
+    const rule = DAY_ICON_RULES.find(([, re]) => re.test(text));
+    return rule ? rule[0] : "pin";
+  }
+
   function renderDayPager() {
     const pager = document.getElementById("dayPager");
     if (!pager) return;
@@ -1000,11 +1032,21 @@
     const next = idx >= 0 && idx < state.days.length - 1 ? state.days[idx + 1] : null;
     const btn = (day, dir) => {
       if (!day) return `<span class="day-pager-spacer"></span>`;
-      const label = dir === "prev" ? `← 前一天 · DAY ${day.id}` : `下一天 · DAY ${day.id} →`;
+      const name = `DAY ${day.id} · ${day.shortTitle}`;
+      const label = dir === "prev" ? `← DAY ${day.id}` : `DAY ${day.id} →`;
       return `
-        <button type="button" class="day-pager-btn is-${dir}" data-day-id="${day.id}" data-dir="${dir}">
-          <span class="day-pager-label tabular">${label}</span>
-          <span class="day-pager-title">${escapeHtml(day.shortTitle)}</span>
+        <button
+          type="button"
+          class="day-hop is-${dir}"
+          data-day-id="${day.id}"
+          data-dir="${dir}"
+          aria-label="${dir === "prev" ? "前一天" : "下一天"}：${escapeHtml(name)}"
+          title="${escapeHtml(name)}"
+        >
+          <span class="day-hop-orb" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${DAY_ICONS[getDayIconKey(day)]}</svg>
+          </span>
+          <span class="day-hop-label tabular" aria-hidden="true">${label}</span>
         </button>
       `;
     };
@@ -1288,7 +1330,7 @@
 
     if (direction) {
       const cls = direction > 0 ? "is-entering-next" : "is-entering-prev";
-      ["dayBanner", "timelineList"].forEach((id) => {
+      ["dayBanner", "timelineList", "dayPager"].forEach((id) => {
         const el = document.getElementById(id);
         if (!el) return;
         el.classList.remove("is-entering-next", "is-entering-prev");
@@ -5593,9 +5635,16 @@
 
     // Previous / next day buttons under the list
     document.getElementById("dayPager").addEventListener("click", (e) => {
-      const btn = e.target.closest(".day-pager-btn[data-day-id]");
-      if (!btn) return;
-      setActiveDay(Number(btn.dataset.dayId), { direction: btn.dataset.dir === "next" ? 1 : -1 });
+      const btn = e.target.closest(".day-hop[data-day-id]");
+      if (!btn || btn.classList.contains("is-launching")) return;
+      const go = () => setActiveDay(Number(btn.dataset.dayId), { direction: btn.dataset.dir === "next" ? 1 : -1 });
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        go();
+        return;
+      }
+      // Let the icon slide off in the direction of travel, then switch days
+      btn.classList.add("is-launching");
+      setTimeout(go, 220);
     });
 
     // Banner tools: search & filter panel, and the map on phones
