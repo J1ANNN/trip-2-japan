@@ -285,6 +285,26 @@
                 <div id="dayMapFocus" class="day-map-focus"></div>
                 <a id="dayRouteGmapsBtn" class="day-route-link" href="#" target="_blank" rel="noopener noreferrer">完整路線 ↗</a>
               </div>
+
+              <div id="routePlanner" class="route-planner" aria-label="點到點導航">
+                <span class="route-planner-label">點到點導航</span>
+                <div class="route-planner-row">
+                  <select id="routeFrom" class="input-field route-select" aria-label="起點"></select>
+                  <span class="route-arrow" aria-hidden="true">→</span>
+                  <select id="routeTo" class="input-field route-select" aria-label="終點"></select>
+                </div>
+                <div class="route-planner-row">
+                  <select id="routeMode" class="input-field route-mode" aria-label="交通方式">
+                    <option value="transit">大眾運輸</option>
+                    <option value="walking">步行</option>
+                    <option value="driving">開車</option>
+                  </select>
+                  <a id="routeGoBtn" class="btn btn-primary route-go" href="#" target="_blank" rel="noopener noreferrer">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"></polygon></svg>
+                    <span id="routeGoText">導航</span>
+                  </a>
+                </div>
+              </div>
             </aside>
           </div>
         </div>
@@ -484,9 +504,21 @@
 
         <div class="split-grid">
           <!-- Instant Converter -->
-          <div class="surface-card">
-            <h3 class="card-title">日圓即時換算</h3>
-            <p class="card-subtitle">雙向輸入即時試算，支援日本 10% 免稅金額換算。</p>
+          <div class="surface-card fold-card is-collapsed" id="converterCard" data-fold-card="converter">
+            <button class="ess-toggle" type="button" aria-expanded="false" aria-controls="converterBody">
+              <span class="ess-toggle-text">
+                <span class="card-title">日圓即時換算</span>
+                <span class="card-subtitle fold-desc">雙向輸入即時試算，支援日本 10% 免稅金額換算。</span>
+                <span class="card-subtitle fold-peek tabular" id="converterPeek"></span>
+              </span>
+              <span class="ess-chevron" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </span>
+            </button>
+            <div class="ess-collapse" id="converterBody">
+              <div class="ess-collapse-inner">
 
             <div class="converter-field">
               <div class="converter-label">
@@ -548,21 +580,32 @@
                 <span>10% 免稅試算</span>
               </label>
             </div>
+              </div>
+            </div>
           </div>
 
           <!-- Budget Tracker -->
-          <div class="surface-card">
+          <div class="surface-card fold-card is-collapsed" id="budgetCard" data-fold-card="budget">
+            <button class="ess-toggle" type="button" aria-expanded="false" aria-controls="budgetBody">
+              <span class="ess-toggle-text">
+                <span class="card-title">預算總覽</span>
+                <span class="card-subtitle fold-desc">固定支出加上 8 日行程預估花費，點任一項即可編輯</span>
+                <span class="card-subtitle fold-peek tabular" id="budgetPeek"></span>
+              </span>
+              <span class="ess-chevron" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </span>
+            </button>
+            <div class="ess-collapse" id="budgetBody">
+              <div class="ess-collapse-inner">
             <div class="budget-head">
-              <div>
-                <h3 class="card-title">預算總覽</h3>
-                <p class="card-subtitle" style="margin-bottom: 0;">固定支出加上 8 日行程預估花費，點任一項即可編輯</p>
-              </div>
-              <button id="editBudgetCapBtn" class="btn btn-ghost" type="button">調整上限</button>
-            </div>
-
-            <div class="budget-head" style="margin-top: 16px;">
               <span class="budget-total tabular" id="budgetTotalJpy">¥0</span>
-              <span class="budget-cap tabular" id="budgetCapText">上限 ¥230,000</span>
+              <span class="budget-cap-wrap">
+                <span class="budget-cap tabular" id="budgetCapText">上限 ¥230,000</span>
+                <button id="editBudgetCapBtn" class="btn btn-ghost" type="button">調整上限</button>
+              </span>
             </div>
             <p class="card-subtitle tabular" id="budgetTotalTwd" style="margin-bottom: 12px;">約 NT$0</p>
 
@@ -573,6 +616,8 @@
             <div id="expenseList" class="expense-list"></div>
 
             <button id="addExpenseBtn" class="btn btn-secondary budget-add-btn" type="button">＋ 新增固定支出</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
