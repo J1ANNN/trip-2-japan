@@ -3377,7 +3377,8 @@
       })
       .join("");
 
-    const basisText = budget.basis === "mine" ? `只算${escapeHtml(getLedgerMembers()[0]?.name || "我")}的分攤` : "全部成員的花費";
+    // Only the non-default basis is worth a word; "all members" is the norm.
+    const basisNote = budget.basis === "mine" ? ` · 只算${escapeHtml(getLedgerMembers()[0]?.name || "我")}的分攤` : "";
     const pct = cap > 0 ? Math.round((total / cap) * 100) : null;
     el.innerHTML = `
       <div class="day-budget-head">
@@ -3415,8 +3416,10 @@
         <div class="day-budget-side">
           ${
             cap > 0
-              ? `<p class="day-budget-summary tabular">${over ? `<strong class="is-over">已用 ${pct}%</strong>` : `<strong>已用 ${pct}%</strong>`} · 約 ${formatTwd(total)}</p>`
-              : `<p class="day-budget-empty">還沒設每日預算。按「設定預算」填金額，圓環就會顯示用掉多少。</p>`
+              ? `<p class="day-budget-summary tabular">${over ? `<strong class="is-over">已用 ${pct}%</strong>` : `<strong>已用 ${pct}%</strong>`} · 約 ${formatTwd(total)}${basisNote}</p>`
+              : basisNote // the ring already says 未設預算; only the non-default basis needs a word
+                ? `<p class="day-budget-empty">${basisNote.replace(/^ · /, "")}</p>`
+                : ""
           }
           ${
             legend
@@ -3432,9 +3435,8 @@
                    }</span>`,
                   `<div class="day-budget-cats">${legend}</div>`
                 )
-              : `<p class="day-budget-none">這天還沒有記帳。</p>`
+              : ""
           }
-          <p class="day-budget-basis">計算${basisText}</p>
         </div>
       </div>
     `;
@@ -3484,7 +3486,7 @@
           </div>
         </div>
         <div class="day-budget-side">
-          ${legend ? `<div class="day-budget-cats">${legend}</div>` : `<p class="day-budget-none">還沒有記帳。按下方的 ＋ 記第一筆。</p>`}
+          ${legend ? `<div class="day-budget-cats">${legend}</div>` : `<p class="day-budget-none">尚無記帳</p>`}
         </div>
       </div>`;
   }
