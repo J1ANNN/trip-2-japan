@@ -9161,3 +9161,11 @@ body.is-share-no-budget [data-jump-tab="budget"] {
     transition: none !important;
   }
 }
+
+/* Cloud sheet footer: 登出 + 分享行程 side by side */
+.cloud-footer-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}

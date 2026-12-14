@@ -1370,27 +1370,19 @@
         </button>
       </div>
       <div id="cloudModalBody" class="modal-body cloud-body"></div>
-      <!-- Share lives here (not in the top bar): it is used rarely -->
-      <div class="cloud-share">
-        <button id="shareBtn" class="cloud-share-row" type="button">
-          <span class="cloud-share-icon" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <div class="modal-footer">
+        <!-- 登出 and 分享行程 sit side by side at the start of the footer -->
+        <div class="modal-footer-start cloud-footer-actions">
+          <button id="cloudSignOutBtn" class="btn btn-secondary" type="button" hidden>登出</button>
+          <button id="shareBtn" class="btn btn-secondary" type="button" title="傳唯讀連結給旅伴看行程與地圖，預設不含記帳">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"></path>
               <polyline points="16 6 12 2 8 6"></polyline>
               <line x1="12" y1="2" x2="12" y2="15"></line>
             </svg>
-          </span>
-          <span class="cloud-share-text">
-            <span class="cloud-share-title">分享行程</span>
-            <span class="cloud-share-hint">傳唯讀連結給旅伴看行程與地圖，預設不含記帳。</span>
-          </span>
-          <svg class="cloud-share-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="9 6 15 12 9 18"></polyline>
-          </svg>
-        </button>
-      </div>
-      <div class="modal-footer">
-        <button id="cloudSignOutBtn" class="btn btn-secondary modal-footer-start" type="button" hidden>登出</button>
+            <span>分享行程</span>
+          </button>
+        </div>
         <button id="cloudReconnectBtn" class="btn btn-primary" type="button" hidden>重新連線</button>
         <button id="cloudSignInBtn" class="btn btn-primary" type="button" hidden>
           <svg width="15" height="15" viewBox="0 0 48 48" aria-hidden="true">
