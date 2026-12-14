@@ -6448,7 +6448,11 @@
     [ledgerForm, expenseForm].forEach(bindTagField);
 
     // Share Trip (Read-Only Link)
-    document.getElementById("shareBtn").addEventListener("click", openShareModal);
+    // 分享行程 sits inside the cloud sheet: close it first, then open sharing
+    document.getElementById("shareBtn").addEventListener("click", () => {
+      closeModal("cloudModal");
+      openShareModal();
+    });
     document.getElementById("sharePublishBtn").addEventListener("click", publishShareLink);
     document.getElementById("shareRevokeBtn").addEventListener("click", revokeShareLink);
     document.getElementById("shareCopyBtn").addEventListener("click", () => {

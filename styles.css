@@ -8826,3 +8826,76 @@ body.is-share-no-budget [data-jump-tab="budget"] {
   color: var(--text-primary);
   background: var(--bg-control);
 }
+
+/* ==========================================================================
+   Cloud sheet → 分享行程 row (share moved out of the top bar)
+   ========================================================================== */
+
+.cloud-share {
+  padding: 0 24px 20px;
+}
+
+.cloud-share-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  text-align: left;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+  color: var(--text-primary);
+  transition: border-color 0.2s var(--ease-apple), background-color 0.2s var(--ease-apple);
+}
+
+.cloud-share-row:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-subtle);
+}
+
+.cloud-share-row:active {
+  transform: scale(0.99);
+}
+
+.cloud-share-icon {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg-control);
+  color: var(--text-primary);
+}
+
+.cloud-share-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cloud-share-title {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.cloud-share-hint {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.cloud-share-chevron {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+/* No sign-in / sign-out / reconnect button to show → drop the empty footer bar */
+.cloud-sheet .modal-footer:not(:has(> :not([hidden]))) {
+  display: none;
+}
