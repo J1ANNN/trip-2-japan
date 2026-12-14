@@ -347,7 +347,61 @@ async function main() {
     setWaiting("connecting");
   }
 
+  // Day photos: one document per day under users/{uid}/photos, kept apart
+  // from the trip document so photos never push it past Firestore's 1 MiB cap.
+  let photosUnsub = null;
+  let photosUid = null;
+
+  function photoRef(uid, dayId) {
+    return fs.doc(db, "users", uid, "photos", `day-${dayId}`);
+  }
+
+  function pushPhoto(dayId, dataUrl) {
+    const uid = photosUid;
+    if (!uid) return Promise.resolve();
+    const ref = photoRef(uid, dayId);
+    const write = dataUrl
+      ? fs.setDoc(ref, { dayId: Number(dayId), dataUrl, updatedAt: fs.serverTimestamp(), device: deviceLabel() })
+      : fs.deleteDoc(ref);
+    return write.catch((err) => {
+      console.warn("Photo sync failed:", err);
+      tripApp.toast("照片已存在這台裝置，但上傳雲端失敗");
+    });
+  }
+
+  function listenPhotos(uid) {
+    photosUid = uid;
+    let first = true;
+    photosUnsub = fs.onSnapshot(
+      fs.collection(db, "users", uid, "photos"),
+      (snap) => {
+        if (uid !== photosUid) return;
+        if (first) {
+          if (snap.metadata.fromCache) return;
+          first = false;
+          // Photos added on this device before signing in go up once.
+          const remote = new Set(snap.docs.map((d) => String(d.get("dayId"))));
+          const local = tripApp.getCustomPhotos ? tripApp.getCustomPhotos() : {};
+          Object.entries(local).forEach(([dayId, dataUrl]) => {
+            if (!remote.has(dayId)) pushPhoto(dayId, dataUrl);
+          });
+          snap.docs.forEach((d) => tripApp.applyRemotePhoto(d.get("dayId"), d.get("dataUrl")));
+          return;
+        }
+        snap.docChanges().forEach((change) => {
+          if (change.doc.metadata.hasPendingWrites) return;
+          const dayId = change.doc.get("dayId") || change.doc.id.replace("day-", "");
+          tripApp.applyRemotePhoto(dayId, change.type === "removed" ? null : change.doc.get("dataUrl"));
+        });
+      },
+      (err) => console.warn("Photo listener error:", err)
+    );
+  }
+
   function stopListening() {
+    if (photosUnsub) photosUnsub();
+    photosUnsub = null;
+    photosUid = null;
     if (unsubscribe) unsubscribe();
     unsubscribe = null;
     docRef = null;
@@ -467,6 +521,7 @@ async function main() {
     currentUid = user.uid;
     docRef = fs.doc(db, "users", user.uid, "trips", TRIP_DOC_ID);
     const uid = user.uid;
+    listenPhotos(uid);
 
     unsubscribe = fs.onSnapshot(
       docRef,
@@ -632,6 +687,7 @@ async function main() {
     signIn,
     signOut,
     push,
+    pushPhoto,
     reconnect,
     publishShare,
     revokeShare,

@@ -364,6 +364,147 @@
     return `NT$${twd.toLocaleString("en-US")}`;
   }
 
+  // ---------- Day photos chosen by the user ----------
+  // Kept out of the trip state on purpose: the whole state is one Firestore
+  // document (1 MiB cap), so each photo lives in IndexedDB on this device and,
+  // when signed in, in its own users/{uid}/photos/day-N document.
+  const PHOTO_DB_NAME = "trip2japan_photos_v1";
+  const PHOTO_MAX_EDGE = 1600;
+  const PHOTO_MAX_CHARS = 700000;
+  let customPhotos = {};
+
+  function openPhotoDb() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error("no indexedDB"));
+      const req = indexedDB.open(PHOTO_DB_NAME, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("photos");
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function photoDbRun(mode, fn) {
+    const db = await openPhotoDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction("photos", mode);
+      const result = fn(tx.objectStore("photos"));
+      tx.oncomplete = () => {
+        db.close();
+        resolve(result && "result" in result ? result.result : undefined);
+      };
+      tx.onerror = () => {
+        db.close();
+        reject(tx.error);
+      };
+    });
+  }
+
+  async function loadCustomPhotos() {
+    try {
+      const db = await openPhotoDb();
+      const photos = await new Promise((resolve, reject) => {
+        const out = {};
+        const req = db.transaction("photos", "readonly").objectStore("photos").openCursor();
+        req.onsuccess = () => {
+          const cur = req.result;
+          if (!cur) return resolve(out);
+          out[cur.key] = cur.value;
+          cur.continue();
+        };
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+      customPhotos = { ...photos, ...customPhotos };
+      renderDayBanner();
+    } catch (err) {
+      console.warn("Unable to read saved photos:", err);
+    }
+  }
+
+  function storeCustomPhoto(dayId, dataUrl) {
+    const key = String(dayId);
+    if (dataUrl) customPhotos[key] = dataUrl;
+    else delete customPhotos[key];
+    return photoDbRun("readwrite", (store) => (dataUrl ? store.put(dataUrl, key) : store.delete(key))).catch((err) =>
+      console.warn("Unable to save photo:", err)
+    );
+  }
+
+  function getDayPhoto(day) {
+    if (!shareView.active && customPhotos[String(day.id)]) return customPhotos[String(day.id)];
+    return day.photo || "";
+  }
+
+  function loadImageFile(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => resolve({ img, url });
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("decode failed"));
+      };
+      img.src = url;
+    });
+  }
+
+  // Shrink to at most 1600px on the long edge and re-encode as JPEG small
+  // enough for one Firestore document.
+  async function compressPhoto(file) {
+    const { img, url } = await loadImageFile(file);
+    try {
+      let edge = PHOTO_MAX_EDGE;
+      let quality = 0.82;
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        const scale = Math.min(1, edge / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL("image/jpeg", quality);
+        if (dataUrl.length <= PHOTO_MAX_CHARS) return dataUrl;
+        if (quality > 0.6) quality -= 0.1;
+        else edge = Math.round(edge * 0.8);
+      }
+      throw new Error("too large");
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  async function setDayPhotoFromFile(dayId, file) {
+    if (!file) return;
+    if (file.type && !file.type.startsWith("image/")) {
+      showToast("請選擇圖片檔");
+      return;
+    }
+    showToast("照片處理中…");
+    let dataUrl;
+    try {
+      dataUrl = await compressPhoto(file);
+    } catch (err) {
+      console.warn("Photo compress failed:", err);
+      showToast("無法讀取這張照片，請換一張（建議 JPG／PNG）");
+      return;
+    }
+    await storeCustomPhoto(dayId, dataUrl);
+    if (window.TripCloud && typeof window.TripCloud.pushPhoto === "function") {
+      window.TripCloud.pushPhoto(dayId, dataUrl);
+    }
+    renderDayBanner();
+    showToast(`已設定 Day ${dayId} 的照片`);
+  }
+
+  async function removeDayPhoto(dayId) {
+    if (!confirm(`移除 Day ${dayId} 自己加的照片？`)) return;
+    await storeCustomPhoto(dayId, null);
+    if (window.TripCloud && typeof window.TripCloud.pushPhoto === "function") {
+      window.TripCloud.pushPhoto(dayId, null);
+    }
+    renderDayBanner();
+    showToast("已移除照片");
+  }
+
   function showToast(message) {
     const toast = document.getElementById("toast");
     toast.textContent = message;
@@ -581,7 +722,9 @@
     const banner = document.getElementById("dayBanner");
     const dayCost = day.stops.reduce((sum, s) => sum + (Number(s.cost) || 0), 0);
     const doneCount = day.stops.filter((s) => s.done).length;
-    const hasPhoto = Boolean(day.photo);
+    const photoSrc = getDayPhoto(day);
+    const hasPhoto = Boolean(photoSrc);
+    const isCustomPhoto = !shareView.active && Boolean(customPhotos[String(day.id)]);
     const isToday = day.id === getTodayTripDayId();
     // DAY + date repeat the day row above, so phones hide that part (.day-meta-when)
     const whenText = [`DAY ${day.id}`, day.date].filter(Boolean).map(escapeHtml).join(" · ");
@@ -609,7 +752,7 @@
     const hasMore = tips.length > 0 || summary.length > 48;
 
     banner.innerHTML = `
-      <div class="day-banner-inner${hasPhoto ? " has-photo" : ""}">
+      <div class="day-banner-inner${hasPhoto ? " has-photo" : ""}${isCustomPhoto ? " has-custom-photo" : ""}">
         <div class="day-banner-copy">
           <div class="day-banner-meta">
             <span class="tabular">${metaHtml}</span>
@@ -633,6 +776,19 @@
           <div class="day-banner-footer">
             <p class="day-facts">${facts.join("")}</p>
             <div class="day-tools">
+              <button
+                type="button"
+                class="day-tool-btn day-tool-photo"
+                data-action="pick-photo"
+                aria-label="${isCustomPhoto ? "更換這天的照片" : "加入這天的照片"}"
+                title="${isCustomPhoto ? "更換照片" : "加入照片"}"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                  <circle cx="8.5" cy="8.5" r="1.6"></circle>
+                  <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+              </button>
               <button
                 type="button"
                 class="day-tool-btn${itinFiltersOpen ? " is-active" : ""}${filtered ? " has-dot" : ""}"
@@ -666,8 +822,15 @@
         </div>
         ${
           hasPhoto
-            ? `<div class="day-banner-photo"><img src="${escapeHtml(day.photo)}" alt="${escapeHtml(day.title)}" loading="lazy" />${
-                day.photoCaption
+            ? `<div class="day-banner-photo${isCustomPhoto ? " is-custom" : ""}"><img src="${escapeHtml(photoSrc)}" alt="${escapeHtml(day.title)}" loading="lazy" />${
+                isCustomPhoto
+                  ? `<div class="day-photo-actions">
+                      <button type="button" class="day-photo-btn" data-action="pick-photo">更換</button>
+                      <button type="button" class="day-photo-btn" data-action="remove-photo">移除</button>
+                    </div>`
+                  : ""
+              }${
+                !isCustomPhoto && day.photoCaption
                   ? `<span class="day-banner-photo-caption">${escapeHtml(day.photoCaption)}</span>`
                   : ""
               }</div>`
@@ -4649,6 +4812,13 @@
       if (action === "toggle-filters") setItinFiltersOpen(!itinFiltersOpen);
       if (action === "toggle-map") setItinMapOpen(!itinMapOpen);
       if (action === "jump-next") scrollToStop(btn.dataset.stopId);
+      if (action === "pick-photo" && !shareView.active) {
+        const input = document.getElementById("dayPhotoInput");
+        input.dataset.dayId = String(activeDayId);
+        input.value = "";
+        input.click();
+      }
+      if (action === "remove-photo" && !shareView.active) removeDayPhoto(activeDayId);
       if (action === "toggle-banner-more") {
         itinBannerExpanded = !itinBannerExpanded;
         const more = document.getElementById("dayMore");
@@ -4656,6 +4826,14 @@
         btn.setAttribute("aria-expanded", String(itinBannerExpanded));
         btn.firstChild.textContent = itinBannerExpanded ? "收起" : "更多";
       }
+    });
+
+    document.getElementById("dayPhotoInput").addEventListener("change", (e) => {
+      const input = e.target;
+      const file = input.files && input.files[0];
+      const dayId = Number(input.dataset.dayId) || activeDayId;
+      input.value = "";
+      if (file) setDayPhotoFromFile(dayId, file);
     });
 
     // Keep "下一站" current while the itinerary is open, and when the app comes back to the front
@@ -5608,6 +5786,16 @@
     getState() {
       return state;
     },
+    getCustomPhotos() {
+      return { ...customPhotos };
+    },
+    // A day photo added, changed or removed on another device.
+    applyRemotePhoto(dayId, dataUrl) {
+      const key = String(dayId);
+      if ((customPhotos[key] || null) === (dataUrl || null)) return;
+      storeCustomPhoto(key, dataUrl || null);
+      if (String(activeDayId) === key) renderDayBanner();
+    },
     isShareView() {
       return shareView.active;
     },
@@ -5653,6 +5841,7 @@
   initIncomingShare();
   initLedgerSelects();
   renderAll();
+  loadCustomPhotos();
   setSheetKind("expense");
   switchView(activeView);
   bindEvents();

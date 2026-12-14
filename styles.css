@@ -1006,6 +1006,32 @@ main > section.is-active-view {
   letter-spacing: 0.01em;
 }
 
+.day-photo-actions {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 6px;
+}
+
+.day-photo-btn {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: rgba(16, 16, 18, 0.56);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.94);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.day-photo-btn:hover {
+  background: rgba(16, 16, 18, 0.72);
+}
+
 /* Filter & Search Toolbar */
 .toolbar {
   display: flex;
@@ -6612,6 +6638,15 @@ button.ledger-day-head:hover .ledger-day-date {
     display: none;
   }
 
+  /* Photos the user picked still show on phones */
+  #itinerary .day-banner-photo.is-custom {
+    display: block;
+    min-height: 0;
+    aspect-ratio: 16 / 9;
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
   #itinerary .day-banner-copy {
     padding: 18px 2px 0;
   }
@@ -8191,6 +8226,8 @@ body.is-share-view #cloudBtn,
 body.is-share-view #editLogisticsBtn,
 body.is-share-view [data-action="edit-stop"],
 body.is-share-view [data-action="add-stop"],
+body.is-share-view [data-action="pick-photo"],
+body.is-share-view [data-action="remove-photo"],
 body.is-share-view #ledgerFab,
 body.is-share-view #editBudgetCapBtn,
 body.is-share-view #addExpenseBtn,
