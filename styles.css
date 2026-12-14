@@ -8899,3 +8899,76 @@ body.is-share-no-budget [data-jump-tab="budget"] {
 .cloud-sheet .modal-footer:not(:has(> :not([hidden]))) {
   display: none;
 }
+
+/* ==========================================================================
+   Day banner tools fold away to the right (right-to-left reveal)
+   ========================================================================== */
+
+.day-tools {
+  position: relative;
+}
+
+.day-tools-tray {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 0;
+  padding: 8px 0;
+  margin: -8px 0;
+  overflow: hidden;
+  opacity: 0;
+  transform: translateX(14px);
+  transition: max-width 0.34s var(--ease-spring), opacity 0.2s var(--ease-apple),
+    transform 0.34s var(--ease-spring);
+}
+
+.day-tools.is-open .day-tools-tray {
+  max-width: 360px;
+  opacity: 1;
+  transform: none;
+}
+
+.day-tools-tray > .day-tool-btn {
+  flex-shrink: 0;
+}
+
+.day-tools-toggle {
+  flex-shrink: 0;
+}
+
+.day-tools-toggle svg {
+  transition: transform 0.3s var(--ease-spring);
+}
+
+/* Open: the chevron points right — "fold back" */
+.day-tools.is-open .day-tools-toggle svg {
+  transform: rotate(180deg);
+}
+
+/* Phones: not enough room beside 完成／預估, so the tray slides out over that
+   text like a drawer from the right instead of pushing the toggle off-screen */
+@media (max-width: 768px) {
+  .day-tools-tray {
+    position: absolute;
+    z-index: 2;
+    top: 50%;
+    right: calc(100% + 6px);
+    width: max-content; /* size to the buttons, not the narrow toggle wrapper */
+    margin: 0;
+    padding: 8px 0;
+    transform: translate(14px, -50%);
+    background: linear-gradient(to right, transparent, var(--bg-page) 16px);
+  }
+
+  .day-tools.is-open .day-tools-tray {
+    padding-left: 18px;
+    transform: translate(0, -50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day-tools-tray,
+  .day-tools-toggle svg {
+    transition: none;
+  }
+}

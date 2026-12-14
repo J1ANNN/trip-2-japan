@@ -25,6 +25,7 @@
   let searchQuery = "";
   let itinFiltersOpen = false;
   let itinMapOpen = false; // phones / tablets only: the map stays tucked away until asked for
+  let itinToolsOpen = false; // banner tools (photo / transit / search / map) fold away to the right
   let itinBannerExpanded = false; // phones: day summary clamped to two lines, tips hidden, until "更多"
   const expandedDoneStops = new Set(); // finished stops fold to one line unless reopened here
   const expandedNoteStops = new Set(); // a stop's small-print notes stay folded until opened
@@ -799,63 +800,78 @@
           }
           <div class="day-banner-footer">
             <p class="day-facts">${facts.join("")}</p>
-            <div class="day-tools">
+            <div class="day-tools${itinToolsOpen ? " is-open" : ""}">
+              <div id="dayToolsTray" class="day-tools-tray"${itinToolsOpen ? "" : " inert"}>
+                <button
+                  type="button"
+                  class="day-tool-btn day-tool-photo"
+                  data-action="pick-photo"
+                  aria-label="${isCustomPhoto ? "更換這天的照片" : "加入這天的照片"}"
+                  title="${isCustomPhoto ? "更換照片" : "加入照片"}"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.6"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="day-tool-btn day-tool-transit"
+                  data-action="open-transit"
+                  aria-label="交通班次查詢"
+                  title="交通班次"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="4" y="3" width="16" height="15" rx="3"></rect>
+                    <path d="M4 11h16"></path>
+                    <circle cx="8.5" cy="14.5" r="1"></circle>
+                    <circle cx="15.5" cy="14.5" r="1"></circle>
+                    <path d="M8 18l-2 3"></path>
+                    <path d="M16 18l2 3"></path>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="day-tool-btn${itinFiltersOpen ? " is-active" : ""}${filtered ? " has-dot" : ""}"
+                  data-action="toggle-filters"
+                  aria-expanded="${itinFiltersOpen}"
+                  aria-controls="itinToolbar"
+                  aria-label="搜尋與篩選"
+                  title="搜尋與篩選"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="day-tool-btn day-tool-map${itinMapOpen ? " is-active" : ""}"
+                  data-action="toggle-map"
+                  aria-expanded="${itinMapOpen}"
+                  aria-controls="dayMapPanel"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
+                    <line x1="8" y1="2" x2="8" y2="18"></line>
+                    <line x1="16" y1="6" x2="16" y2="22"></line>
+                  </svg>
+                  <span>${itinMapOpen ? "收起地圖" : "地圖"}</span>
+                </button>
+              </div>
               <button
                 type="button"
-                class="day-tool-btn day-tool-photo"
-                data-action="pick-photo"
-                aria-label="${isCustomPhoto ? "更換這天的照片" : "加入這天的照片"}"
-                title="${isCustomPhoto ? "更換照片" : "加入照片"}"
+                class="day-tool-btn day-tools-toggle${!itinToolsOpen && filtered ? " has-dot" : ""}"
+                data-action="toggle-day-tools"
+                aria-expanded="${itinToolsOpen}"
+                aria-controls="dayToolsTray"
+                aria-label="${itinToolsOpen ? "收起工具" : "展開工具：照片、交通、搜尋、地圖"}"
+                title="${itinToolsOpen ? "收起" : "更多工具"}"
               >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="3" width="18" height="18" rx="3"></rect>
-                  <circle cx="8.5" cy="8.5" r="1.6"></circle>
-                  <polyline points="21 15 16 10 5 21"></polyline>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="15 6 9 12 15 18"></polyline>
                 </svg>
-              </button>
-              <button
-                type="button"
-                class="day-tool-btn day-tool-transit"
-                data-action="open-transit"
-                aria-label="交通班次查詢"
-                title="交通班次"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="4" y="3" width="16" height="15" rx="3"></rect>
-                  <path d="M4 11h16"></path>
-                  <circle cx="8.5" cy="14.5" r="1"></circle>
-                  <circle cx="15.5" cy="14.5" r="1"></circle>
-                  <path d="M8 18l-2 3"></path>
-                  <path d="M16 18l2 3"></path>
-                </svg>
-              </button>
-              <button
-                type="button"
-                class="day-tool-btn${itinFiltersOpen ? " is-active" : ""}${filtered ? " has-dot" : ""}"
-                data-action="toggle-filters"
-                aria-expanded="${itinFiltersOpen}"
-                aria-controls="itinToolbar"
-                aria-label="搜尋與篩選"
-                title="搜尋與篩選"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-                  <circle cx="11" cy="11" r="7"></circle>
-                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                </svg>
-              </button>
-              <button
-                type="button"
-                class="day-tool-btn day-tool-map${itinMapOpen ? " is-active" : ""}"
-                data-action="toggle-map"
-                aria-expanded="${itinMapOpen}"
-                aria-controls="dayMapPanel"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                  <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
-                  <line x1="8" y1="2" x2="8" y2="18"></line>
-                  <line x1="16" y1="6" x2="16" y2="22"></line>
-                </svg>
-                <span>${itinMapOpen ? "收起地圖" : "地圖"}</span>
               </button>
             </div>
           </div>
@@ -5587,6 +5603,19 @@
       const btn = e.target.closest("[data-action]");
       if (!btn) return;
       const action = btn.dataset.action;
+      if (action === "toggle-day-tools") {
+        // Animate in place instead of re-rendering the banner
+        itinToolsOpen = !itinToolsOpen;
+        const tools = btn.closest(".day-tools");
+        const tray = document.getElementById("dayToolsTray");
+        tools.classList.toggle("is-open", itinToolsOpen);
+        tray.inert = !itinToolsOpen;
+        btn.setAttribute("aria-expanded", String(itinToolsOpen));
+        btn.setAttribute("aria-label", itinToolsOpen ? "收起工具" : "展開工具：照片、交通、搜尋、地圖");
+        btn.title = itinToolsOpen ? "收起" : "更多工具";
+        btn.classList.toggle("has-dot", !itinToolsOpen && !!tray.querySelector(".has-dot"));
+        return;
+      }
       if (action === "toggle-filters") setItinFiltersOpen(!itinFiltersOpen);
       if (action === "toggle-map") setItinMapOpen(!itinMapOpen);
       if (action === "open-transit") openTransitForDay(getActiveDay());
