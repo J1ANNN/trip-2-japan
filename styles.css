@@ -9363,7 +9363,11 @@ body.is-share-no-budget [data-jump-tab="budget"] {
 .surface-card.fold-card {
   padding: 0;
   overflow: hidden;
-  align-self: start;
+  /* full width of its column, so stacked cards line up edge to edge */
+  align-self: stretch;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .fold-card-summary {
