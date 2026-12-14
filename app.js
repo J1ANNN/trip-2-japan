@@ -1116,18 +1116,22 @@
 
   // ---------- Transit motion (交通動畫): a vehicle passes along a thin track ----------
 
-  // Which vehicle a transit note describes. Order matters: 成田特快 is express, not a plain line.
+  // Which vehicle a transit note describes. Order matters:
+  // - "快速巴士 / 特急巴士" must match bus before express.
+  // - "步行至 Busta 新宿" is walking to the terminal, not riding the bus yet.
   function transitVehicle(text) {
     const t = String(text || "");
     if (/航空|航班|JX\s?\d|飛機|班機/.test(t)) return "plane";
+    if (/巴士|公車|客運|接駁車|ふじっ湖|[Bb]us/.test(t)) return "bus";
+    if (/^(?:.*?)?(?:步行|走路|徒步)(?:至|前往|到|回)/.test(t)) return "walk";
+    if (/Busta/.test(t)) return "bus";
     if (/新幹線|特快|特急|N'?EX|Skyliner|快速/.test(t)) return "express";
-    if (/巴士|Busta|[Bb]us|公車/.test(t)) return "bus";
     if (/線|JR|TX|電車|地鐵|地下鐵|轉車|小田急|京急|京成|搭/.test(t)) return "train";
     if (/步行|走路|徒步/.test(t)) return "walk";
     return null;
   }
 
-  const VEHICLE_LABELS = { express: "快速列車", train: "電車", bus: "巴士", plane: "飛機", walk: "步行" };
+  const VEHICLE_LABELS = { express: "快速列車", train: "電車", bus: "公車／巴士", plane: "飛機", walk: "步行" };
 
   // Original line drawings (ink outline, paper fill, a vermilion accent), facing right.
   const VEHICLE_SVGS = {
@@ -1136,7 +1140,7 @@
     train:
       '<svg viewBox="0 0 78 20" width="78" height="20"><rect x="2" y="4" width="34" height="13.5" rx="2.5" class="v-body"/><rect x="39" y="4" width="34" height="13.5" rx="3.5" class="v-body"/><path d="M6 8.5h26M43 8.5h24" class="v-windows"/><path d="M2 14h34M39 14h34" class="v-stripe"/><path d="M68.5 5.5v6.5h4" class="v-line"/></svg>',
     bus:
-      '<svg viewBox="0 0 60 22" width="60" height="22"><path d="M3 4.5h46a6 6 0 0 1 6 6v6.5H3z" class="v-body"/><path d="M7 8.5h32" class="v-windows"/><path d="M45 8h6.5" class="v-windows"/><path d="M3 14h52" class="v-stripe"/><circle cx="13" cy="17.5" r="2.6" class="v-wheel"/><circle cx="44" cy="17.5" r="2.6" class="v-wheel"/></svg>',
+      '<svg viewBox="0 0 64 24" width="64" height="24"><rect x="17" y="2.2" width="16" height="2.4" rx="1" class="v-body"/><path d="M3 7.5A3 3 0 0 1 6 4.5h49a4 4 0 0 1 4 3.6l1.2 9.4H3z" class="v-body"/><rect x="7" y="7.2" width="9" height="4.8" rx="0.8" class="v-line"/><rect x="18.5" y="7.2" width="9" height="4.8" rx="0.8" class="v-line"/><rect x="30" y="7.2" width="9" height="4.8" rx="0.8" class="v-line"/><rect x="41.5" y="7.2" width="6.5" height="9.8" rx="0.8" class="v-line"/><path d="M50.5 7.2h7.6l.8 5.2h-8.4z" class="v-ink"/><path d="M3 14.5h38M48.5 14.5h11.3" class="v-stripe"/><circle cx="14.5" cy="18.2" r="3.1" class="v-wheel"/><circle cx="49" cy="18.2" r="3.1" class="v-wheel"/></svg>',
     plane:
       '<svg viewBox="0 0 54 22" width="54" height="22"><path d="M3 12.5c0-1.6 1.3-2.5 3-2.5h33l9 2c2.2.5 2.2 2.5 0 3l-9 1H6c-1.7 0-3-1.6-3-3.5z" class="v-body"/><path d="M19 10.5 27 3h4l-4 7.5M21 16l5 5h3.5l-2.5-5M4.5 10 2 5h3l5 5" class="v-body"/><path d="M12 13h22" class="v-windows"/></svg>'
   };
@@ -1174,7 +1178,7 @@
     // How long the dashed track stays visible: the whole run, then it fades away again
     const count = Number(lane.dataset.count) || 1;
     const walkOnly = !lane.querySelector(".transit-vehicle");
-    lane.style.setProperty("--track-dur", `${((count - 1) * 1.15 + (walkOnly ? 3.1 : 2.3)).toFixed(2)}s`);
+    lane.style.setProperty("--track-dur", `${((count - 1) * 2.4 + (walkOnly ? 4.8 : 4.2)).toFixed(2)}s`);
     lane.classList.add("is-playing");
   }
 
@@ -1267,7 +1271,12 @@
                 ${renderStopNotesHtml(stop.note, stop.id)}
                 ${
                   stop.transit
-                    ? `<p class="stop-transit"${transitVehicle(stop.transit) ? ` data-action="play-transit" role="button" tabindex="0"` : ""}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 10 20 15 15 20"></polyline><path d="M4 4v7a4 4 0 0 0 4 4h12"></path></svg><span>${escapeHtml(stop.transit)}</span></p>${transitLaneHtml(transitVehicle(stop.transit), `${activeDayId}:${stop.id}`)}`
+                    ? (() => {
+                        const v =
+                          transitVehicle(stop.transit) ||
+                          (stop.category === "transit" ? transitVehicle(stop.title) : null);
+                        return `<p class="stop-transit"${v ? ` data-action="play-transit" role="button" tabindex="0"` : ""}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 10 20 15 15 20"></polyline><path d="M4 4v7a4 4 0 0 0 4 4h12"></path></svg><span>${escapeHtml(stop.transit)}</span></p>${transitLaneHtml(v, `${activeDayId}:${stop.id}`)}`;
+                      })()
                     : ""
                 }
                 <div class="stop-foot">

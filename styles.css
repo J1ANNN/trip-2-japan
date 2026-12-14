@@ -6896,7 +6896,7 @@ button.ledger-day-head:hover .ledger-day-date {
 .transit-lane {
   position: relative;
   display: block;
-  height: 24px;
+  height: 28px;
   margin: 0 0 8px;
   overflow: hidden;
   cursor: pointer;
@@ -7332,7 +7332,7 @@ button.ledger-day-head:hover .ledger-day-date {
 
 /* ---------- Transit track: only while something is passing ---------- */
 #itinerary .transit-lane {
-  height: 24px;
+  height: 28px;
   margin: -2px 0 -8px;
 }
 
