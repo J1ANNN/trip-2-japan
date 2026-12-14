@@ -3340,11 +3340,10 @@
     const segments = cats.filter((c) => byCat.get(c) > 0).map((c) => ({ cat: c, value: byCat.get(c) }));
     const base = cap > 0 ? Math.max(cap, total) : total;
 
-    const centerSub = cap > 0
-      ? over
-        ? `<span class="ring-center-note is-over">超支 ${formatJpy(total - cap)}</span>`
-        : `<span class="ring-center-note">剩 ${formatJpy(cap - total)}</span>`
-      : `<span class="ring-center-note">未設預算</span>`;
+    // The line under the amount doubles as the budget button (pencil = editable)
+    const PENCIL = `<svg class="ring-edit-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg>`;
+    const noteText = cap > 0 ? (over ? `超支 ${formatJpy(total - cap)}` : `剩 ${formatJpy(cap - total)}`) : "未設預算";
+    const centerSub = `<button type="button" class="ring-center-note ring-edit${over ? " is-over" : ""}" data-action="edit-day-budget" aria-label="${cap > 0 ? "調整預算" : "設定預算"}">${noteText}${PENCIL}</button>`;
 
     const overCats = cats.filter((c) => {
       const catCap = Number(budget.categories[c]) || 0;
@@ -3401,7 +3400,6 @@
           </button>
         </div>
         ${isToday ? "" : `<button type="button" class="btn btn-ghost day-budget-jump" data-budget-nav="today">回到今天</button>`}
-        <button type="button" class="btn btn-ghost day-budget-edit" data-action="edit-day-budget">${cap > 0 ? "調整預算" : "設定預算"}</button>
       </div>
       <div class="day-budget-body">
         <div class="ring-wrap" role="img" aria-label="${isToday ? "今天" : "這天"}花了 ${formatJpy(total)}${cap > 0 ? `，預算 ${formatJpy(cap)}，${over ? `超支 ${formatJpy(total - cap)}` : `剩 ${formatJpy(cap - total)}`}` : ""}">
