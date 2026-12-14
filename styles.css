@@ -8243,3 +8243,140 @@ body.is-share-no-budget [data-jump-tab="budget"] {
   }
 }
 
+/* ==========================================================================
+   Essentials Collapsible Cards (實用資訊全卡片收折)
+   ========================================================================== */
+
+.essentials-grid {
+  align-items: start;
+}
+
+.essential-card {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  transition: border-color 0.2s var(--ease-apple), box-shadow 0.2s var(--ease-apple);
+}
+
+.ess-toggle {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 22px 24px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.16s var(--ease-apple);
+}
+
+@media (hover: hover) {
+  .ess-toggle:hover {
+    background: var(--bg-control);
+  }
+}
+
+.ess-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ess-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ess-toggle-text .card-title {
+  margin-bottom: 0;
+}
+
+.ess-toggle-text .card-subtitle {
+  margin-bottom: 0;
+}
+
+.ess-chevron {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--bg-control);
+  color: var(--text-secondary);
+  display: inline-grid;
+  place-items: center;
+  transition: transform 0.26s var(--ease-apple), background-color 0.18s var(--ease-apple), color 0.18s var(--ease-apple);
+}
+
+.essential-card:not(.is-collapsed) .ess-chevron {
+  transform: rotate(180deg);
+  color: var(--text-primary);
+}
+
+.ess-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 0.28s var(--ease-apple), opacity 0.22s ease;
+}
+
+.essential-card.is-collapsed .ess-collapse {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ess-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 24px 22px;
+  transition: padding-bottom 0.28s var(--ease-apple);
+}
+
+.essential-card.is-collapsed .ess-collapse-inner {
+  padding-bottom: 0;
+}
+
+.ess-collapse-inner > .essential-list {
+  padding-top: 16px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.ess-toggle-all {
+  margin-left: auto;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+@media (max-width: 768px) {
+  .essential-card {
+    padding: 0;
+  }
+
+  .ess-toggle {
+    padding: 18px 20px;
+  }
+
+  .ess-collapse-inner {
+    padding: 0 20px 18px;
+  }
+
+  .ess-toggle-all {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ess-chevron,
+  .ess-collapse,
+  .ess-collapse-inner {
+    transition: none;
+  }
+}
+
+

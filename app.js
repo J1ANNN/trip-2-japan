@@ -4351,7 +4351,41 @@
       setActiveDay(dayId, { direction: Math.sign(to - from) });
     });
 
-    // 實用資訊 index: glide to a section (the navbar stays put above it)
+    // 實用資訊 collapsible cards + index jump (clicking an index pill opens & glides to that card)
+    const essGrid = document.getElementById("essentialsGrid");
+    const essToggleAllBtn = document.getElementById("essToggleAllBtn");
+    const setEssentialOpen = (card, open) => {
+      if (!card) return;
+      card.classList.toggle("is-collapsed", !open);
+      const toggle = card.querySelector(".ess-toggle");
+      if (toggle) toggle.setAttribute("aria-expanded", String(open));
+    };
+    const syncEssToggleAll = () => {
+      if (!essGrid || !essToggleAllBtn) return;
+      const cards = Array.from(essGrid.querySelectorAll(".essential-card"));
+      const allOpen = cards.length > 0 && cards.every((c) => !c.classList.contains("is-collapsed"));
+      essToggleAllBtn.textContent = allOpen ? "全部收合" : "全部展開";
+      essToggleAllBtn.setAttribute("aria-pressed", String(allOpen));
+    };
+    if (essGrid) {
+      essGrid.addEventListener("click", (e) => {
+        const toggle = e.target.closest(".ess-toggle");
+        if (!toggle) return;
+        const card = toggle.closest(".essential-card");
+        if (!card) return;
+        const nextOpen = card.classList.contains("is-collapsed");
+        setEssentialOpen(card, nextOpen);
+        syncEssToggleAll();
+      });
+    }
+    if (essToggleAllBtn && essGrid) {
+      essToggleAllBtn.addEventListener("click", () => {
+        const cards = Array.from(essGrid.querySelectorAll(".essential-card"));
+        const allOpen = cards.every((c) => !c.classList.contains("is-collapsed"));
+        cards.forEach((c) => setEssentialOpen(c, !allOpen));
+        syncEssToggleAll();
+      });
+    }
     const essIndex = document.querySelector(".ess-index");
     if (essIndex) {
       essIndex.addEventListener("click", (e) => {
@@ -4359,7 +4393,11 @@
         if (!link) return;
         e.preventDefault();
         const target = document.getElementById(link.dataset.essTarget);
-        if (target) target.scrollIntoView({ behavior: prefersReducedMotion() ? "instant" : "smooth", block: "start" });
+        if (target) {
+          setEssentialOpen(target, true);
+          syncEssToggleAll();
+          target.scrollIntoView({ behavior: prefersReducedMotion() ? "instant" : "smooth", block: "start" });
+        }
       });
     }
 
