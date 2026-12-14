@@ -2858,6 +2858,8 @@
 
     document.getElementById("ledgerTotalJpy").textContent = formatJpy(total);
     document.getElementById("ledgerTotalTwd").textContent = formatTwd(total);
+    const miniJpy = document.getElementById("budgetMiniJpy");
+    if (miniJpy) miniJpy.textContent = formatJpy(total);
     document.getElementById("ledgerMyShareLabel").textContent = `${me ? me.name : "我"}的分攤`;
     document.getElementById("ledgerMyShareJpy").textContent = formatJpy(me ? me.share : 0);
     document.getElementById("ledgerMyShareTwd").textContent = formatTwd(me ? me.share : 0);
@@ -6912,10 +6914,19 @@
     document.documentElement.classList.add("has-vt");
   }
   const navbarEl = document.querySelector(".navbar");
+  const budgetBarEl = document.getElementById("budgetAppBar");
+  document.getElementById("budgetMiniTotal")?.addEventListener("click", () => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
   let navTicking = false;
   const syncNavbar = () => {
     navTicking = false;
-    if (navbarEl) navbarEl.classList.toggle("is-scrolled", window.scrollY > 4);
+    const y = window.scrollY;
+    if (navbarEl) navbarEl.classList.toggle("is-scrolled", y > 4);
+    if (budgetBarEl) {
+      budgetBarEl.classList.toggle("is-scrolled", y > 4);
+      budgetBarEl.classList.toggle("show-mini", y > 88);
+    }
   };
   window.addEventListener(
     "scroll",

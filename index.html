@@ -397,14 +397,20 @@
 
     <!-- Budget & Instant JPY ↔ TWD Converter -->
     <section id="budget" class="section lt-page">
-      <div class="container">
-        <div class="section-header">
-          <div>
+      <div id="budgetAppBar" class="budget-app-bar">
+        <div class="container budget-app-bar-inner">
+          <div class="budget-app-brand">
             <p class="section-kicker">Ledger & Budget</p>
             <h2 class="section-title">旅途記帳與匯率</h2>
           </div>
+          <button id="budgetMiniTotal" class="budget-mini-total tabular" type="button" aria-label="回到記帳頁頂端" title="回到頂端">
+            <span class="budget-mini-label">總支出</span>
+            <span id="budgetMiniJpy" class="budget-mini-value">¥0</span>
+          </button>
         </div>
+      </div>
 
+      <div class="container budget-app-body">
         <!-- Travel Ledger: actual spending + split -->
         <div id="ledgerCard" class="ledger-card lt">
           <div class="lt-summary">
