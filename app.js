@@ -5380,7 +5380,9 @@
 
   function closeModal(id) {
     document.getElementById(id).classList.remove("is-open");
-    document.body.style.overflow = "";
+    if (!document.querySelector(".modal-backdrop.is-open")) {
+      document.body.style.overflow = "";
+    }
     if (id === "ledgerSheet") ledgerEditingId = null;
     if (id === "expenseModal") expenseEditingId = null;
   }
@@ -6149,9 +6151,14 @@
         if (e.target === backdrop) closeModal(backdrop.id);
       });
     });
+    document.getElementById("budgetToolsBtn")?.addEventListener("click", () => {
+      openModal("budgetToolsModal");
+    });
+
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        document.querySelectorAll(".modal-backdrop.is-open").forEach((m) => closeModal(m.id));
+        const openModals = [...document.querySelectorAll(".modal-backdrop.is-open")];
+        if (openModals.length) closeModal(openModals[openModals.length - 1].id);
       }
     });
 

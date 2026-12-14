@@ -2,7 +2,7 @@
    Tokyo 8 Days — Offline-First Service Worker
    ========================================================================== */
 
-const CACHE_NAME = "tokyo-8-days-v63";
+const CACHE_NAME = "tokyo-8-days-v64";
 const CORE_ASSETS = [
   "./",
   "./index.html",

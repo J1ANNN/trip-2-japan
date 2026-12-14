@@ -403,10 +403,27 @@
             <p class="section-kicker">Ledger & Budget</p>
             <h2 class="section-title">旅途記帳與匯率</h2>
           </div>
-          <button id="budgetMiniTotal" class="budget-mini-total tabular" type="button" aria-label="回到記帳頁頂端" title="回到頂端">
-            <span class="budget-mini-label">總支出</span>
-            <span id="budgetMiniJpy" class="budget-mini-value">¥0</span>
-          </button>
+          <div class="budget-app-actions">
+            <button id="budgetMiniTotal" class="budget-mini-total tabular" type="button" aria-label="回到記帳頁頂端" title="回到頂端">
+              <span class="budget-mini-label">總支出</span>
+              <span id="budgetMiniJpy" class="budget-mini-value">¥0</span>
+            </button>
+            <button
+              id="budgetToolsBtn"
+              class="icon-btn budget-menu-btn"
+              type="button"
+              aria-label="開啟日圓換算與預算總覽"
+              aria-haspopup="dialog"
+              aria-controls="budgetToolsModal"
+              title="日圓換算與預算總覽"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" aria-hidden="true">
+                <line x1="4" y1="7" x2="20" y2="7"></line>
+                <line x1="4" y1="12" x2="20" y2="12"></line>
+                <line x1="4" y1="17" x2="20" y2="17"></line>
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -504,125 +521,6 @@
               </svg>
             </button>
           </div>
-        </div>
-
-        <div class="split-grid">
-          <!-- Instant Converter -->
-          <details class="surface-card fold-card" id="converterCard" data-fold-card="converter">
-            <summary class="fold-card-summary">
-              <div class="ess-toggle">
-              <span class="ess-toggle-text">
-                <span class="card-title">日圓即時換算</span>
-                <span class="card-subtitle fold-desc">雙向輸入即時試算，支援日本 10% 免稅金額換算。</span>
-                <span class="card-subtitle fold-peek tabular" id="converterPeek"></span>
-              </span>
-              <span class="ess-chevron" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="6 9 12 15 18 9"></polyline>
-                </svg>
-              </span>
-              </div>
-            </summary>
-            <div class="fold-card-body" id="converterBody">
-
-            <div class="converter-field">
-              <div class="converter-label">
-                <span>JPY 日圓</span>
-                <span id="taxStatusLabel">含稅原價</span>
-              </div>
-              <input
-                id="jpyInput"
-                class="converter-input tabular"
-                type="number"
-                inputmode="decimal"
-                value="10000"
-                min="0"
-                aria-label="日圓金額"
-              />
-            </div>
-
-            <div class="converter-field">
-              <div class="converter-label">
-                <span>TWD 新台幣</span>
-                <span id="effectiveJpyHint" class="tabular"></span>
-              </div>
-              <input
-                id="twdInput"
-                class="converter-input tabular"
-                type="number"
-                inputmode="decimal"
-                value="2150"
-                min="0"
-                aria-label="新台幣金額"
-              />
-            </div>
-
-            <div class="quick-chips" id="quickChips">
-              <button class="chip tabular" type="button" data-jpy="1000">¥1,000</button>
-              <button class="chip tabular" type="button" data-jpy="3000">¥3,000</button>
-              <button class="chip tabular" type="button" data-jpy="5500">¥5,500（免稅門檻）</button>
-              <button class="chip tabular" type="button" data-jpy="10000">¥10,000</button>
-            </div>
-
-            <div class="converter-controls">
-              <label class="rate-inline">
-                <span>匯率 1 JPY =</span>
-                <input
-                  id="exchangeRateInput"
-                  class="rate-input tabular"
-                  type="number"
-                  step="0.001"
-                  min="0.01"
-                  value="0.209"
-                  aria-label="日圓匯率"
-                />
-                <span>TWD</span>
-              </label>
-
-              <label class="switch-label">
-                <input id="taxFreeToggle" class="switch-input" type="checkbox" />
-                <span class="switch"></span>
-                <span>10% 免稅試算</span>
-              </label>
-            </div>
-            </div>
-          </details>
-
-          <!-- Budget Tracker -->
-          <details class="surface-card fold-card" id="budgetCard" data-fold-card="budget">
-            <summary class="fold-card-summary">
-              <div class="ess-toggle">
-              <span class="ess-toggle-text">
-                <span class="card-title">預算總覽</span>
-                <span class="card-subtitle fold-desc">固定支出加上 8 日行程預估花費，點任一項即可編輯</span>
-                <span class="card-subtitle fold-peek tabular" id="budgetPeek"></span>
-              </span>
-              <span class="ess-chevron" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="6 9 12 15 18 9"></polyline>
-                </svg>
-              </span>
-              </div>
-            </summary>
-            <div class="fold-card-body" id="budgetBody">
-            <div class="budget-head">
-              <span class="budget-total tabular" id="budgetTotalJpy">¥0</span>
-              <span class="budget-cap-wrap">
-                <span class="budget-cap tabular" id="budgetCapText">上限 ¥230,000</span>
-                <button id="editBudgetCapBtn" class="btn btn-ghost" type="button">調整上限</button>
-              </span>
-            </div>
-            <p class="card-subtitle tabular" id="budgetTotalTwd" style="margin-bottom: 12px;">約 NT$0</p>
-
-            <div class="progress-track">
-              <div id="budgetProgressBar" class="progress-fill" style="width: 0%;"></div>
-            </div>
-
-            <div id="expenseList" class="expense-list"></div>
-
-            <button id="addExpenseBtn" class="btn btn-secondary budget-add-btn" type="button">＋ 新增固定支出</button>
-            </div>
-          </details>
         </div>
       </div>
     </section>
@@ -894,6 +792,141 @@
       </div>
     </div>
   </footer>
+
+  <!-- Drawer: Instant Converter & Budget Overview (opened from top-right hamburger in Ledger) -->
+  <div id="budgetToolsModal" class="modal-backdrop budget-drawer-backdrop" role="dialog" aria-modal="true" aria-labelledby="budgetToolsTitle">
+    <div class="budget-drawer">
+      <div class="budget-drawer-header">
+        <div>
+          <p class="budget-drawer-kicker">Tools</p>
+          <h3 id="budgetToolsTitle" class="modal-title">匯率與預算</h3>
+        </div>
+        <button class="icon-btn" type="button" data-close-modal="budgetToolsModal" aria-label="關閉選單">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="budget-drawer-body">
+        <!-- Instant Converter -->
+        <details class="surface-card fold-card" id="converterCard" data-fold-card="converter">
+          <summary class="fold-card-summary">
+            <div class="ess-toggle">
+              <span class="ess-toggle-text">
+                <span class="card-title">日圓即時換算</span>
+                <span class="card-subtitle fold-desc">雙向輸入即時試算，支援日本 10% 免稅金額換算。</span>
+                <span class="card-subtitle fold-peek tabular" id="converterPeek"></span>
+              </span>
+              <span class="ess-chevron" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </span>
+            </div>
+          </summary>
+          <div class="fold-card-body" id="converterBody">
+            <div class="converter-field">
+              <div class="converter-label">
+                <span>JPY 日圓</span>
+                <span id="taxStatusLabel">含稅原價</span>
+              </div>
+              <input
+                id="jpyInput"
+                class="converter-input tabular"
+                type="number"
+                inputmode="decimal"
+                value="10000"
+                min="0"
+                aria-label="日圓金額"
+              />
+            </div>
+
+            <div class="converter-field">
+              <div class="converter-label">
+                <span>TWD 新台幣</span>
+                <span id="effectiveJpyHint" class="tabular"></span>
+              </div>
+              <input
+                id="twdInput"
+                class="converter-input tabular"
+                type="number"
+                inputmode="decimal"
+                value="2150"
+                min="0"
+                aria-label="新台幣金額"
+              />
+            </div>
+
+            <div class="quick-chips" id="quickChips">
+              <button class="chip tabular" type="button" data-jpy="1000">¥1,000</button>
+              <button class="chip tabular" type="button" data-jpy="3000">¥3,000</button>
+              <button class="chip tabular" type="button" data-jpy="5500">¥5,500（免稅門檻）</button>
+              <button class="chip tabular" type="button" data-jpy="10000">¥10,000</button>
+            </div>
+
+            <div class="converter-controls">
+              <label class="rate-inline">
+                <span>匯率 1 JPY =</span>
+                <input
+                  id="exchangeRateInput"
+                  class="rate-input tabular"
+                  type="number"
+                  step="0.001"
+                  min="0.01"
+                  value="0.209"
+                  aria-label="日圓匯率"
+                />
+                <span>TWD</span>
+              </label>
+
+              <label class="switch-label">
+                <input id="taxFreeToggle" class="switch-input" type="checkbox" />
+                <span class="switch"></span>
+                <span>10% 免稅試算</span>
+              </label>
+            </div>
+          </div>
+        </details>
+
+        <!-- Budget Tracker -->
+        <details class="surface-card fold-card" id="budgetCard" data-fold-card="budget">
+          <summary class="fold-card-summary">
+            <div class="ess-toggle">
+              <span class="ess-toggle-text">
+                <span class="card-title">預算總覽</span>
+                <span class="card-subtitle fold-desc">固定支出加上 8 日行程預估花費，點任一項即可編輯</span>
+                <span class="card-subtitle fold-peek tabular" id="budgetPeek"></span>
+              </span>
+              <span class="ess-chevron" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </span>
+            </div>
+          </summary>
+          <div class="fold-card-body" id="budgetBody">
+            <div class="budget-head">
+              <span class="budget-total tabular" id="budgetTotalJpy">¥0</span>
+              <span class="budget-cap-wrap">
+                <span class="budget-cap tabular" id="budgetCapText">上限 ¥230,000</span>
+                <button id="editBudgetCapBtn" class="btn btn-ghost" type="button">調整上限</button>
+              </span>
+            </div>
+            <p class="card-subtitle tabular" id="budgetTotalTwd" style="margin-bottom: 12px;">約 NT$0</p>
+
+            <div class="progress-track">
+              <div id="budgetProgressBar" class="progress-fill" style="width: 0%;"></div>
+            </div>
+
+            <div id="expenseList" class="expense-list"></div>
+
+            <button id="addExpenseBtn" class="btn btn-secondary budget-add-btn" type="button">＋ 新增固定支出</button>
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal: Day Preview (long-press on overview timeline node) -->
   <div id="dayPreviewModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="dayPreviewTitle">
