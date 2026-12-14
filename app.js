@@ -2437,7 +2437,8 @@
     const entries = state.ledger.entries;
     const hasEntries = entries.length > 0;
     document.getElementById("ledgerListTools").hidden = !hasEntries;
-    document.getElementById("ledgerExportCsvBtn").hidden = !hasEntries;
+    const exportBar = document.getElementById("ledgerExportBar");
+    if (exportBar) exportBar.classList.toggle("is-empty", !hasEntries);
 
     const members = getLedgerMembers();
     if (ledgerFilter.member !== "all" && !members.some((m) => m.id === ledgerFilter.member)) {
@@ -3442,6 +3443,684 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast(`已匯出 ${entries.length} 筆記帳`);
+  }
+
+  // ---------- Pure-JS Offline Excel (.xlsx) Export ----------
+
+  let xlsxCrcTable = null;
+  function crc32Bytes(bytes) {
+    if (!xlsxCrcTable) {
+      xlsxCrcTable = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        xlsxCrcTable[i] = c >>> 0;
+      }
+    }
+    let crc = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) {
+      crc = xlsxCrcTable[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  function buildZipBlob(files, mimeType) {
+    const enc = new TextEncoder();
+    const now = new Date();
+    const dosTime = ((now.getHours() & 0x1f) << 11) | ((now.getMinutes() & 0x3f) << 5) | ((now.getSeconds() >> 1) & 0x1f);
+    const dosDate = ((Math.max(0, now.getFullYear() - 1980) & 0x7f) << 9) | (((now.getMonth() + 1) & 0xf) << 5) | (now.getDate() & 0x1f);
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    files.forEach((file) => {
+      const nameBytes = enc.encode(file.name);
+      const dataBytes = typeof file.data === "string" ? enc.encode(file.data) : file.data;
+      const crc = crc32Bytes(dataBytes);
+      const size = dataBytes.length;
+
+      const local = new Uint8Array(30 + nameBytes.length);
+      const lv = new DataView(local.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0x0800, true); // UTF-8 flag
+      lv.setUint16(8, 0, true); // STORED (no compression — synchronous & universal)
+      lv.setUint16(10, dosTime, true);
+      lv.setUint16(12, dosDate, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, size, true);
+      lv.setUint32(22, size, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+      local.set(nameBytes, 30);
+      localParts.push(local, dataBytes);
+
+      const central = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(central.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, dosTime, true);
+      cv.setUint16(14, dosDate, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, size, true);
+      cv.setUint32(24, size, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      central.set(nameBytes, 46);
+      centralParts.push(central);
+
+      offset += local.length + size;
+    });
+
+    const centralSize = centralParts.reduce((sum, p) => sum + p.length, 0);
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, files.length, true);
+    ev.setUint16(10, files.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, offset, true);
+    ev.setUint16(20, 0, true);
+
+    return new Blob([...localParts, ...centralParts, eocd], { type: mimeType });
+  }
+
+  function xlsxEscape(value) {
+    return String(value ?? "")
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+  }
+
+  function xlsxColLetter(index) {
+    let n = index + 1;
+    let out = "";
+    while (n > 0) {
+      const rem = (n - 1) % 26;
+      out = String.fromCharCode(65 + rem) + out;
+      n = Math.floor((n - 1) / 26);
+    }
+    return out;
+  }
+
+  function xlsxDisplayWidth(text) {
+    let w = 0;
+    for (const ch of String(text ?? "")) {
+      w += ch.charCodeAt(0) > 255 ? 2.1 : 1.05;
+    }
+    return w;
+  }
+
+  function buildXlsxStylesXml() {
+    return (
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+      `<numFmts count="5">` +
+      `<numFmt numFmtId="164" formatCode="&quot;¥&quot;#,##0;-&quot;¥&quot;#,##0;&quot;¥&quot;0"/>` +
+      `<numFmt numFmtId="165" formatCode="&quot;NT$&quot;#,##0;-&quot;NT$&quot;#,##0;&quot;NT$&quot;0"/>` +
+      `<numFmt numFmtId="166" formatCode="#,##0"/>` +
+      `<numFmt numFmtId="167" formatCode="0.0%"/>` +
+      `<numFmt numFmtId="168" formatCode="0.000"/>` +
+      `</numFmts>` +
+      `<fonts count="6">` +
+      `<font><sz val="11"/><color rgb="FF1B1A17"/><name val="Calibri"/></font>` +
+      `<font><b/><sz val="11"/><color rgb="FF1B1A17"/><name val="Calibri"/></font>` +
+      `<font><b/><sz val="12"/><color rgb="FF1B1A17"/><name val="Calibri"/></font>` +
+      `<font><sz val="10"/><color rgb="FF6B655B"/><name val="Calibri"/></font>` +
+      `<font><b/><sz val="11"/><color rgb="FF2E5A3E"/><name val="Calibri"/></font>` +
+      `<font><b/><sz val="11"/><color rgb="FFA63D26"/><name val="Calibri"/></font>` +
+      `</fonts>` +
+      `<fills count="5">` +
+      `<fill><patternFill patternType="none"/></fill>` +
+      `<fill><patternFill patternType="gray125"/></fill>` +
+      `<fill><patternFill patternType="solid"><fgColor rgb="FFEFEBE3"/><bgColor indexed="64"/></patternFill></fill>` +
+      `<fill><patternFill patternType="solid"><fgColor rgb="FFF7F4EE"/><bgColor indexed="64"/></patternFill></fill>` +
+      `<fill><patternFill patternType="solid"><fgColor rgb="FFE5EFE8"/><bgColor indexed="64"/></patternFill></fill>` +
+      `</fills>` +
+      `<borders count="4">` +
+      `<border><left/><right/><top/><bottom/><diagonal/></border>` +
+      `<border>` +
+      `<left style="thin"><color rgb="FFDDD6C8"/></left>` +
+      `<right style="thin"><color rgb="FFDDD6C8"/></right>` +
+      `<top style="thin"><color rgb="FFDDD6C8"/></top>` +
+      `<bottom style="thin"><color rgb="FFDDD6C8"/></bottom>` +
+      `<diagonal/>` +
+      `</border>` +
+      `<border>` +
+      `<left style="thin"><color rgb="FFDDD6C8"/></left>` +
+      `<right style="thin"><color rgb="FFDDD6C8"/></right>` +
+      `<top style="thin"><color rgb="FFC9C0B1"/></top>` +
+      `<bottom style="medium"><color rgb="FF8D877C"/></bottom>` +
+      `<diagonal/>` +
+      `</border>` +
+      `<border>` +
+      `<left style="thin"><color rgb="FFDDD6C8"/></left>` +
+      `<right style="thin"><color rgb="FFDDD6C8"/></right>` +
+      `<top style="thin"><color rgb="FF8D877C"/></top>` +
+      `<bottom style="double"><color rgb="FF1B1A17"/></bottom>` +
+      `<diagonal/>` +
+      `</border>` +
+      `</borders>` +
+      `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
+      `<cellXfs count="19">` +
+      `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center"/></xf>` +
+      `<xf numFmtId="0" fontId="1" fillId="2" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` +
+      `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>` +
+      `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>` +
+      `<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="167" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="0" fontId="1" fillId="3" borderId="3" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>` +
+      `<xf numFmtId="164" fontId="1" fillId="3" borderId="3" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="165" fontId="1" fillId="3" borderId="3" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="166" fontId="1" fillId="3" borderId="3" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="0" fontId="2" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>` +
+      `<xf numFmtId="164" fontId="4" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="164" fontId="5" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="168" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>` +
+      `<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>` +
+      `<xf numFmtId="167" fontId="1" fillId="3" borderId="3" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>` +
+      `</cellXfs>` +
+      `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>` +
+      `</styleSheet>`
+    );
+  }
+
+  function buildXlsxSheetXml(sheet) {
+    const rows = sheet.rows || [];
+    const maxCols = rows.reduce((m, r) => Math.max(m, (r.cells || []).length), 1);
+    const widths = Array.from({ length: maxCols }, (_, i) => (sheet.minWidths && sheet.minWidths[i]) || 8);
+
+    const rowXmls = rows.map((row, rIdx) => {
+      const rowNum = rIdx + 1;
+      const cells = row.cells || [];
+      const ht = row.height ? ` ht="${row.height}" customHeight="1"` : "";
+      const cellXmls = cells.map((cell, cIdx) => {
+        if (cell === null || cell === undefined) return "";
+        const obj = typeof cell === "object" && !Array.isArray(cell) ? cell : { v: cell };
+        const ref = `${xlsxColLetter(cIdx)}${rowNum}`;
+        const sAttr = obj.s ? ` s="${obj.s}"` : "";
+
+        if (obj.f) {
+          const val = Number.isFinite(obj.v) ? `<v>${obj.v}</v>` : "";
+          widths[cIdx] = Math.max(widths[cIdx], xlsxDisplayWidth(String(obj.v ?? "")) + 5);
+          return `<c r="${ref}"${sAttr}><f>${xlsxEscape(obj.f)}</f>${val}</c>`;
+        }
+        if (typeof obj.v === "number" && Number.isFinite(obj.v)) {
+          widths[cIdx] = Math.max(widths[cIdx], xlsxDisplayWidth(String(Math.round(obj.v))) + 6);
+          return `<c r="${ref}"${sAttr}><v>${obj.v}</v></c>`;
+        }
+        const text = String(obj.v ?? "");
+        if (!text) return sAttr ? `<c r="${ref}"${sAttr}/>` : "";
+        const lineMax = text.split(/\r?\n/).reduce((m, line) => Math.max(m, xlsxDisplayWidth(line)), 0);
+        widths[cIdx] = Math.max(widths[cIdx], lineMax + 3);
+        const preserve = /^\s|\s$|\n/.test(text) ? ' xml:space="preserve"' : "";
+        return `<c r="${ref}" t="inlineStr"${sAttr}><is><t${preserve}>${xlsxEscape(text)}</t></is></c>`;
+      });
+      return `<row r="${rowNum}"${ht}>${cellXmls.join("")}</row>`;
+    });
+
+    const colsXml = widths
+      .map((w, i) => {
+        const clamped = Math.min(Math.max(w, 8), (sheet.maxWidths && sheet.maxWidths[i]) || 36);
+        return `<col min="${i + 1}" max="${i + 1}" width="${clamped.toFixed(1)}" customWidth="1"/>`;
+      })
+      .join("");
+
+    const paneXml = sheet.freezeHeader
+      ? `<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>`
+      : "";
+    const dimRef = `A1:${xlsxColLetter(maxCols - 1)}${Math.max(1, rows.length)}`;
+    const autoFilterXml = sheet.autoFilter ? `<autoFilter ref="${sheet.autoFilter}"/>` : "";
+
+    return (
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+      `<dimension ref="${dimRef}"/>` +
+      `<sheetViews><sheetView workbookViewId="0">${paneXml}</sheetView></sheetViews>` +
+      `<sheetFormatPr defaultRowHeight="21"/>` +
+      `<cols>${colsXml}</cols>` +
+      `<sheetData>${rowXmls.join("")}</sheetData>` +
+      autoFilterXml +
+      `</worksheet>`
+    );
+  }
+
+  function buildXlsxBlob(sheets) {
+    const sheetOverrides = sheets
+      .map(
+        (_, i) =>
+          `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
+      )
+      .join("");
+    const contentTypes =
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+      `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+      `<Default Extension="xml" ContentType="application/xml"/>` +
+      `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
+      `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>` +
+      sheetOverrides +
+      `</Types>`;
+
+    const rootRels =
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+      `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>` +
+      `</Relationships>`;
+
+    const workbookSheets = sheets
+      .map((s, i) => `<sheet name="${xlsxEscape(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`)
+      .join("");
+    const workbook =
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+      `<sheets>${workbookSheets}</sheets>` +
+      `</workbook>`;
+
+    const sheetRels = sheets
+      .map(
+        (_, i) =>
+          `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`
+      )
+      .join("");
+    const stylesRelId = sheets.length + 1;
+    const workbookRels =
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+      sheetRels +
+      `<Relationship Id="rId${stylesRelId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
+      `</Relationships>`;
+
+    const files = [
+      { name: "[Content_Types].xml", data: contentTypes },
+      { name: "_rels/.rels", data: rootRels },
+      { name: "xl/workbook.xml", data: workbook },
+      { name: "xl/_rels/workbook.xml.rels", data: workbookRels },
+      { name: "xl/styles.xml", data: buildXlsxStylesXml() },
+      ...sheets.map((s, i) => ({ name: `xl/worksheets/sheet${i + 1}.xml`, data: buildXlsxSheetXml(s) }))
+    ];
+
+    return buildZipBlob(files, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  }
+
+  function exportLedgerXlsx() {
+    const entries = [...state.ledger.entries].sort(
+      (a, b) => String(a.date).localeCompare(String(b.date)) || (a.createdAt || 0) - (b.createdAt || 0)
+    );
+    if (!entries.length) {
+      showToast("還沒有記帳可以匯出");
+      return;
+    }
+
+    const rate = getRate();
+    const { total, balances, transfers } = computeLedger();
+    const expenses = entries.filter((e) => !isSettle(e));
+    const settlements = entries.filter(isSettle);
+
+    // Style index shorthand (matches buildXlsxStylesXml cellXfs order)
+    const S = {
+      HDR: 1,
+      TXT: 2,
+      CTR: 3,
+      JPY: 4,
+      TWD: 5,
+      INT: 6,
+      PCT: 7,
+      TOT_LBL: 8,
+      TOT_JPY: 9,
+      TOT_TWD: 10,
+      TOT_INT: 11,
+      SEC: 12,
+      POS: 13,
+      NEG: 14,
+      RATE: 15,
+      MUTE: 16,
+      WRAP: 17,
+      TOT_PCT: 18
+    };
+
+    const entryTwd = (e) => {
+      if (e.currency === "TWD" && Number(e.twd) > 0) return Math.round(Number(e.twd));
+      return Math.round(entryJpy(e) * rate);
+    };
+
+    // --- Sheet 1: 記帳明細 ---
+    const detailHeaders = [
+      "日期",
+      "行程天數",
+      "類型",
+      "項目",
+      "分類",
+      "金額 (JPY)",
+      "換算台幣 (TWD)",
+      "原幣",
+      "原幣金額",
+      "付款人",
+      "分攤成員",
+      "每人分攤 (JPY)",
+      "付款方式",
+      "標籤",
+      "備註"
+    ];
+    let expenseJpySum = 0;
+    let expenseTwdSum = 0;
+    let settleJpySum = 0;
+    let settleTwdSum = 0;
+
+    const detailRows = [
+      { height: 26, cells: detailHeaders.map((h) => ({ v: h, s: S.HDR })) },
+      ...entries.map((e) => {
+        const jpy = Math.round(entryJpy(e));
+        const twd = entryTwd(e);
+        const isTwd = e.currency === "TWD" && Number(e.twd) > 0;
+        const tripDay = getTripDayForDate(e.date);
+        const dayLabel = tripDay ? `DAY ${tripDay.id}` : "";
+        const origCur = isTwd ? "TWD" : "JPY";
+        const origAmt = isTwd ? Math.round(Number(e.twd)) : jpy;
+
+        if (isSettle(e)) {
+          settleJpySum += jpy;
+          settleTwdSum += twd;
+          const to = getMemberName(getSettleTo(e));
+          return {
+            cells: [
+              { v: e.date || "", s: S.CTR },
+              { v: dayLabel, s: S.CTR },
+              { v: "還款", s: S.CTR },
+              { v: `${getMemberName(e.paidBy)} → ${to}`, s: S.TXT },
+              { v: "", s: S.CTR },
+              { v: jpy, s: S.JPY },
+              { v: twd, s: S.TWD },
+              { v: origCur, s: S.CTR },
+              { v: origAmt, s: isTwd ? S.TWD : S.JPY },
+              { v: getMemberName(e.paidBy), s: S.CTR },
+              { v: to, s: S.TXT },
+              { v: "", s: S.TXT },
+              { v: e.method || "", s: S.CTR },
+              { v: "", s: S.TXT },
+              { v: e.note || "", s: S.WRAP }
+            ]
+          };
+        }
+
+        expenseJpySum += jpy;
+        expenseTwdSum += twd;
+        const split = (e.split || []).length ? e.split : [e.paidBy];
+        return {
+          cells: [
+            { v: e.date || "", s: S.CTR },
+            { v: dayLabel, s: S.CTR },
+            { v: "支出", s: S.CTR },
+            { v: e.title || "", s: S.TXT },
+            { v: e.category || "其他", s: S.CTR },
+            { v: jpy, s: S.JPY },
+            { v: twd, s: S.TWD },
+            { v: origCur, s: S.CTR },
+            { v: origAmt, s: isTwd ? S.TWD : S.JPY },
+            { v: getMemberName(e.paidBy), s: S.CTR },
+            { v: split.map(getMemberName).join("、"), s: S.TXT },
+            { v: Math.round(jpy / split.length), s: S.JPY },
+            { v: e.method || "", s: S.CTR },
+            { v: normalizeTagList(e.tags).join("、"), s: S.TXT },
+            { v: e.note || "", s: S.WRAP }
+          ]
+        };
+      })
+    ];
+
+    const lastDataRow = entries.length + 1;
+    detailRows.push({
+      height: 24,
+      cells: [
+        { v: "支出總計", s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL },
+        { v: `${expenses.length} 筆`, s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL },
+        { f: `SUMIF(C2:C${lastDataRow},"支出",F2:F${lastDataRow})`, v: expenseJpySum, s: S.TOT_JPY },
+        { f: `SUMIF(C2:C${lastDataRow},"支出",G2:G${lastDataRow})`, v: expenseTwdSum, s: S.TOT_TWD },
+        { v: "", s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL },
+        { v: "", s: S.TOT_LBL }
+      ]
+    });
+
+    if (settlements.length) {
+      detailRows.push({
+        height: 22,
+        cells: [
+          { v: "還款總計", s: S.MUTE },
+          { v: "", s: S.MUTE },
+          { v: `${settlements.length} 筆`, s: S.MUTE },
+          { v: "（還款不計入旅費總支出）", s: S.MUTE },
+          { v: "", s: S.MUTE },
+          { f: `SUMIF(C2:C${lastDataRow},"還款",F2:F${lastDataRow})`, v: settleJpySum, s: S.JPY },
+          { f: `SUMIF(C2:C${lastDataRow},"還款",G2:G${lastDataRow})`, v: settleTwdSum, s: S.TWD }
+        ]
+      });
+    }
+
+    // --- Sheet 2: 分帳結算 ---
+    const settleRows = [
+      { height: 26, cells: [{ v: "旅程記帳總覽", s: S.SEC }, { v: "", s: S.SEC }, { v: "", s: S.SEC }, { v: "", s: S.SEC }] },
+      { cells: [{ v: "旅程名稱", s: S.HDR }, { v: (state.meta && state.meta.title) || "東京、八日間", s: S.TXT }, { v: "匯出日期", s: S.HDR }, { v: todayIso(), s: S.CTR }] },
+      { cells: [{ v: "換算匯率 (1 JPY → TWD)", s: S.HDR }, { v: rate, s: S.RATE }, { v: "記帳筆數", s: S.HDR }, { v: settlements.length ? `支出 ${expenses.length} 筆 · 還款 ${settlements.length} 筆` : `支出 ${expenses.length} 筆`, s: S.CTR }] },
+      { cells: [{ v: "旅費總支出 (JPY)", s: S.HDR }, { v: Math.round(total), s: S.TOT_JPY }, { v: "換算台幣 (TWD)", s: S.HDR }, { v: Math.round(total * rate), s: S.TOT_TWD }] },
+      { cells: [] },
+      { height: 26, cells: [{ v: "每人收支", s: S.SEC }, ...Array(7).fill({ v: "", s: S.SEC })] },
+      {
+        height: 25,
+        cells: ["成員", "已付 (JPY)", "應分攤 (JPY)", "已還 (JPY)", "已收 (JPY)", "淨額 (JPY)", "淨額 (TWD)", "結算狀態"].map((h) => ({ v: h, s: S.HDR }))
+      },
+      ...balances.map((b) => {
+        const net = Math.sign(b.net) * Math.round(Math.abs(b.net));
+        const netStyle = net > 0 ? S.POS : net < 0 ? S.NEG : S.JPY;
+        const status = net > 0 ? `應收 ¥${net.toLocaleString("en-US")}` : net < 0 ? `應付 ¥${(-net).toLocaleString("en-US")}` : "已平衡";
+        return {
+          cells: [
+            { v: b.name, s: S.TXT },
+            { v: Math.round(b.paid), s: S.JPY },
+            { v: Math.round(b.share), s: S.JPY },
+            { v: Math.round(b.sent), s: S.JPY },
+            { v: Math.round(b.received), s: S.JPY },
+            { v: net, s: netStyle },
+            { v: Math.round(net * rate), s: S.TWD },
+            { v: status, s: S.CTR }
+          ]
+        };
+      }),
+      {
+        height: 24,
+        cells: [
+          { v: "合計", s: S.TOT_LBL },
+          { v: Math.round(balances.reduce((s, b) => s + b.paid, 0)), s: S.TOT_JPY },
+          { v: Math.round(balances.reduce((s, b) => s + b.share, 0)), s: S.TOT_JPY },
+          { v: Math.round(balances.reduce((s, b) => s + b.sent, 0)), s: S.TOT_JPY },
+          { v: Math.round(balances.reduce((s, b) => s + b.received, 0)), s: S.TOT_JPY },
+          { v: 0, s: S.TOT_JPY },
+          { v: 0, s: S.TOT_TWD },
+          { v: "", s: S.TOT_LBL }
+        ]
+      },
+      { cells: [] },
+      { height: 26, cells: [{ v: "結算建議（最少轉帳次數）", s: S.SEC }, { v: "", s: S.SEC }, { v: "", s: S.SEC }, { v: "", s: S.SEC }] },
+      {
+        height: 25,
+        cells: ["付款人", "收款人", "金額 (JPY)", "換算台幣 (TWD)"].map((h) => ({ v: h, s: S.HDR }))
+      },
+      ...(transfers.length
+        ? transfers.map((t) => ({
+            cells: [
+              { v: t.from, s: S.CTR },
+              { v: t.to, s: S.CTR },
+              { v: Math.round(t.jpy), s: S.JPY },
+              { v: Math.round(t.jpy * rate), s: S.TWD }
+            ]
+          }))
+        : [{ cells: [{ v: "目前帳目已平衡，不需要互相轉帳。", s: S.MUTE }] }])
+    ];
+
+    // --- Sheet 3: 花費統計 ---
+    const byCat = new Map();
+    const byDate = new Map();
+    const byMethod = new Map();
+    const byTag = new Map();
+    let statTotal = 0;
+
+    expenses.forEach((e) => {
+      const v = entryJpy(e);
+      const twd = entryTwd(e);
+      statTotal += v;
+      const add = (map, key) => {
+        const cur = map.get(key) || { count: 0, jpy: 0, twd: 0 };
+        cur.count += 1;
+        cur.jpy += v;
+        cur.twd += twd;
+        map.set(key, cur);
+      };
+      add(byCat, e.category || "其他");
+      add(byDate, e.date || "未指定");
+      add(byMethod, e.method || "其他");
+      normalizeTagList(e.tags).forEach((t) => add(byTag, `#${t}`));
+    });
+
+    const catList = [...byCat.entries()].sort((a, b) => b[1].jpy - a[1].jpy);
+    const dateList = [...byDate.entries()].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    const methodList = [...byMethod.entries()].sort((a, b) => b[1].jpy - a[1].jpy);
+    const tagList = [...byTag.entries()].sort((a, b) => b[1].jpy - a[1].jpy);
+
+    const statsRows = [];
+    if (!expenses.length) {
+      statsRows.push({ cells: [{ v: "目前尚無支出紀錄可統計。", s: S.MUTE }] });
+    } else {
+      statsRows.push(
+        { height: 26, cells: [{ v: "依分類統計", s: S.SEC }, ...Array(4).fill({ v: "", s: S.SEC })] },
+        { height: 25, cells: ["分類", "筆數", "金額 (JPY)", "換算台幣 (TWD)", "佔比"].map((h) => ({ v: h, s: S.HDR })) },
+        ...catList.map(([label, d]) => ({
+          cells: [
+            { v: label, s: S.TXT },
+            { v: d.count, s: S.INT },
+            { v: Math.round(d.jpy), s: S.JPY },
+            { v: Math.round(d.twd), s: S.TWD },
+            { v: statTotal > 0 ? d.jpy / statTotal : 0, s: S.PCT }
+          ]
+        })),
+        {
+          height: 24,
+          cells: [
+            { v: "合計", s: S.TOT_LBL },
+            { v: expenses.length, s: S.TOT_INT },
+            { v: Math.round(statTotal), s: S.TOT_JPY },
+            { v: expenseTwdSum, s: S.TOT_TWD },
+            { v: 1, s: S.TOT_PCT }
+          ]
+        },
+        { cells: [] },
+        { height: 26, cells: [{ v: "依日期統計", s: S.SEC }, ...Array(4).fill({ v: "", s: S.SEC })] },
+        { height: 25, cells: ["日期", "行程天數", "筆數", "金額 (JPY)", "換算台幣 (TWD)"].map((h) => ({ v: h, s: S.HDR })) },
+        ...dateList.map(([date, d]) => {
+          const tripDay = getTripDayForDate(date);
+          return {
+            cells: [
+              { v: date, s: S.CTR },
+              { v: tripDay ? `DAY ${tripDay.id}` : "", s: S.CTR },
+              { v: d.count, s: S.INT },
+              { v: Math.round(d.jpy), s: S.JPY },
+              { v: Math.round(d.twd), s: S.TWD }
+            ]
+          };
+        }),
+        {
+          height: 24,
+          cells: [
+            { v: `日均（${dateList.length} 天）`, s: S.TOT_LBL },
+            { v: "", s: S.TOT_LBL },
+            { v: expenses.length, s: S.TOT_INT },
+            { v: Math.round(statTotal / Math.max(1, dateList.length)), s: S.TOT_JPY },
+            { v: Math.round(expenseTwdSum / Math.max(1, dateList.length)), s: S.TOT_TWD }
+          ]
+        },
+        { cells: [] },
+        { height: 26, cells: [{ v: "依付款方式統計", s: S.SEC }, ...Array(4).fill({ v: "", s: S.SEC })] },
+        { height: 25, cells: ["付款方式", "筆數", "金額 (JPY)", "換算台幣 (TWD)", "佔比"].map((h) => ({ v: h, s: S.HDR })) },
+        ...methodList.map(([label, d]) => ({
+          cells: [
+            { v: label, s: S.TXT },
+            { v: d.count, s: S.INT },
+            { v: Math.round(d.jpy), s: S.JPY },
+            { v: Math.round(d.twd), s: S.TWD },
+            { v: statTotal > 0 ? d.jpy / statTotal : 0, s: S.PCT }
+          ]
+        }))
+      );
+
+      if (tagList.length) {
+        statsRows.push(
+          { cells: [] },
+          { height: 26, cells: [{ v: "依標籤統計（一筆多標籤會分別計入）", s: S.SEC }, ...Array(4).fill({ v: "", s: S.SEC })] },
+          { height: 25, cells: ["標籤", "筆數", "金額 (JPY)", "換算台幣 (TWD)", "佔比"].map((h) => ({ v: h, s: S.HDR })) },
+          ...tagList.map(([label, d]) => ({
+            cells: [
+              { v: label, s: S.TXT },
+              { v: d.count, s: S.INT },
+              { v: Math.round(d.jpy), s: S.JPY },
+              { v: Math.round(d.twd), s: S.TWD },
+              { v: statTotal > 0 ? d.jpy / statTotal : 0, s: S.PCT }
+            ]
+          }))
+        );
+      }
+    }
+
+    const blob = buildXlsxBlob([
+      {
+        name: "記帳明細",
+        rows: detailRows,
+        freezeHeader: true,
+        autoFilter: `A1:O${lastDataRow}`,
+        minWidths: [12, 10, 8, 18, 11, 14, 15, 8, 14, 10, 16, 15, 11, 14, 22],
+        maxWidths: [14, 12, 10, 34, 14, 16, 16, 10, 16, 14, 26, 16, 14, 24, 42]
+      },
+      {
+        name: "分帳結算",
+        rows: settleRows,
+        minWidths: [20, 15, 15, 14, 14, 14, 15, 16]
+      },
+      {
+        name: "花費統計",
+        rows: statsRows,
+        minWidths: [18, 12, 15, 16, 11]
+      }
+    ]);
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `tokyo-ledger-${todayIso()}.xlsx`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`已匯出 Excel（${entries.length} 筆記帳，含結算與統計）`);
   }
 
   // ---------- Rendering: Cloud Sync Status ----------
@@ -5662,6 +6341,7 @@
       renderLedgerEntries();
     });
 
+    document.getElementById("ledgerExportXlsxBtn").addEventListener("click", exportLedgerXlsx);
     document.getElementById("ledgerExportCsvBtn").addEventListener("click", exportLedgerCsv);
 
     document.getElementById("ledgerMembers").addEventListener("click", (e) => {
