@@ -1975,9 +1975,7 @@
     const el = document.getElementById("converterPeek");
     if (!el) return;
     const rate = Number(state.meta.exchangeRate) || 0;
-    const jpy = Number(document.getElementById("jpyInput").value) || 0;
-    const twd = Number(document.getElementById("twdInput").value) || 0;
-    el.textContent = `1 JPY = ${rate} TWD · ${formatJpy(jpy)} ≈ NT$${Math.round(twd).toLocaleString("en-US")}`;
+    el.textContent = `1 JPY = ${rate} TWD`;
   }
 
   function syncConverterFromJpy() {
@@ -2035,7 +2033,7 @@
     if (peek) {
       const over = grandTotalJpy > cap;
       peek.innerHTML = `
-        <span>${formatJpy(grandTotalJpy)} / 上限 ${formatJpy(cap)} · <span class="${over ? "is-over" : ""}">${over ? `超出 ${formatJpy(grandTotalJpy - cap)}` : `${Math.round((grandTotalJpy / cap) * 100)}%`}</span></span>
+        <span>${formatTwd(grandTotalJpy)} / 上限 ${formatTwd(cap)} · <span class="${over ? "is-over" : ""}">${over ? `超出 ${formatTwd(grandTotalJpy - cap)}` : `${Math.round((grandTotalJpy / cap) * 100)}%`}</span></span>
         <span class="peek-bar${over ? " is-over" : ""}" aria-hidden="true"><span style="width: ${ratio}%"></span></span>`;
     }
 
