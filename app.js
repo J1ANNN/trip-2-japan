@@ -3407,7 +3407,6 @@
           <div class="ring-center tabular">
             <span class="ring-center-label">${isToday ? "今天花了" : "這天花了"}</span>
             <span class="ring-center-value">${formatJpy(total)}</span>
-            ${cap > 0 ? `<span class="ring-center-cap">/ ${formatJpy(cap)}${custom ? " 另設" : ""}</span>` : ""}
             ${centerSub}
           </div>
         </div>
