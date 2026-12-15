@@ -94,6 +94,7 @@
           </div>
         </div>
         <div class="share-banner-actions">
+          <button id="followSignInBtn" class="btn btn-primary btn-sm" type="button" hidden>登入保存我的勾選</button>
           <button id="saveSharedTripBtn" class="btn btn-primary btn-sm" type="button">另存成我的行程</button>
           <button id="exitSharedTripBtn" class="btn btn-secondary btn-sm" type="button">回到我的行程</button>
         </div>
@@ -128,6 +129,9 @@
               </g>
             </svg>
           </div>
+          <!-- Now / next stop: filled by app.js, hidden after the trip -->
+          <section id="nowCard" class="now-card" aria-label="現在與下一站" aria-live="polite" hidden></section>
+
           <p class="hero-subtitle" id="heroSubtitle" hidden>
             新宿 · 河口湖 · 淺草。黃敦健的首次東京冬日慢旅，帶著 Sony a7C II + Tamron 28-75mm，chill 漫步不排太滿。
           </p>
@@ -137,7 +141,7 @@
               <span class="metric-label">旅程天數</span>
               <span class="metric-value tabular">8 天 7 夜<span class="metric-sub" id="heroTravelers">1/6–9 四人團 · 1/9晚–13 兩人行</span></span>
             </button>
-            <button type="button" class="metric-item metric-item-btn" data-jump-tab="itinerary" aria-label="前往每日行程查看進度">
+            <button type="button" id="metricProgressItem" class="metric-item metric-item-btn" data-jump-tab="itinerary" aria-label="前往每日行程查看進度">
               <span class="metric-label">行程進度</span>
               <span class="metric-value tabular" id="metricProgress">0 / 34</span>
             </button>
@@ -145,7 +149,7 @@
               <span class="metric-label">支出</span>
               <span class="metric-value tabular" id="metricTotalSpend">¥0</span>
             </button>
-            <button type="button" class="metric-item metric-item-btn" data-jump-tab="checklist" aria-label="前往行前清單">
+            <button type="button" id="metricChecklistItem" class="metric-item metric-item-btn" data-jump-tab="checklist" aria-label="前往行前清單">
               <span class="metric-label">行前準備</span>
               <span class="metric-value tabular" id="metricChecklist">0%</span>
             </button>
@@ -202,13 +206,17 @@
 
           <article class="logistics-card">
             <div class="logistics-top">
-              <span class="logistics-kicker">下榻住宿（3 間・共 7 晚）</span>
+              <span class="logistics-kicker" id="hotelKicker">下榻住宿（3 間・共 7 晚）</span>
               <a id="hotelMapLink" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer">開啟地圖</a>
             </div>
+            <!-- One row per hotel, built from the itinerary's 「入住…」 stops -->
+            <ol id="hotelStays" class="stay-list" aria-label="每晚住哪裡" hidden></ol>
+            <div id="hotelLegacy">
             <p class="logistics-main" id="hotelName">新宿 NUTS · 河口湖 HAOSTAY · 淺草 Mi-HOTEL</p>
             <div class="logistics-detail">
               <span id="hotelAddress">1/6–7 新宿 NUTS 酒店（已確認）｜1/8 河口湖 HAOSTAY（大池公園一帶，分館未確認）</span>
               <span id="hotelCheckIn">1/9–13 Mi-HOTEL ASAKUSA 浅草（已確認 4 晚 NT$9,735）· 台東區千束 1-15-5（與 LA・PACE 同棟）· TX 淺草站步行約 5 分</span>
+            </div>
             </div>
           </article>
         </div>

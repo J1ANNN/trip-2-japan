@@ -9,6 +9,12 @@
   const THEME_KEY = "trip2japan_theme_v1";
   const SHARE_META_KEY = "trip2japan_share_meta_v1";
   const BACKUP_KEY = "trip2japan_state_backup_v1";
+  // A companion who opened a cloud share link keeps following it (also from the home screen).
+  const FOLLOW_KEY = "trip2japan_follow_v1";
+  // A companion's own ticks on a followed trip, one entry per share link.
+  const FOLLOW_PROGRESS_PREFIX = "trip2japan_follow_progress_v1:";
+  // After the owner edits, wait this long before refreshing the shared copy.
+  const SHARE_REPUBLISH_DELAY_MS = 4000;
 
   const CATEGORY_LABELS = {
     sight: "景點",
@@ -36,16 +42,29 @@
   let cloudInfo = { status: "local" };
 
   // Read-only shared link viewing state (never writes to localStorage or cloud)
-  let shareView = {
-    active: false,
-    loading: false,
-    source: "", // "cloud" | "hash"
-    shareId: "",
-    ownerName: "",
-    includeBudget: false,
-    updatedAt: null,
-    error: ""
-  };
+  function blankShareView() {
+    return {
+      active: false,
+      loading: false,
+      source: "", // "cloud" | "hash"
+      follow: false, // cloud links: itinerary follows the owner, ticks are the viewer's own
+      ownerUid: "",
+      shareId: "",
+      ownerName: "",
+      includeBudget: false,
+      updatedAt: null,
+      error: ""
+    };
+  }
+  let shareView = blankShareView();
+
+  // Follow mode: the owner's latest shared trip (without anyone's ticks) and the viewer's own ticks.
+  let followBase = null;
+  let followProgress = { stops: [], checks: [], updatedAt: 0 };
+  let followUser = null; // the signed-in viewer, as reported by cloud.js
+  let followCloudMerged = false; // the first cloud copy of the ticks has been merged
+  let unwatchShare = null;
+  let shareRepublishTimer = null;
   let lastGeneratedShareUrl = "";
   let lastGeneratedShareMode = ""; // "cloud" | "hash"
 
@@ -335,7 +354,11 @@
   // Persists locally, then hands the state to the optional Firebase layer
   // (cloud.js). skipCloud is used when the change itself came from the cloud.
   function saveState(options = {}) {
-    if (shareView.active) return;
+    if (shareView.active) {
+      // On a followed trip only the viewer's own ticks are kept, never the trip itself.
+      if (isFollowing()) saveFollowProgress();
+      return;
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (err) {
@@ -344,6 +367,7 @@
     if (!options.skipCloud && window.TripCloud && typeof window.TripCloud.push === "function") {
       window.TripCloud.push(state);
     }
+    if (!options.skipCloud) scheduleShareRepublish();
   }
 
   function escapeHtml(value) {
@@ -638,6 +662,237 @@
     el.hidden = false;
   }
 
+  // ---------- Where they sleep: one row per hotel, from the itinerary's 「入住…」 stops ----------
+
+  function isCheckInStop(stop) {
+    return stop && stop.category === "stay" && /^\s*入住/.test(stop.title || "");
+  }
+
+  function shortDate(day) {
+    const m = /^(\d{1,2}\/\d{1,2})/.exec(String((day && day.date) || ""));
+    return m ? m[1] : `DAY ${day ? day.id : ""}`;
+  }
+
+  // Each check-in stop covers its own night up to the night before the next check-in.
+  // The last one ends before the final day when that day checks out (the flight home).
+  function getStays() {
+    const days = state.days || [];
+    const checkIns = [];
+    days.forEach((day, idx) => {
+      const stop = (day.stops || []).find(isCheckInStop);
+      if (stop) checkIns.push({ idx, day, stop });
+    });
+    const lastDay = days[days.length - 1];
+    const lastDayLeaves = lastDay && (lastDay.stops || []).some((s) => /退房/.test(s.title || "")) && !(lastDay.stops || []).some(isCheckInStop);
+    return checkIns.map((entry, i) => {
+      const nextIdx = i + 1 < checkIns.length ? checkIns[i + 1].idx : lastDayLeaves ? days.length - 1 : days.length;
+      const nightDays = days.slice(entry.idx, Math.max(entry.idx + 1, nextIdx));
+      const note = String(entry.stop.note || "");
+      const address = (/地址[:：]\s*([^（(\n]+)/.exec(note) || [])[1];
+      const checkIn = (/入住\s*(\d{1,2}:\d{2})/.exec(note) || [])[1];
+      const checkOut = (/退房\s*(\d{1,2}:\d{2})/.exec(note) || [])[1];
+      const first = nightDays[0];
+      const last = nightDays[nightDays.length - 1];
+      return {
+        stopId: entry.stop.id,
+        dayIds: nightDays.map((d) => d.id),
+        firstDayId: first.id,
+        name: String(entry.stop.title || "").replace(/^\s*入住\s*/, ""),
+        dates: nightDays.length > 1 ? `${shortDate(first)}–${shortDate(last)}` : shortDate(first),
+        nights: nightDays.length,
+        place: (address || entry.stop.transit || "").trim(),
+        checkIn,
+        checkOut,
+        unconfirmed: /未確認/.test(note),
+        mapQuery: stopPlaceQuery(entry.stop)
+      };
+    });
+  }
+
+  function getStayForDay(dayId) {
+    return getStays().find((stay) => stay.dayIds.includes(dayId)) || null;
+  }
+
+  function mapSearchUrl(query) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  }
+
+  function renderStays() {
+    const list = document.getElementById("hotelStays");
+    const legacy = document.getElementById("hotelLegacy");
+    const mapLink = document.getElementById("hotelMapLink");
+    const kicker = document.getElementById("hotelKicker");
+    if (!list) return;
+    const stays = getStays();
+    if (!stays.length) {
+      list.hidden = true;
+      if (legacy) legacy.hidden = false;
+      if (mapLink) mapLink.hidden = false;
+      return;
+    }
+    list.hidden = false;
+    if (legacy) legacy.hidden = true;
+    if (mapLink) mapLink.hidden = true;
+    const totalNights = stays.reduce((sum, stay) => sum + stay.nights, 0);
+    if (kicker) kicker.textContent = `下榻住宿（${stays.length} 間・共 ${totalNights} 晚）`;
+    list.innerHTML = stays
+      .map((stay) => {
+        const times = [stay.checkIn ? `入住 ${stay.checkIn}` : "", stay.checkOut ? `退房 ${stay.checkOut}` : ""]
+          .filter(Boolean)
+          .join(" · ");
+        return `
+          <li class="stay-row">
+            <div class="stay-when tabular">
+              <span class="stay-dates">${escapeHtml(stay.dates)}</span>
+              <span class="stay-nights">${stay.nights} 晚</span>
+            </div>
+            <div class="stay-body">
+              <p class="stay-name">${escapeHtml(stay.name)}${stay.unconfirmed ? '<span class="stay-flag">分館待確認</span>' : ""}</p>
+              ${
+                stay.place
+                  ? `<a class="stay-place" href="${mapSearchUrl(stay.mapQuery)}" target="_blank" rel="noopener noreferrer">${escapeHtml(stay.place)}</a>`
+                  : ""
+              }
+              ${times ? `<p class="stay-times tabular">${escapeHtml(times)}</p>` : ""}
+            </div>
+          </li>
+        `;
+      })
+      .join("");
+  }
+
+  // ---------- Now / next stop (top of the overview) ----------
+
+  function sortedStops(day) {
+    return [...((day && day.stops) || [])].sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+  }
+
+  // What matters right now: before the trip the first meeting point, during it the next stop.
+  function getNowInfo() {
+    const range = getTripDates();
+    if (!range || !state.days.length) return null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const DAY_MS = 86400000;
+    const offset = Math.round((today - range.first) / DAY_MS);
+    const totalDays = Math.round((range.last - range.first) / DAY_MS) + 1;
+    if (offset >= totalDays) return null;
+
+    // Before the trip, and on day 1 until the flight leaves: the outbound flight comes first.
+    const outbound = String((state.meta.flight && state.meta.flight.outbound) || "").trim();
+    const departAt = timeToMinutes((/(\d{1,2}:\d{2})/.exec(outbound) || [])[1]);
+    if (offset < 0 || (offset === 0 && outbound && departAt !== null && nowMinutes() < departAt)) {
+      const day = state.days[0];
+      const firstStop = sortedStops(day).find((s) => s.time) || sortedStops(day)[0];
+      const label = offset === 0 ? "今天出發" : offset === -1 ? "明天出發" : `還有 ${-offset} 天出發`;
+      if (!outbound) {
+        if (!firstStop) return null;
+        return { kind: "before", label, day, stop: firstStop, when: `${shortDate(day)} ${firstStop.time || ""}`.trim() };
+      }
+      const terminal = /TPE\s*T(\d)/i.exec(outbound);
+      return {
+        kind: "flight",
+        label,
+        day,
+        stop: firstStop,
+        flightText: outbound.replace(/^\d{1,2}\/\d{1,2}\s*/, ""),
+        when: shortDate(day),
+        airportQuery: terminal ? `Taoyuan International Airport Terminal ${terminal[1]}` : ""
+      };
+    }
+
+    const day = state.days.find((d) => d.id === getTodayTripDayId());
+    if (!day) return null;
+    const now = nowMinutes();
+    const ordered = sortedStops(day);
+    const next = getNextStop(day);
+    const current = [...ordered].reverse().find((s) => {
+      const t = timeToMinutes(s.time);
+      return t !== null && t <= now && (!next || s.id !== next.id);
+    });
+    const stay = getStayForDay(day.id);
+    if (next) {
+      return {
+        kind: "next",
+        label: "下一站",
+        day,
+        stop: next,
+        when: next.time || "",
+        until: formatUntil(timeToMinutes(next.time) - now),
+        current: current && !current.done ? current : null,
+        stay
+      };
+    }
+    const tomorrow = state.days[state.days.indexOf(day) + 1];
+    const first = tomorrow ? sortedStops(tomorrow).find((s) => s.time) || sortedStops(tomorrow)[0] : null;
+    return {
+      kind: "done-today",
+      label: first ? "明天第一站" : "今天是最後一天",
+      day: first ? tomorrow : day,
+      stop: first,
+      when: first ? `${shortDate(tomorrow)} ${first.time || ""}`.trim() : "",
+      stay
+    };
+  }
+
+  function renderNowCard() {
+    const card = document.getElementById("nowCard");
+    if (!card) return;
+    const info = getNowInfo();
+    if (!info) {
+      card.hidden = true;
+      card.innerHTML = "";
+      delete card.dataset.key;
+      return;
+    }
+    const stop = info.stop;
+    const key = JSON.stringify([info.kind, info.label, info.flightText, stop && stop.id, stop && stop.title, stop && stop.transit, info.until, info.current && info.current.id, info.stay && info.stay.name]);
+    if (card.dataset.key === key && !card.hidden) return;
+    card.dataset.key = key;
+    card.hidden = false;
+    if (info.kind === "flight") {
+      const airportUrl = info.airportQuery
+        ? `https://www.google.com/maps/dir/?${new URLSearchParams({ api: "1", destination: info.airportQuery, travelmode: "transit" })}`
+        : "";
+      card.innerHTML = `
+        <div class="now-head"><span class="now-label">${escapeHtml(info.label)}</span></div>
+        <p class="now-title"><span class="now-time tabular">${escapeHtml(info.when)}</span>${escapeHtml(info.flightText)}</p>
+        ${stop ? `<p class="now-line"><span class="now-tag">落地後</span>${escapeHtml(stop.transit || stop.title)}</p>` : ""}
+        <div class="now-actions">
+          ${airportUrl ? `<a class="btn btn-primary btn-sm" href="${airportUrl}" target="_blank" rel="noopener noreferrer">導航到機場</a>` : ""}
+          <button type="button" class="btn btn-secondary btn-sm" data-now-day="${info.day.id}"${stop ? ` data-now-stop="${escapeHtml(stop.id)}"` : ""}>看第一天行程</button>
+        </div>
+      `;
+      return;
+    }
+    const lines = [];
+    if (stop && stop.transit) lines.push(`<p class="now-how"><span class="now-tag">怎麼去</span>${escapeHtml(stop.transit)}</p>`);
+    if (info.current) lines.push(`<p class="now-line"><span class="now-tag">現在</span>${escapeHtml(info.current.title)}</p>`);
+    if (info.stay && info.kind !== "before") {
+      lines.push(`<p class="now-line"><span class="now-tag">今晚住</span>${escapeHtml(info.stay.name)}</p>`);
+    }
+    card.innerHTML = `
+      <div class="now-head">
+        <span class="now-label">${escapeHtml(info.label)}</span>
+        ${info.until ? `<span class="now-until tabular">${escapeHtml(info.until)}</span>` : ""}
+      </div>
+      ${
+        stop
+          ? `<p class="now-title"><span class="now-time tabular">${escapeHtml(info.when)}</span>${escapeHtml(stop.title)}</p>`
+          : `<p class="now-title">今天的行程都走完了</p>`
+      }
+      ${lines.join("")}
+      ${
+        stop
+          ? `<div class="now-actions">
+              <a class="btn btn-primary btn-sm" href="${directionsUrl(null, stop)}" target="_blank" rel="noopener noreferrer">導航過去</a>
+              <button type="button" class="btn btn-secondary btn-sm" data-now-day="${info.day.id}" data-now-stop="${escapeHtml(stop.id)}">看這天行程</button>
+            </div>`
+          : ""
+      }
+    `;
+  }
+
   function renderOverview() {
     const { meta } = state;
     document.getElementById("heroDateRange").textContent = meta.dateRange;
@@ -657,6 +912,8 @@
       `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
         meta.hotel.mapQuery || `${meta.hotel.name} ${meta.hotel.address}`
       )}`;
+    renderStays();
+    renderNowCard();
 
     const allStops = state.days.flatMap((d) => d.stops);
     const doneStops = allStops.filter((s) => s.done).length;
@@ -765,12 +1022,15 @@
       .filter(([, text]) => text)
       .map(([label, text]) => `<li class="day-tip"><span class="day-tip-label">${label}</span>${escapeHtml(text)}</li>`);
 
+    // A plain shared copy shows neither the owner's ticks nor their cost estimates.
+    const showDone = !shareView.active || isFollowing();
     const facts = [
-      `<span class="day-fact">完成 <strong class="tabular">${doneCount}/${day.stops.length}</strong></span>`,
-      dayCost > 0
+      showDone ? `<span class="day-fact">完成 <strong class="tabular">${doneCount}/${day.stops.length}</strong></span>` : "",
+      dayCost > 0 && !shareView.active
         ? `<span class="day-fact">預估 <strong class="tabular">${formatJpy(dayCost)}</strong> <span class="day-fact-sub tabular">約 ${formatTwd(dayCost)}</span></span>`
         : ""
     ].filter(Boolean);
+    const stay = getStayForDay(day.id);
 
     const filtered = isItinFiltered();
     const summary = day.summary || "";
@@ -784,6 +1044,7 @@
             ${isToday ? `<span class="day-today-badge">今天</span>` : ""}
           </div>
           <h3 class="day-banner-title">${escapeHtml(day.title)}</h3>
+          ${stay ? `<p class="day-stay"><span class="day-stay-label">今晚住</span>${escapeHtml(stay.name)}</p>` : ""}
           <div id="dayNext" class="day-next-slot" hidden></div>
           ${
             summary || tips.length
@@ -799,7 +1060,7 @@
               : ""
           }
           <div class="day-banner-footer">
-            <p class="day-facts">${facts.join("")}</p>
+            ${facts.length ? `<p class="day-facts">${facts.join("")}</p>` : `<span class="day-facts"></span>`}
             <div class="day-tools${itinToolsOpen ? " is-open" : ""}">
               <div id="dayToolsTray" class="day-tools-tray"${itinToolsOpen ? "" : " inert"}>
                 <button
@@ -4421,6 +4682,7 @@
 
   function buildShareSnapshot(srcState, includeBudget) {
     const copy = JSON.parse(JSON.stringify(srcState));
+    if (copy.meta) delete copy.meta.shareLink;
     if (!includeBudget) {
       copy.expenses = [];
       copy.ledger = { members: [{ id: "m1", name: "我" }], entries: [] };
@@ -4614,6 +4876,7 @@
     if (!banner) return;
     document.body.classList.toggle("is-share-view", shareView.active);
     document.body.classList.toggle("is-share-no-budget", isBudgetHiddenInShare());
+    document.body.classList.toggle("is-follow-view", isFollowing());
 
     if (!shareView.active) {
       banner.hidden = true;
@@ -4625,6 +4888,10 @@
     const titleEl = document.getElementById("shareBannerTitle");
     const metaEl = document.getElementById("shareBannerMeta");
     const saveBtn = document.getElementById("saveSharedTripBtn");
+    const signInBtn = document.getElementById("followSignInBtn");
+    const exitBtn = document.getElementById("exitSharedTripBtn");
+    if (signInBtn) signInBtn.hidden = true;
+    if (exitBtn) exitBtn.textContent = isFollowing() ? "不再跟隨" : "回到我的行程";
 
     if (shareView.loading) {
       badgeEl.textContent = "載入中";
@@ -4639,6 +4906,38 @@
       titleEl.textContent = shareView.error;
       metaEl.textContent = "你可以點右側按鈕回到自己的行程";
       saveBtn.hidden = true;
+      return;
+    }
+
+    if (isFollowing()) {
+      const owner = shareView.ownerName || "朋友";
+      const isOwner = Boolean(followUser && shareView.ownerUid && followUser.uid === shareView.ownerUid);
+      if (isOwner || new URLSearchParams(location.search).get("preview") === "1") {
+        // The owner looking at their own link: say so, and don't keep them following it.
+        if (isOwner && readFollow()?.shareId === shareView.shareId) {
+          writeFollow(null);
+          setManifestForShare("");
+        }
+        badgeEl.textContent = "預覽";
+        titleEl.textContent = "旅伴打開連結會看到這個畫面";
+        metaEl.textContent = "勾選在這裡不會改到你的行程 · 看完按「回到我的行程」";
+        saveBtn.hidden = true;
+        if (exitBtn) exitBtn.textContent = "回到我的行程";
+        return;
+      }
+      badgeEl.textContent = "跟著行程";
+      titleEl.textContent = `${owner}的行程`;
+      const followParts = [`${owner}改行程後，這裡會自動更新`];
+      if (shareView.updatedAt) followParts.push(`更新於 ${formatShareTime(shareView.updatedAt)}`);
+      followParts.push(
+        followUser
+          ? `你的勾選存在 ${followUser.displayName || followUser.email || "你的 Google 帳號"}`
+          : "你的勾選目前只存在這台裝置"
+      );
+      metaEl.textContent = followParts.join(" · ");
+      saveBtn.hidden = true;
+      const canSignIn = !followUser && window.TripCloud && typeof window.TripCloud.signIn === "function";
+      if (signInBtn) signInBtn.hidden = !canSignIn;
       return;
     }
 
@@ -4657,7 +4956,7 @@
   }
 
   function renderShareModal() {
-    const meta = readShareMeta();
+    const meta = { ...readShareMeta(), ...(getActiveShareLink() || {}) };
     const ownerInput = document.getElementById("shareOwnerInput");
     const budgetToggle = document.getElementById("shareIncludeBudgetToggle");
     const linkBox = document.getElementById("shareLinkBox");
@@ -4675,18 +4974,20 @@
     }
     budgetToggle.checked = Boolean(meta.includeBudget);
 
-    const hasCloudShare = Boolean(meta.shareId);
-    const activeUrl = lastGeneratedShareUrl || (hasCloudShare ? buildShareUrl({ mode: "cloud", shareId: meta.shareId }) : "");
+    const activeLink = getActiveShareLink();
+    const hasCloudShare = Boolean(activeLink);
+    const activeUrl = lastGeneratedShareUrl || (hasCloudShare ? buildShareUrl({ mode: "cloud", shareId: activeLink.shareId }) : "");
     const activeMode = lastGeneratedShareMode || (hasCloudShare ? "cloud" : "");
 
     if (activeUrl) {
       linkBox.hidden = false;
       urlInput.value = activeUrl;
-      previewLink.href = activeUrl;
+      previewLink.href = activeMode === "cloud" ? `${activeUrl}&preview=1` : activeUrl;
       modeBadge.textContent = activeMode === "cloud" ? "雲端短網址" : "免登入快照連結";
       const metaParts = [];
       if (meta.updatedAt) metaParts.push(`更新於 ${formatShareTime(meta.updatedAt)}`);
       metaParts.push(meta.includeBudget ? "含旅費記帳" : "不含記帳");
+      if (activeMode === "cloud") metaParts.push("你改行程後會自動更新");
       linkMeta.textContent = metaParts.join(" · ");
       nativeBtn.hidden = typeof navigator.share !== "function";
     } else {
@@ -4752,7 +5053,7 @@
 
     const ownerName = (ownerInput.value || "").trim().slice(0, 24) || "旅人";
     const includeBudget = Boolean(budgetToggle.checked);
-    const prevMeta = readShareMeta();
+    const prevMeta = { ...readShareMeta(), ...(getActiveShareLink() || {}) };
     const snapshot = buildShareSnapshot(state, includeBudget);
     const signedIn = Boolean(window.TripCloud && typeof window.TripCloud.isSignedIn === "function" && window.TripCloud.isSignedIn());
 
@@ -4776,6 +5077,11 @@
             includeBudget,
             updatedAt: res.updatedAt
           });
+          // Kept in the trip itself, so edits on any of the owner's signed-in devices refresh it.
+          state.meta.shareLink = { shareId: res.shareId, ownerName, includeBudget };
+          saveState();
+          clearTimeout(shareRepublishTimer); // just published; no need to send it again
+          shareRepublishTimer = null;
           lastGeneratedShareMode = "cloud";
           lastGeneratedShareUrl = buildShareUrl({ mode: "cloud", shareId: res.shareId });
           renderShareModal();
@@ -4816,7 +5122,7 @@
   }
 
   async function revokeShareLink() {
-    const meta = readShareMeta();
+    const meta = { ...readShareMeta(), ...(getActiveShareLink() || {}) };
     if (!meta.shareId) return;
     if (!confirm("確定要停用這條雲端分享連結嗎？原本的連結將會失效，朋友無法再打開。")) return;
     const revokeBtn = document.getElementById("shareRevokeBtn");
@@ -4826,6 +5132,12 @@
         await window.TripCloud.revokeShare(meta.shareId);
       }
       writeShareMeta({ ownerName: meta.ownerName || "", includeBudget: Boolean(meta.includeBudget) });
+      clearTimeout(shareRepublishTimer);
+      shareRepublishTimer = null;
+      if (state.meta.shareLink) {
+        delete state.meta.shareLink;
+        saveState();
+      }
       lastGeneratedShareUrl = "";
       lastGeneratedShareMode = "";
       renderShareModal();
@@ -4838,6 +5150,176 @@
     }
   }
 
+  // ---------- Follow mode: the trip follows the owner, the ticks are the viewer's ----------
+
+  function isFollowing() {
+    return shareView.active && shareView.follow && Boolean(shareView.shareId);
+  }
+
+  function readFollow() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(FOLLOW_KEY));
+      return saved && /^[a-z0-9_-]{6,32}$/i.test(saved.shareId || "") ? saved : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeFollow(next) {
+    try {
+      if (next) localStorage.setItem(FOLLOW_KEY, JSON.stringify(next));
+      else localStorage.removeItem(FOLLOW_KEY);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function cleanProgress(raw) {
+    const ids = (list) => (Array.isArray(list) ? [...new Set(list.filter((x) => typeof x === "string" && x))] : []);
+    return {
+      stops: ids(raw && raw.stops),
+      checks: ids(raw && raw.checks),
+      updatedAt: Number(raw && raw.updatedAt) || 0
+    };
+  }
+
+  function readFollowProgress(shareId) {
+    try {
+      return cleanProgress(JSON.parse(localStorage.getItem(FOLLOW_PROGRESS_PREFIX + shareId)));
+    } catch {
+      return cleanProgress(null);
+    }
+  }
+
+  function writeFollowProgress(shareId, progress) {
+    try {
+      localStorage.setItem(FOLLOW_PROGRESS_PREFIX + shareId, JSON.stringify(progress));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function sameProgress(a, b) {
+    const key = (p) => JSON.stringify([[...p.stops].sort(), [...p.checks].sort()]);
+    return key(a) === key(b);
+  }
+
+  // The shared trip with the viewer's own ticks in place of the owner's.
+  function withFollowProgress(base) {
+    const view = JSON.parse(JSON.stringify(base));
+    const stops = new Set(followProgress.stops);
+    const checks = new Set(followProgress.checks);
+    (view.days || []).forEach((day) => (day.stops || []).forEach((stop) => (stop.done = stops.has(stop.id))));
+    (view.checklist || []).forEach((item) => (item.done = checks.has(item.id)));
+    return view;
+  }
+
+  // Called through saveState() after a tick on a followed trip.
+  function saveFollowProgress() {
+    if (!isFollowing() || shareView.loading || shareView.error) return;
+    const next = cleanProgress({
+      stops: state.days.flatMap((d) => d.stops.filter((s) => s.done).map((s) => s.id)),
+      checks: state.checklist.filter((c) => c.done).map((c) => c.id),
+      updatedAt: Date.now()
+    });
+    // Keep ticks on stops the owner may bring back later; only this trip's ids are shown anyway.
+    const known = new Set(state.days.flatMap((d) => d.stops.map((s) => s.id)));
+    followProgress.stops.forEach((id) => {
+      if (!known.has(id) && !next.stops.includes(id)) next.stops.push(id);
+    });
+    followProgress = next;
+    writeFollowProgress(shareView.shareId, followProgress);
+    if (followUser && window.TripCloud && typeof window.TripCloud.pushFollow === "function") {
+      window.TripCloud.pushFollow(shareView.shareId, followProgress);
+    }
+  }
+
+  function redrawFollowView() {
+    if (!followBase) return;
+    state = withFollowProgress(followBase);
+    if (!state.days.some((d) => d.id === activeDayId)) activeDayId = state.days[0]?.id || 1;
+    renderAll();
+  }
+
+  // The ticks saved in the viewer's account arrived (null: none saved there yet).
+  function applyFollowCloudProgress(remote) {
+    if (!isFollowing()) return;
+    const remoteProgress = remote ? cleanProgress(remote) : null;
+    let next;
+    if (!followCloudMerged) {
+      // First contact: keep ticks made on this device before signing in, too.
+      followCloudMerged = true;
+      next = cleanProgress({
+        stops: [...followProgress.stops, ...(remoteProgress ? remoteProgress.stops : [])],
+        checks: [...followProgress.checks, ...(remoteProgress ? remoteProgress.checks : [])],
+        updatedAt: Math.max(followProgress.updatedAt, remoteProgress ? remoteProgress.updatedAt : 0)
+      });
+      if (!remoteProgress || !sameProgress(next, remoteProgress)) {
+        if (next.stops.length || next.checks.length) window.TripCloud.pushFollow(shareView.shareId, next);
+      }
+    } else {
+      if (!remoteProgress) return;
+      next = remoteProgress;
+    }
+    const changed = !sameProgress(next, followProgress);
+    followProgress = next;
+    writeFollowProgress(shareView.shareId, followProgress);
+    if (changed) redrawFollowView();
+  }
+
+  // Points "add to home screen" at this share link, so the home-screen app opens the same trip.
+  function setManifestForShare(shareId) {
+    const link = document.querySelector('link[rel="manifest"]');
+    if (!link) return;
+    if (!link.dataset.defaultHref) link.dataset.defaultHref = link.getAttribute("href") || "manifest.json";
+    if (!shareId) {
+      link.setAttribute("href", link.dataset.defaultHref);
+      return;
+    }
+    const base = `${location.origin}${location.pathname}`;
+    const manifest = {
+      name: "東京、八日間 — 旅伴版",
+      short_name: "東京、八日間",
+      start_url: `${base}?share=${encodeURIComponent(shareId)}`,
+      scope: base.replace(/[^/]*$/, ""),
+      display: "standalone",
+      background_color: "#F7F4EE",
+      theme_color: "#F7F4EE",
+      icons: [
+        { src: new URL("assets/icon-180.png", base).href, sizes: "180x180", type: "image/png" },
+        { src: new URL("assets/icon-512.png", base).href, sizes: "512x512", type: "image/png" }
+      ]
+    };
+    link.setAttribute("href", `data:application/manifest+json,${encodeURIComponent(JSON.stringify(manifest))}`);
+  }
+
+  // A cloud share arrived (first load or a later update by its owner).
+  function applySharedTrip(data, { isUpdate = false } = {}) {
+    const parsed = normalizeState(JSON.parse(data.stateJson));
+    if (!parsed) {
+      if (isUpdate) return;
+      shareView.loading = false;
+      shareView.error = "這份分享資料格式無法讀取。";
+      renderShareBanner();
+      return;
+    }
+    const firstLoad = shareView.loading;
+    followBase = buildShareSnapshot(parsed, data.includeBudget);
+    shareView.loading = false;
+    shareView.ownerName = data.ownerName || "";
+    shareView.ownerUid = data.ownerUid || "";
+    shareView.includeBudget = Boolean(data.includeBudget);
+    shareView.updatedAt = data.updatedAt;
+    shareView.error = "";
+    state = shareView.follow ? withFollowProgress(followBase) : followBase;
+    if (!state.days.some((d) => d.id === activeDayId)) activeDayId = state.days[0]?.id || 1;
+    renderShareBanner();
+    if (isBudgetHiddenInShare() && activeView === "budget") activeView = "overview";
+    renderAll();
+    if (firstLoad) switchView(activeView, { freshScroll: true });
+    if (isUpdate) showToast(`${shareView.ownerName || "對方"}更新了行程`);
+  }
+
   async function loadCloudShareIntoView(shareId) {
     if (!shareView.active || shareView.shareId !== shareId) return;
     if (!window.TripCloud || typeof window.TripCloud.loadShare !== "function") return;
@@ -4847,27 +5329,24 @@
       if (!data || !data.stateJson) {
         shareView.loading = false;
         shareView.error = "找不到這份分享行程，可能已被建立者停用或連結有誤。";
+        if (readFollow()?.shareId === shareId) writeFollow(null);
         renderShareBanner();
         return;
       }
-      const parsed = normalizeState(JSON.parse(data.stateJson));
-      if (!parsed) {
-        shareView.loading = false;
-        shareView.error = "這份分享資料格式無法讀取。";
-        renderShareBanner();
-        return;
+      applySharedTrip(data);
+      if (shareView.error) return;
+      // Later edits by the owner show up on their own.
+      if (typeof window.TripCloud.watchShare === "function" && !unwatchShare) {
+        let lastStamp = data.updatedAt;
+        unwatchShare = window.TripCloud.watchShare(shareId, (next) => {
+          if (!shareView.active || shareView.shareId !== shareId) return;
+          if (!next || !next.stateJson) return;
+          if (next.updatedAt && next.updatedAt === lastStamp) return;
+          if (followBase && next.stateJson === JSON.stringify(followBase)) return;
+          lastStamp = next.updatedAt;
+          applySharedTrip(next, { isUpdate: true });
+        });
       }
-      state = buildShareSnapshot(parsed, data.includeBudget);
-      shareView.loading = false;
-      shareView.ownerName = data.ownerName || "";
-      shareView.includeBudget = Boolean(data.includeBudget);
-      shareView.updatedAt = data.updatedAt;
-      shareView.error = "";
-      if (!state.days.some((d) => d.id === activeDayId)) activeDayId = state.days[0]?.id || 1;
-      renderShareBanner();
-      if (isBudgetHiddenInShare() && activeView === "budget") activeView = "overview";
-      renderAll();
-      switchView(activeView, { freshScroll: true });
     } catch (err) {
       console.warn("Load cloud share failed:", err);
       shareView.loading = false;
@@ -4879,22 +5358,73 @@
     }
   }
 
+  function stopFollowing() {
+    if (unwatchShare) unwatchShare();
+    unwatchShare = null;
+    if (window.TripCloud && typeof window.TripCloud.stopFollow === "function") window.TripCloud.stopFollow();
+    followBase = null;
+    followProgress = cleanProgress(null);
+    followCloudMerged = false;
+    writeFollow(null);
+    setManifestForShare("");
+  }
+
+  // ---------- Owner: keep the shared copy in step with the trip ----------
+
+  function getActiveShareLink() {
+    const link = state.meta && state.meta.shareLink;
+    if (link && link.shareId) return link;
+    const meta = readShareMeta();
+    return meta.shareId ? meta : null;
+  }
+
+  function scheduleShareRepublish() {
+    if (shareView.active) return;
+    clearTimeout(shareRepublishTimer);
+    shareRepublishTimer = null;
+    const link = getActiveShareLink();
+    const cloud = window.TripCloud;
+    if (!link || !cloud || typeof cloud.publishShare !== "function" || !cloud.isSignedIn()) return;
+    shareRepublishTimer = setTimeout(async () => {
+      shareRepublishTimer = null;
+      const current = getActiveShareLink();
+      if (!current || shareView.active || !window.TripCloud.isSignedIn()) return;
+      try {
+        const res = await window.TripCloud.publishShare({
+          stateJson: JSON.stringify(buildShareSnapshot(state, current.includeBudget)),
+          ownerName: current.ownerName || "",
+          includeBudget: Boolean(current.includeBudget),
+          existingShareId: current.shareId
+        });
+        writeShareMeta({ ...readShareMeta(), shareId: res.shareId, updatedAt: res.updatedAt });
+      } catch (err) {
+        console.warn("Auto share update failed:", err);
+      }
+    }, SHARE_REPUBLISH_DELAY_MS);
+  }
+
   async function initIncomingShare() {
     const params = new URLSearchParams(location.search);
-    const cloudShareId = (params.get("share") || "").trim();
     const hashMatch = /^#share=(.+)$/.exec(location.hash || "");
+    // A link opened before keeps opening, also from the home screen.
+    const remembered = !hashMatch ? readFollow() : null;
+    const cloudShareId = (params.get("share") || "").trim() || (remembered ? remembered.shareId : "");
 
     if (cloudShareId) {
       shareView = {
+        ...blankShareView(),
         active: true,
         loading: true,
         source: "cloud",
-        shareId: cloudShareId,
-        ownerName: "",
-        includeBudget: false,
-        updatedAt: null,
-        error: ""
+        follow: true,
+        shareId: cloudShareId
       };
+      followProgress = readFollowProgress(cloudShareId);
+      // The owner's own preview (from the share sheet) shows the companion view without sticking.
+      if (params.get("preview") !== "1") {
+        writeFollow({ shareId: cloudShareId, since: (remembered && remembered.since) || Date.now() });
+        setManifestForShare(cloudShareId);
+      }
       // Hold neutral sanitized default in memory until cloud snapshot arrives
       state = buildShareSnapshot(cloneDefault(), false);
       renderShareBanner();
@@ -4906,14 +5436,11 @@
 
     if (hashMatch) {
       shareView = {
+        ...blankShareView(),
         active: true,
         loading: true,
         source: "hash",
-        shareId: "",
-        ownerName: "",
-        includeBudget: false,
-        updatedAt: null,
-        error: ""
+        shareId: ""
       };
       state = buildShareSnapshot(cloneDefault(), false);
       renderShareBanner();
@@ -4980,22 +5507,15 @@
     }
 
     const copied = JSON.parse(JSON.stringify(state));
+    if (copied.meta) delete copied.meta.shareLink;
     if (!shareView.includeBudget) {
       copied.meta.budgetCapJpy = window.DEFAULT_TRIP_DATA.meta.budgetCapJpy;
       copied.expenses = [];
       copied.ledger = JSON.parse(JSON.stringify(window.DEFAULT_TRIP_DATA.ledger));
     }
 
-    shareView = {
-      active: false,
-      loading: false,
-      source: "",
-      shareId: "",
-      ownerName: "",
-      includeBudget: false,
-      updatedAt: null,
-      error: ""
-    };
+    stopFollowing();
+    shareView = blankShareView();
     clearShareUrl();
     state = normalizeState(copied) || cloneDefault();
     if (!state.days.some((d) => d.id === activeDayId)) activeDayId = state.days[0]?.id || 1;
@@ -5011,16 +5531,12 @@
 
   function exitShareView() {
     if (!shareView.active) return;
-    shareView = {
-      active: false,
-      loading: false,
-      source: "",
-      shareId: "",
-      ownerName: "",
-      includeBudget: false,
-      updatedAt: null,
-      error: ""
-    };
+    const isPreview =
+      new URLSearchParams(location.search).get("preview") === "1" ||
+      Boolean(followUser && shareView.ownerUid && followUser.uid === shareView.ownerUid);
+    if (isFollowing() && !isPreview && !confirm("不再跟著這份行程？之後要再看，重新打開對方給你的連結就好，你的勾選會保留。")) return;
+    stopFollowing();
+    shareView = blankShareView();
     clearShareUrl();
     state = loadState();
     if (!state.days.some((d) => d.id === activeDayId)) activeDayId = state.days[0]?.id || 1;
@@ -5821,9 +6337,22 @@
     // Keep "下一站" current while the itinerary is open, and when the app comes back to the front
     setInterval(() => {
       if (activeView === "itinerary" && !document.hidden) updateNextStopUi();
+      if (activeView === "overview" && !document.hidden) renderNowCard();
     }, 30000);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && activeView === "itinerary") updateNextStopUi();
+      if (!document.hidden && activeView === "overview") renderNowCard();
+    });
+
+    // The now / next card: open that day on the stop.
+    document.getElementById("nowCard")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-now-day]");
+      if (!btn) return;
+      const dayId = Number(btn.dataset.nowDay);
+      const stopId = btn.dataset.nowStop;
+      setActiveDay(dayId, { scroll: false });
+      navigateTo("itinerary", { force: true });
+      if (stopId) requestAnimationFrame(() => scrollToStop(stopId, "auto"));
     });
 
     let resizeTimer = null;
@@ -5904,7 +6433,7 @@
         const day = getActiveDay();
 
         if (action === "toggle-stop") {
-          if (shareView.active) {
+          if (shareView.active && !isFollowing()) {
             showToast("唯讀分享模式無法修改，可先「另存成我的行程」");
             return;
           }
@@ -6231,12 +6760,13 @@
     document.getElementById("checklistGrid").addEventListener("click", (e) => {
       const target = e.target.closest("[data-action]");
       if (!target) return;
-      if (shareView.active) {
+      const action = target.dataset.action;
+      const id = target.dataset.checkId;
+      // On a followed trip the viewer may tick items (saved as their own); nothing else changes.
+      if (shareView.active && !(isFollowing() && action === "toggle-check")) {
         showToast("唯讀分享模式無法修改，可先「另存成我的行程」");
         return;
       }
-      const action = target.dataset.action;
-      const id = target.dataset.checkId;
 
       if (action === "toggle-check") {
         const item = state.checklist.find((c) => c.id === id);
@@ -6748,6 +7278,9 @@
     });
     document.getElementById("saveSharedTripBtn").addEventListener("click", saveSharedCopyToLocal);
     document.getElementById("exitSharedTripBtn").addEventListener("click", exitShareView);
+    document.getElementById("followSignInBtn")?.addEventListener("click", () => {
+      if (window.TripCloud && typeof window.TripCloud.signIn === "function") window.TripCloud.signIn();
+    });
 
     // Cloud Sync (Firebase) — the actual work lives in cloud.js
     document.getElementById("cloudBtn").addEventListener("click", () => {
@@ -6872,9 +7405,24 @@
     isShareView() {
       return shareView.active;
     },
+    // Follow mode: which share the viewer follows (cloud.js syncs their ticks under it).
+    getFollowShareId() {
+      return isFollowing() ? shareView.shareId : "";
+    },
+    // The viewer signed in or out while following a share.
+    onFollowAuth(user) {
+      followUser = user || null;
+      if (!followUser) followCloudMerged = false;
+      renderShareBanner();
+    },
+    // Their ticks for the followed share, from their account (null: nothing saved yet).
+    applyFollowProgress(remote) {
+      applyFollowCloudProgress(remote);
+    },
     onCloudReady() {
       if (shareView.active && shareView.source === "cloud" && shareView.shareId) {
         loadCloudShareIntoView(shareView.shareId);
+        renderShareBanner(); // the sign-in button needs cloud.js
       }
     },
     // Replace the whole state with one that came from the cloud.
