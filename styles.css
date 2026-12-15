@@ -3965,9 +3965,18 @@ body {
 
 .ledger-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 32px;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 20px;
   align-items: start;
+}
+
+.ledger-grid > .ledger-card.lt {
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+.ledger-grid {
+  margin-bottom: 20px;
 }
 
 .ledger-form {
@@ -4282,8 +4291,6 @@ body {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  padding-left: 32px;
-  border-left: 1px solid var(--border-hairline);
 }
 
 .ledger-block-title {
@@ -4626,12 +4633,6 @@ body {
     grid-template-columns: 1fr;
   }
 
-  .ledger-side {
-    padding-left: 0;
-    border-left: none;
-    padding-top: 24px;
-    border-top: 1px solid var(--border-hairline);
-  }
 }
 
 @media (max-width: 768px) {

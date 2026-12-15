@@ -425,6 +425,7 @@
 
       <div class="container budget-app-body">
         <!-- Travel Ledger: actual spending + split -->
+        <div class="ledger-grid">
         <div id="ledgerCard" class="ledger-card lt">
           <div class="lt-summary">
             <div class="lt-total">
@@ -448,7 +449,7 @@
             <button type="button" class="lt-dot" data-slide="1" aria-label="整趟旅程分類"></button>
           </div>
 
-          <div class="ledger-grid">
+          <div class="ledger-body">
             <div class="ledger-main">
               <div class="ledger-list-head">
                 <h4 class="ledger-block-title">明細</h4>
@@ -471,29 +472,6 @@
               <div id="ledgerEntries" class="ledger-entries"></div>
             </div>
 
-            <aside class="ledger-side" aria-label="分帳結算">
-              <div class="ledger-block">
-                <h4 class="ledger-block-title">結算建議<span class="ledger-block-hint">還錢後點「已還」</span></h4>
-                <div id="ledgerSettlement"></div>
-                <button id="ledgerAddSettleBtn" class="btn btn-ghost ledger-add-settle" type="button">＋ 記錄一筆還款</button>
-              </div>
-              <div class="ledger-block">
-                <h4 class="ledger-block-title">每人收支</h4>
-                <div id="ledgerBalances"></div>
-              </div>
-              <div class="ledger-block">
-                <h4 class="ledger-block-title">花費分析</h4>
-                <div id="ledgerStats"></div>
-              </div>
-              <div class="ledger-block">
-                <h4 class="ledger-block-title">成員<span class="ledger-block-hint">點名字可改名</span></h4>
-                <div id="ledgerMembers" class="ledger-members"></div>
-                <form id="ledgerMemberForm" class="ledger-member-form">
-                  <input id="ledgerMemberInput" class="input-field" type="text" maxlength="12" placeholder="新增成員" aria-label="新增成員名稱" required />
-                  <button class="btn btn-secondary" type="submit">新增</button>
-                </form>
-              </div>
-            </aside>
           </div>
 
           <div id="ledgerExportBar" class="ledger-footer is-empty">
@@ -517,6 +495,30 @@
               </svg>
             </button>
           </div>
+        </div>
+            <aside class="ledger-card lt ledger-side" aria-label="分帳結算">
+              <div class="ledger-block">
+                <h4 class="ledger-block-title">結算建議<span class="ledger-block-hint">還錢後點「已還」</span></h4>
+                <div id="ledgerSettlement"></div>
+                <button id="ledgerAddSettleBtn" class="btn btn-ghost ledger-add-settle" type="button">＋ 記錄一筆還款</button>
+              </div>
+              <div class="ledger-block">
+                <h4 class="ledger-block-title">每人收支</h4>
+                <div id="ledgerBalances"></div>
+              </div>
+              <div class="ledger-block">
+                <h4 class="ledger-block-title">花費分析</h4>
+                <div id="ledgerStats"></div>
+              </div>
+              <div class="ledger-block">
+                <h4 class="ledger-block-title">成員<span class="ledger-block-hint">點名字可改名</span></h4>
+                <div id="ledgerMembers" class="ledger-members"></div>
+                <form id="ledgerMemberForm" class="ledger-member-form">
+                  <input id="ledgerMemberInput" class="input-field" type="text" maxlength="12" placeholder="新增成員" aria-label="新增成員名稱" required />
+                  <button class="btn btn-secondary" type="submit">新增</button>
+                </form>
+              </div>
+            </aside>
         </div>
       </div>
     </section>

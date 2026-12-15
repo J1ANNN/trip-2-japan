@@ -3136,10 +3136,14 @@
       }
       renderEntryStamp(entry);
     } else {
-      ledgerSplit.ledgerForm = null; // a new expense starts split among everyone
+      ledgerSplit.ledgerForm = null;
       resetLedgerForm();
       setSheetKind(kind);
       renderEntryForm(form);
+      // A new expense starts as personal (only the payer); tap 全員 or names to split
+      ledgerSplit.ledgerForm = new Set([form.elements.paidBy.value]);
+      renderSplitChips(form);
+      updateSplitHint(form);
       if (kind === "settle") {
         form.querySelector("[data-settle-from]").value = from || (members[1] || members[0]).id;
         form.elements.to.value = to || members[0].id;
