@@ -4374,15 +4374,27 @@ body {
 }
 
 .ledger-add-settle {
-  margin-top: 4px;
-  padding-left: 0;
-  font-size: 13px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  cursor: pointer;
 }
 
 .ledger-add-settle:hover {
-  background: none;
+  color: var(--text-primary);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.balance-idle {
+  padding-top: 8px;
+  font-size: 12px;
+  color: var(--text-tertiary);
 }
 
 /* Spending breakdown (花費分析): one series per group, direct labels */
@@ -4493,11 +4505,11 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 9px 0;
+  padding: 7px 0;
   border-bottom: 1px solid var(--border-hairline);
 }
 
-.balance-row:last-child {
+.balance-row:last-of-type {
   border-bottom: none;
 }
 
@@ -9957,4 +9969,103 @@ body.is-share-view:not(.is-follow-view) [data-action="toggle-stop"] {
 body.is-follow-view [data-action="toggle-stop"],
 body.is-follow-view [data-action="toggle-check"] {
   cursor: pointer;
+
+/* ==========================================================================
+   Itinerary — minimal stop card: quiet text actions, no button chrome.
+   Animations (transit lane, notes expand, done collapse) are untouched.
+   ========================================================================== */
+#itinerary .stop-kicker {
+  gap: 8px;
+}
+
+#itinerary .stop-cat {
+  font-size: 11.5px;
+}
+
+#itinerary .stop-notes {
+  margin: 0;
+}
+
+#itinerary .stop-notes-toggle {
+  min-height: 24px;
+  font-size: 12px;
+}
+
+#itinerary .stop-transit {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+#itinerary .stop-foot {
+  margin-top: 6px;
+  gap: 4px 8px;
+}
+
+#itinerary .stop-cost,
+#itinerary .stop-map-link,
+#itinerary .stop-edit-btn {
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+#itinerary .stop-cost {
+  padding: 2px 0;
+}
+
+#itinerary .stop-cost-jpy {
+  font-size: 15px;
+}
+
+#itinerary .stop-cost-twd {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+/* Empty cost only shows on the selected stop */
+#itinerary .stop-cost.is-empty {
+  padding: 2px 0;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s var(--ease-apple);
+}
+
+#itinerary .timeline-item.is-selected .stop-cost.is-empty,
+#itinerary .stop-cost.is-empty:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#itinerary .stop-map-link {
+  height: 28px;
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+#itinerary .stop-map-link .nav-leg {
+  display: none;
+}
+
+#itinerary .stop-edit-btn {
+  width: 28px;
+  height: 28px;
+}
+
+@media (hover: hover) {
+  #itinerary .stop-map-link:hover,
+  #itinerary .stop-edit-btn:hover {
+    color: var(--text-primary);
+    box-shadow: none !important;
+  }
+}
+
+#itinerary .stop-map-link:active,
+#itinerary .stop-edit-btn:active,
+#itinerary .stop-cost:active {
+  box-shadow: none !important;
+  opacity: 0.6;
 }

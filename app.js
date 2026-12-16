@@ -1328,7 +1328,7 @@
     return `
       <div class="stop-notes${open ? " is-open" : ""}">
         <button type="button" class="stop-notes-toggle" data-action="toggle-notes" data-stop-id="${escapeHtml(stopId)}" aria-expanded="${open}">
-          <span class="stop-notes-label">${open ? "收起備註" : `備註 ${lines.length} 則`}</span>
+          <span class="stop-notes-label">${open ? "收起備註" : `備註 ${lines.length}`}</span>
           <span class="stop-notes-chevron" aria-hidden="true"></span>
         </button>
         <div class="stop-notes-body">${list}</div>
@@ -1344,7 +1344,7 @@
     const btn = wrap.querySelector(".stop-notes-toggle");
     btn.setAttribute("aria-expanded", String(open));
     const count = wrap.querySelectorAll(".stop-bullets li").length;
-    btn.querySelector(".stop-notes-label").textContent = open ? "收起備註" : `備註 ${count} 則`;
+    btn.querySelector(".stop-notes-label").textContent = open ? "收起備註" : `備註 ${count}`;
   }
 
   // "地址：神宮前 4-24-14（…）" → the address part opens Google Maps
@@ -1511,7 +1511,7 @@
             cost > 0
               ? `<button type="button" class="stop-cost" data-action="edit-stop-cost" data-stop-id="${escapeHtml(stop.id)}" aria-label="修改預估花費 ${formatJpy(cost)}">
                   <span class="stop-cost-jpy tabular">${formatJpy(cost)}</span>
-                  <span class="stop-cost-twd tabular">約 ${formatTwd(cost)}</span>
+                  <span class="stop-cost-twd tabular">${formatTwd(cost)}</span>
                 </button>`
               : `<button type="button" class="stop-cost is-empty" data-action="edit-stop-cost" data-stop-id="${escapeHtml(stop.id)}">＋ 預估花費</button>`;
           const isSelected = stop.id === selectedStopId;
@@ -3140,15 +3140,21 @@
           </div>`
           )
           .join("")
-      : `<p class="ledger-muted">${state.ledger.entries.length ? "目前帳目已平衡，不需要互相轉帳。" : "記帳後會在這裡顯示誰該給誰多少。"}</p>`;
+      : `<p class="ledger-muted">${state.ledger.entries.length ? "已平衡，不需轉帳" : "記帳後會顯示誰該給誰多少"}</p>`;
 
-    // Per-member balances
-    document.getElementById("ledgerBalances").innerHTML = balances
+    // Per-member balances: members with no activity collapse into one line
+    const isIdle = (b) => b.paid < 0.5 && b.share < 0.5 && b.sent < 0.5 && b.received < 0.5;
+    const idle = balances.filter(isIdle);
+    const active = balances.filter((b) => !isIdle(b));
+    document.getElementById("ledgerBalances").innerHTML =
+      active
       .map((b) => {
         const net = Math.sign(b.net) * Math.round(Math.abs(b.net)); // round half away from zero, like the share
         const cls = net > 0 ? "is-plus" : net < 0 ? "is-minus" : "";
         const netText = net > 0 ? `應收 ${formatJpy(net)}` : net < 0 ? `應付 ${formatJpy(-net)}` : "已平衡";
-        const parts = [`已付 ${formatJpy(b.paid)}`, `分攤 ${formatJpy(b.share)}`];
+        const parts = [];
+        if (b.paid >= 0.5) parts.push(`付 ${formatJpy(b.paid)}`);
+        if (b.share >= 0.5) parts.push(`攤 ${formatJpy(b.share)}`);
         if (b.sent >= 0.5) parts.push(`已還 ${formatJpy(b.sent)}`);
         if (b.received >= 0.5) parts.push(`已收 ${formatJpy(b.received)}`);
         return `
@@ -3160,7 +3166,10 @@
             <span class="balance-net tabular ${cls}">${netText}</span>
           </div>`;
       })
-      .join("");
+      .join("") +
+      (idle.length
+        ? `<p class="balance-idle">${idle.map((b) => escapeHtml(b.name)).join("、")}${active.length ? "：尚無花費" : " 尚無花費"}</p>`
+        : "");
 
     renderLedgerStats();
     renderLedgerDayBudget();
