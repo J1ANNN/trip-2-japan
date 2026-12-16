@@ -10069,3 +10069,52 @@ body.is-follow-view [data-action="toggle-check"] {
   box-shadow: none !important;
   opacity: 0.6;
 }
+
+
+/* ==========================================================================
+   Itinerary — day tabs keep their button shape; days not selected fade back.
+   On phones the header hides the repeated area line.
+   ========================================================================== */
+#itinerary .day-pill {
+  opacity: 0.45;
+  transition: opacity 0.25s var(--ease-apple), transform 0.14s, box-shadow 0.25s;
+}
+
+#itinerary .day-pill.is-active {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  #itinerary .day-pill:not(.is-active):hover {
+    opacity: 0.75;
+  }
+}
+
+@media (max-width: 768px) {
+  /* The area line repeats the title; the title says enough */
+  #itinerary .day-banner-meta {
+    display: none;
+  }
+
+  .day-more:not(.is-expanded) .day-banner-summary {
+    -webkit-line-clamp: 1;
+  }
+
+  .day-more-btn {
+    color: var(--text-tertiary);
+    font-size: 12px;
+    font-weight: 500;
+  }
+}
+
+/* 導航: icon only */
+#itinerary .stop-map-link {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+
+#itinerary .stop-map-link svg {
+  width: 15px;
+  height: 15px;
+}

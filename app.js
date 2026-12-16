@@ -968,7 +968,7 @@
         const classes = ["day-pill", isActive ? "is-active" : "", isToday ? "is-today" : "", allDone ? "is-complete" : ""]
           .filter(Boolean)
           .join(" ");
-        const dateLabel = day.date ? escapeHtml(day.date) : "";
+        const dateLabel = day.date ? escapeHtml(String(day.date).replace(/\s*[（(][^)）]*[)）]/, "")) : "";
         return `
           <button
             class="${classes}"
@@ -1547,7 +1547,7 @@
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                         <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
                       </svg>
-                      <span>導航</span><span class="nav-leg tabular">${legText}</span>
+                      <span class="nav-leg tabular">${legText}</span>
                     </a>
                     <button
                       class="stop-edit-btn"
