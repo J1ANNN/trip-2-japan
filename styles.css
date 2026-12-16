@@ -4374,15 +4374,27 @@ body {
 }
 
 .ledger-add-settle {
-  margin-top: 4px;
-  padding-left: 0;
-  font-size: 13px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  cursor: pointer;
 }
 
 .ledger-add-settle:hover {
-  background: none;
+  color: var(--text-primary);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.balance-idle {
+  padding-top: 8px;
+  font-size: 12px;
+  color: var(--text-tertiary);
 }
 
 /* Spending breakdown (花費分析): one series per group, direct labels */
@@ -4493,11 +4505,11 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 9px 0;
+  padding: 7px 0;
   border-bottom: 1px solid var(--border-hairline);
 }
 
-.balance-row:last-child {
+.balance-row:last-of-type {
   border-bottom: none;
 }
 
