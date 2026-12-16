@@ -711,7 +711,7 @@
         const classes = ["day-pill", isActive ? "is-active" : "", isToday ? "is-today" : "", allDone ? "is-complete" : ""]
           .filter(Boolean)
           .join(" ");
-        const dateLabel = day.date ? escapeHtml(day.date) : "";
+        const dateLabel = day.date ? escapeHtml(String(day.date).replace(/\s*[（(][^)）]*[)）]/, "")) : "";
         return `
           <button
             class="${classes}"
