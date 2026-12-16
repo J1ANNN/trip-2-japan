@@ -1067,7 +1067,7 @@
     return `
       <div class="stop-notes${open ? " is-open" : ""}">
         <button type="button" class="stop-notes-toggle" data-action="toggle-notes" data-stop-id="${escapeHtml(stopId)}" aria-expanded="${open}">
-          <span class="stop-notes-label">${open ? "收起備註" : `備註 ${lines.length} 則`}</span>
+          <span class="stop-notes-label">${open ? "收起備註" : `備註 ${lines.length}`}</span>
           <span class="stop-notes-chevron" aria-hidden="true"></span>
         </button>
         <div class="stop-notes-body">${list}</div>
@@ -1083,7 +1083,7 @@
     const btn = wrap.querySelector(".stop-notes-toggle");
     btn.setAttribute("aria-expanded", String(open));
     const count = wrap.querySelectorAll(".stop-bullets li").length;
-    btn.querySelector(".stop-notes-label").textContent = open ? "收起備註" : `備註 ${count} 則`;
+    btn.querySelector(".stop-notes-label").textContent = open ? "收起備註" : `備註 ${count}`;
   }
 
   // "地址：神宮前 4-24-14（…）" → the address part opens Google Maps
@@ -1250,7 +1250,7 @@
             cost > 0
               ? `<button type="button" class="stop-cost" data-action="edit-stop-cost" data-stop-id="${escapeHtml(stop.id)}" aria-label="修改預估花費 ${formatJpy(cost)}">
                   <span class="stop-cost-jpy tabular">${formatJpy(cost)}</span>
-                  <span class="stop-cost-twd tabular">約 ${formatTwd(cost)}</span>
+                  <span class="stop-cost-twd tabular">${formatTwd(cost)}</span>
                 </button>`
               : `<button type="button" class="stop-cost is-empty" data-action="edit-stop-cost" data-stop-id="${escapeHtml(stop.id)}">＋ 預估花費</button>`;
           const isSelected = stop.id === selectedStopId;
