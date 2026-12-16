@@ -9879,73 +9879,25 @@ body[data-view="budget"] .navbar.is-scrolled {
 
 
 /* ==========================================================================
-   Itinerary — quiet day tabs + header. Tabs are plain text with a sliding
-   underline for the active day; the header drops the repeated area line.
+   Itinerary — day tabs keep their button shape; days not selected fade back.
+   On phones the header hides the repeated area line.
    ========================================================================== */
-#itinerary .day-strip {
-  gap: 2px !important;
-  border: none !important;
-  background: transparent !important;
-  box-shadow: none !important;
+#itinerary .day-pill {
+  opacity: 0.45;
+  transition: opacity 0.25s var(--ease-apple), transform 0.14s, box-shadow 0.25s;
 }
 
-#itinerary .day-pill,
 #itinerary .day-pill.is-active {
-  padding: 6px 12px 10px !important;
-  border: none !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: var(--text-tertiary);
-  transition: color 0.25s var(--ease-apple);
-}
-
-#itinerary .day-pill::before {
-  content: "";
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 2px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-  transform: scaleX(0);
-  transition: transform 0.3s var(--ease-apple);
-}
-
-#itinerary .day-pill.is-active::before {
-  transform: scaleX(1);
-}
-
-#itinerary .day-pill .day-pill-num {
-  font-size: 10.5px;
-  color: var(--text-tertiary) !important;
-}
-
-#itinerary .day-pill .day-pill-title {
-  color: var(--text-secondary) !important;
-  transition: color 0.25s var(--ease-apple);
-}
-
-#itinerary .day-pill.is-active .day-pill-title {
-  color: var(--text-primary) !important;
+  opacity: 1;
 }
 
 @media (hover: hover) {
-  #itinerary .day-pill:hover .day-pill-title {
-    color: var(--text-primary) !important;
+  #itinerary .day-pill:not(.is-active):hover {
+    opacity: 0.75;
   }
 }
 
 @media (max-width: 768px) {
-  #itinerary .day-strip-wrap {
-    padding: 4px 0 0 !important;
-  }
-
-  #itinerary .day-strip {
-    padding: 0 8px !important;
-  }
-
   /* The area line repeats the title; the title says enough */
   #itinerary .day-banner-meta {
     display: none;
@@ -9960,4 +9912,16 @@ body[data-view="budget"] .navbar.is-scrolled {
     font-size: 12px;
     font-weight: 500;
   }
+}
+
+/* 導航: icon only */
+#itinerary .stop-map-link {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+
+#itinerary .stop-map-link svg {
+  width: 15px;
+  height: 15px;
 }
