@@ -6835,11 +6835,91 @@
       e.target.value = "";
     });
 
-    document.getElementById("resetDataBtn").addEventListener("click", () => {
+    // Restore the copy kept on this device before data was replaced
+    // (cloud conflict, shared copy, or 重設為預設行程).
+    const BACKUP_REASONS = {
+      "replaced-by-cloud": "載入雲端資料前",
+      "cloud-overwritten": "雲端被這台裝置覆蓋前的雲端資料",
+      "replaced-by-shared-copy": "另存分享行程前",
+      "before-reset": "重設為預設行程前",
+      "before-restore": "上次還原備份前"
+    };
+
+    function readLocalBackup() {
+      try {
+        const b = JSON.parse(localStorage.getItem(BACKUP_KEY));
+        return b && typeof b.stateJson === "string" ? b : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function writeLocalBackup(reason) {
+      try {
+        localStorage.setItem(
+          BACKUP_KEY,
+          JSON.stringify({ reason, savedAt: Date.now(), stateJson: JSON.stringify(state) })
+        );
+      } catch {
+        /* ignore */
+      }
+    }
+
+    function refreshRestoreBtn() {
+      document.getElementById("restoreBackupBtn").hidden = shareView.active || !readLocalBackup();
+    }
+    refreshRestoreBtn();
+    window.addEventListener("trip-backup-saved", refreshRestoreBtn);
+
+    document.getElementById("restoreBackupBtn").addEventListener("click", () => {
       if (shareView.active) return;
-      if (!confirm("確定要重設為預設的東京 8 日行程嗎？這會覆蓋目前的自訂修改。")) {
+      const backup = readLocalBackup();
+      if (!backup) {
+        showToast("這台裝置沒有備份");
+        refreshRestoreBtn();
         return;
       }
+      let parsed = null;
+      try {
+        parsed = normalizeState(JSON.parse(backup.stateJson));
+      } catch {
+        parsed = null;
+      }
+      if (!parsed) {
+        showToast("備份內容無法讀取");
+        return;
+      }
+      const when = new Date(backup.savedAt || 0).toLocaleString("zh-TW", { hour12: false });
+      const entries = ((parsed.ledger && parsed.ledger.entries) || []).length;
+      const members = ((parsed.ledger && parsed.ledger.members) || []).map((m) => m.name).join("、");
+      const stops = parsed.days.reduce((n, d) => n + d.stops.length, 0);
+      if (
+        !confirm(
+          `找到一份備份（${when}，${BACKUP_REASONS[backup.reason] || backup.reason || "備份"}）：\n` +
+            `記帳 ${entries} 筆・行程 ${stops} 個景點\n成員：${members || "—"}\n\n` +
+            "要用這份備份取代目前的資料嗎？目前的資料也會先另存一份，可以再還原回來。"
+        )
+      ) {
+        return;
+      }
+      writeLocalBackup("before-restore");
+      state = parsed;
+      activeDayId = state.days[0]?.id || 1;
+      ledgerSplit.ledgerForm = null;
+      closeStaleLedgerSheets();
+      saveState();
+      renderAll();
+      refreshRestoreBtn();
+      showToast("已還原備份");
+    });
+
+    document.getElementById("resetDataBtn").addEventListener("click", () => {
+      if (shareView.active) return;
+      if (!confirm("確定要重設為預設的東京 8 日行程嗎？這會覆蓋目前的自訂修改。\n（目前的資料會先另存備份，可用「還原備份」找回）")) {
+        return;
+      }
+      writeLocalBackup("before-reset");
+      refreshRestoreBtn();
       state = cloneDefault();
       activeDayId = 1;
       ledgerSplit.ledgerForm = null;
