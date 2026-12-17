@@ -9,6 +9,7 @@
   const THEME_KEY = "trip2japan_theme_v1";
   const SHARE_META_KEY = "trip2japan_share_meta_v1";
   const BACKUP_KEY = "trip2japan_state_backup_v1";
+  const EDITED_AT_KEY = "trip2japan_local_edited_at_v1";
 
   const CATEGORY_LABELS = {
     sight: "景點",
@@ -299,6 +300,16 @@
     return parsed;
   }
 
+  // Lodging as one entry per hotel (older data only had one combined text block)
+  function ensureHotels(parsed) {
+    const defaults = window.DEFAULT_TRIP_DATA.meta.hotels || [];
+    if (!Array.isArray(parsed.meta.hotels)) {
+      parsed.meta.hotels = JSON.parse(JSON.stringify(defaults));
+    }
+    parsed.meta.hotels = parsed.meta.hotels.filter((h) => h && typeof h === "object");
+    return parsed;
+  }
+
   // Shared by local load, JSON import and Firebase sync so every source of
   // state goes through the same migrations.
   function normalizeState(parsed) {
@@ -316,6 +327,7 @@
     migrateVerifiedTripDetails(parsed);
     migrateHotelDepartures(parsed);
     ensureLedger(parsed);
+    ensureHotels(parsed);
     return hydrateCoordinates(parsed);
   }
 
@@ -338,6 +350,8 @@
     if (shareView.active) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      // Time of the last edit made on this device (cloud sync uses it to pick the newer copy)
+      if (!options.skipCloud) localStorage.setItem(EDITED_AT_KEY, String(Date.now()));
     } catch (err) {
       console.warn("Unable to persist trip state:", err);
     }
@@ -665,6 +679,32 @@
     if (target !== el && !target.childNodes.length) target.remove();
   }
 
+  const PLANE_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"></polygon></svg>`;
+
+  function renderHotels() {
+    const hotels = state.meta.hotels || [];
+    const nights = hotels.reduce((sum, h) => sum + (Number(h.nights) || 0), 0);
+    document.getElementById("hotelKicker").textContent =
+      `下榻住宿（${hotels.length} 間${nights ? `・共 ${nights} 晚` : ""}）`;
+    document.getElementById("hotelList").innerHTML = hotels
+      .map((h) => {
+        const when = [h.when, Number(h.nights) ? `${Number(h.nights)} 晚` : ""].filter(Boolean).join(" · ");
+        const sub = [h.address, h.note].filter(Boolean).join(" · ");
+        const query = h.mapQuery || [h.name, h.address].filter(Boolean).join(" ");
+        const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(query)}`;
+        return `
+          <div class="hotel-row">
+            <div class="hotel-info">
+              ${when ? `<span class="hotel-when tabular">${escapeHtml(when)}</span>` : ""}
+              <p class="hotel-name">${escapeHtml(h.name || "未命名住宿")}</p>
+              ${sub ? `<p class="hotel-sub">${escapeHtml(sub)}</p>` : ""}
+            </div>
+            <a class="stop-map-link hotel-nav" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="導航到 ${escapeHtml(h.name || "住宿")}">${PLANE_SVG}</a>
+          </div>`;
+      })
+      .join("");
+  }
+
   function renderOverview() {
     const { meta } = state;
     document.getElementById("heroDateRange").textContent = meta.dateRange;
@@ -677,13 +717,7 @@
     document.getElementById("flightInbound").textContent = meta.flight.inbound;
     document.getElementById("flightNote").textContent = meta.flight.note;
 
-    document.getElementById("hotelName").textContent = meta.hotel.name;
-    document.getElementById("hotelAddress").textContent = meta.hotel.address;
-    document.getElementById("hotelCheckIn").textContent = meta.hotel.checkIn;
-    document.getElementById("hotelMapLink").href =
-      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-        meta.hotel.mapQuery || `${meta.hotel.name} ${meta.hotel.address}`
-      )}`;
+    renderHotels();
 
     const allStops = state.days.flatMap((d) => d.stops);
     const doneStops = allStops.filter((s) => s.done).length;
@@ -3274,15 +3308,21 @@
     return {
       daily: Math.max(0, Number(b.daily) || 0),
       basis: b.basis === "mine" ? "mine" : "all",
-      categories: obj(b.categories),
-      days: obj(b.days)
+      categories: obj(b.categories), // last-used category amounts, only to prefill the sheet
+      days: obj(b.days), // date -> that day's budget; a day without one has no budget
+      dayCats: obj(b.dayCats) // date -> that day's category budgets
     };
   }
 
+  // A day only has a budget if one was set for that very day: nothing carries over
+  // from other days or from the last-used amount.
   function getDayBudget(date) {
-    const b = getLedgerBudget();
-    const override = Number(b.days[date]);
-    return override > 0 ? { amount: override, custom: true } : { amount: b.daily, custom: false };
+    const v = Number(getLedgerBudget().days[date]);
+    return v > 0 ? { amount: v, custom: true } : { amount: 0, custom: false };
+  }
+
+  function getDayCatBudgets(date, cap) {
+    return cap > 0 ? getLedgerBudget().dayCats[date] || {} : {};
   }
 
   function shiftIsoDate(iso, delta) {
@@ -3380,11 +3420,12 @@
     const { total, byCat } = getDaySpending(date, budget.basis);
     const tripDay = getTripDayForDate(date);
     const over = cap > 0 && total > cap + 0.5;
+    const catBudgets = getDayCatBudgets(date, cap);
 
     const cats = [
       ...LEDGER_CATEGORIES,
       ...[...byCat.keys()].filter((c) => !LEDGER_CATEGORIES.includes(c))
-    ].filter((c) => byCat.has(c) || Number(budget.categories[c]) > 0);
+    ].filter((c) => byCat.has(c) || Number(catBudgets[c]) > 0);
     const segments = cats.filter((c) => byCat.get(c) > 0).map((c) => ({ cat: c, value: byCat.get(c) }));
     const base = cap > 0 ? Math.max(cap, total) : total;
 
@@ -3394,13 +3435,13 @@
     const centerSub = `<button type="button" class="ring-center-note ring-edit${over ? " is-over" : ""}" data-action="edit-day-budget" aria-label="${cap > 0 ? "調整預算" : "設定預算"}">${noteText}${PENCIL}</button>`;
 
     const overCats = cats.filter((c) => {
-      const catCap = Number(budget.categories[c]) || 0;
+      const catCap = Number(catBudgets[c]) || 0;
       return catCap > 0 && (byCat.get(c) || 0) > catCap + 0.5;
     }).length;
     const legend = cats
       .map((c) => {
         const spent = byCat.get(c) || 0;
-        const catCap = Number(budget.categories[c]) || 0;
+        const catCap = Number(catBudgets[c]) || 0;
         const catOver = catCap > 0 && spent > catCap + 0.5;
         const share = total > 0 ? Math.round((spent / total) * 100) : 0;
         const note = catCap > 0
@@ -3540,21 +3581,36 @@
     const form = document.getElementById("ledgerBudgetForm");
     const date = ledgerBudgetDate || todayIso();
     const budget = getLedgerBudget();
+    const own = Number(budget.days[date]) || 0;
+    const ownCats = budget.dayCats[date] || {};
     form.elements.currency.value = "JPY";
-    form.elements.amount.value = budget.daily > 0 ? Math.round(budget.daily) : "";
-    const override = Number(budget.days[date]) || 0;
-    form.elements.dayAmount.value = override > 0 ? Math.round(override) : "";
-    document.getElementById("ledgerBudgetDayLabel").textContent = formatLedgerDate(date);
+    form.elements.amount.value = own > 0 ? Math.round(own) : "";
+    document.getElementById("ledgerBudgetModalTitle").textContent = `${formatLedgerDate(date)} 的預算`;
     const tripDay = getTripDayForDate(date);
     const est = tripDay ? tripDay.stops.reduce((sum, st) => sum + (Number(st.cost) || 0), 0) : 0;
-    document.getElementById("ledgerBudgetDayHint").textContent = tripDay
-      ? `參考：DAY ${tripDay.id} 行程裡各站的預估花費合計 ${formatJpy(est)}`
+    document.getElementById("ledgerBudgetDayHint").textContent = est > 0
+      ? `參考：DAY ${tripDay.id} 行程各站預估花費合計 ${formatJpy(est)}`
       : "";
     form.elements.basis.value = budget.basis;
     form.querySelectorAll('input[name="cat"]').forEach((input) => {
-      const v = Number(budget.categories[input.dataset.cat]) || 0;
+      const v = Number(ownCats[input.dataset.cat]) || 0;
       input.value = v > 0 ? Math.round(v) : "";
     });
+    // Reusing the last numbers is an explicit tap, never automatic
+    const fill = document.getElementById("ledgerBudgetFillBtn");
+    const hasLast = budget.daily > 0;
+    fill.hidden = own > 0 || !hasLast;
+    fill.textContent = `帶入上次的 ${formatJpy(budget.daily)}`;
+    fill.onclick = () => {
+      form.elements.currency.value = "JPY";
+      form.elements.amount.value = Math.round(budget.daily);
+      form.querySelectorAll('input[name="cat"]').forEach((input) => {
+        const v = Number(budget.categories[input.dataset.cat]) || 0;
+        input.value = v > 0 ? Math.round(v) : "";
+      });
+      updateAmountHint(form);
+      fill.hidden = true;
+    };
     updateAmountHint(form);
     openModal("ledgerBudgetModal");
   }
@@ -5556,9 +5612,36 @@
     document.getElementById("metaFlightOutbound").value = meta.flight.outbound;
     document.getElementById("metaFlightInbound").value = meta.flight.inbound;
     document.getElementById("metaFlightNote").value = meta.flight.note;
-    document.getElementById("metaHotelName").value = meta.hotel.name;
-    document.getElementById("metaHotelAddress").value = meta.hotel.address;
-    document.getElementById("metaHotelCheckIn").value = meta.hotel.checkIn;
+    document.getElementById("metaHotelFields").innerHTML = (meta.hotels || [])
+      .map(
+        (h, i) => `
+        <fieldset class="meta-hotel" data-hotel-index="${i}">
+          <legend class="form-label">住宿 ${i + 1}</legend>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="metaHotelWhen${i}">日期</label>
+              <input id="metaHotelWhen${i}" class="input-field" type="text" data-hotel-field="when" value="${escapeHtml(h.when || "")}" placeholder="1/6–1/8" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="metaHotelNights${i}">晚數</label>
+              <input id="metaHotelNights${i}" class="input-field" type="number" min="0" max="30" inputmode="numeric" data-hotel-field="nights" value="${escapeHtml(String(h.nights ?? ""))}" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="metaHotelName${i}">名稱</label>
+            <input id="metaHotelName${i}" class="input-field" type="text" data-hotel-field="name" value="${escapeHtml(h.name || "")}" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="metaHotelAddress${i}">地址</label>
+            <input id="metaHotelAddress${i}" class="input-field" type="text" data-hotel-field="address" value="${escapeHtml(h.address || "")}" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="metaHotelNote${i}">備註</label>
+            <input id="metaHotelNote${i}" class="input-field" type="text" data-hotel-field="note" value="${escapeHtml(h.note || "")}" />
+          </div>
+        </fieldset>`
+      )
+      .join("");
     openModal("logisticsModal");
   }
 
@@ -6267,9 +6350,20 @@
       state.meta.flight.outbound = document.getElementById("metaFlightOutbound").value.trim();
       state.meta.flight.inbound = document.getElementById("metaFlightInbound").value.trim();
       state.meta.flight.note = document.getElementById("metaFlightNote").value.trim();
-      state.meta.hotel.name = document.getElementById("metaHotelName").value.trim();
-      state.meta.hotel.address = document.getElementById("metaHotelAddress").value.trim();
-      state.meta.hotel.checkIn = document.getElementById("metaHotelCheckIn").value.trim();
+      document.querySelectorAll("#metaHotelFields .meta-hotel").forEach((fs) => {
+        const hotel = state.meta.hotels[Number(fs.dataset.hotelIndex)];
+        if (!hotel) return;
+        const read = (key) => fs.querySelector(`[data-hotel-field="${key}"]`).value.trim();
+        const name = read("name");
+        const address = read("address");
+        // A new name or address means the old map search no longer fits
+        if (name !== hotel.name || address !== hotel.address) hotel.mapQuery = [name, address].filter(Boolean).join(" ");
+        hotel.when = read("when");
+        hotel.nights = Number(read("nights")) || 0;
+        hotel.name = name;
+        hotel.address = address;
+        hotel.note = read("note");
+      });
 
       saveState();
       closeModal("logisticsModal");
@@ -6677,22 +6771,33 @@
       const form = e.currentTarget;
       const date = ledgerBudgetDate || todayIso();
       const { currency, amount } = readAmount(form);
-      const daily = amount > 0 ? (currency === "TWD" ? Math.round(amount / getRate()) : amount) : 0;
+      const dayBudget = amount > 0 ? (currency === "TWD" ? Math.round(amount / getRate()) : amount) : 0;
       const prev = getLedgerBudget();
       const days = { ...prev.days };
-      const dayAmount = Math.round(Number(form.elements.dayAmount.value)) || 0;
-      if (dayAmount > 0) days[date] = dayAmount;
-      else delete days[date];
+      const dayCats = { ...prev.dayCats };
       const categories = {};
       form.querySelectorAll('input[name="cat"]').forEach((input) => {
         const v = Math.round(Number(input.value)) || 0;
         if (v > 0) categories[input.dataset.cat] = v;
       });
-      state.ledger.budget = { daily, basis: form.elements.basis.value === "mine" ? "mine" : "all", categories, days };
+      if (dayBudget > 0) {
+        days[date] = dayBudget;
+        dayCats[date] = categories;
+      } else {
+        delete days[date];
+        delete dayCats[date];
+      }
+      state.ledger.budget = {
+        daily: dayBudget > 0 ? dayBudget : prev.daily, // remembered only to offer 帶入上次
+        basis: form.elements.basis.value === "mine" ? "mine" : "all",
+        categories: dayBudget > 0 ? categories : prev.categories,
+        days,
+        dayCats
+      };
       saveState();
       closeModal("ledgerBudgetModal");
       renderLedgerDayBudget();
-      showToast(daily > 0 || dayAmount > 0 ? "已更新每日預算" : "已清除每日預算");
+      showToast(dayBudget > 0 ? "已設定這天的預算" : "已清除這天的預算");
     });
 
     // When a day header in the list is tapped, show that day's budget
