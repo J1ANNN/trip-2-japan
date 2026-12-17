@@ -9926,3 +9926,9 @@ body[data-view="budget"] .navbar.is-scrolled {
   width: 15px;
   height: 15px;
 }
+
+/* "帶入上次的 ¥…" — reuse is always an explicit tap */
+.budget-fill-btn {
+  align-self: flex-start;
+  margin-top: 6px;
+}
