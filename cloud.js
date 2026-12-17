@@ -79,6 +79,7 @@ function writeMeta(uid, hash) {
 function backupState(json, reason) {
   try {
     localStorage.setItem(BACKUP_KEY, JSON.stringify({ reason, savedAt: Date.now(), stateJson: json }));
+    window.dispatchEvent(new Event("trip-backup-saved"));
   } catch {
     /* ignore */
   }
