@@ -9975,3 +9975,7 @@ body[data-view="budget"] .navbar.is-scrolled {
   align-self: flex-start;
   margin-top: 6px;
 }
+
+.lt-total[hidden] {
+  display: none;
+}
