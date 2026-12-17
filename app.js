@@ -9,6 +9,7 @@
   const THEME_KEY = "trip2japan_theme_v1";
   const SHARE_META_KEY = "trip2japan_share_meta_v1";
   const BACKUP_KEY = "trip2japan_state_backup_v1";
+  const EDITED_AT_KEY = "trip2japan_local_edited_at_v1";
 
   const CATEGORY_LABELS = {
     sight: "景點",
@@ -338,6 +339,8 @@
     if (shareView.active) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      // Time of the last edit made on this device (cloud sync uses it to pick the newer copy)
+      if (!options.skipCloud) localStorage.setItem(EDITED_AT_KEY, String(Date.now()));
     } catch (err) {
       console.warn("Unable to persist trip state:", err);
     }
