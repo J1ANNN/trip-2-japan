@@ -1237,7 +1237,7 @@
   <div id="ledgerBudgetModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ledgerBudgetModalTitle">
     <div class="modal-sheet">
       <div class="modal-header">
-        <h3 id="ledgerBudgetModalTitle" class="modal-title">每日預算</h3>
+        <h3 id="ledgerBudgetModalTitle" class="modal-title">這天的預算</h3>
         <button class="icon-btn" type="button" data-close-modal="ledgerBudgetModal" aria-label="關閉視窗">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -1249,7 +1249,7 @@
         <div class="modal-body">
           <div class="form-group">
             <div class="form-label-row">
-              <label class="form-label" for="ledgerBudgetDaily">每天的預算</label>
+              <label class="form-label" for="ledgerBudgetDaily">預算金額</label>
               <span class="amount-hint tabular" data-amount-hint></span>
             </div>
             <div class="amount-field">
@@ -1257,14 +1257,11 @@
                 <option value="JPY">¥</option>
                 <option value="TWD">NT$</option>
               </select>
-              <input id="ledgerBudgetDaily" name="amount" class="input-field tabular" type="number" inputmode="numeric" min="0" step="1" placeholder="例如 15000" />
+              <input id="ledgerBudgetDaily" name="amount" class="input-field tabular" type="number" inputmode="numeric" min="0" step="1" placeholder="例如 8000" />
             </div>
-            <p class="sheet-stamp">留白或 0 表示不設預算，只顯示花了多少。</p>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="ledgerBudgetDay"><span id="ledgerBudgetDayLabel">這一天</span>另外設定<span class="form-label-optional">選填，¥</span></label>
-            <input id="ledgerBudgetDay" name="dayAmount" class="input-field tabular" type="number" inputmode="numeric" min="0" step="1" placeholder="留白＝用每天的預算" />
             <p id="ledgerBudgetDayHint" class="sheet-stamp"></p>
+            <button id="ledgerBudgetFillBtn" class="btn btn-secondary budget-fill-btn" type="button" hidden></button>
+            <p class="sheet-stamp">只套用在這一天；留白或 0 表示這天不設預算。</p>
           </div>
           <div class="form-group">
             <label class="form-label" for="ledgerBudgetBasis">怎麼算花費</label>
@@ -1274,7 +1271,7 @@
             </select>
           </div>
           <div class="form-group">
-            <span class="form-label">各分類每天的預算<span class="form-label-optional">選填，¥</span></span>
+            <span class="form-label">各分類預算<span class="form-label-optional">選填，¥</span></span>
             <div class="budget-cat-grid">
               <label class="budget-cat-field">
                 <span>餐飲</span>
