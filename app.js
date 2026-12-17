@@ -3577,6 +3577,11 @@
     openModal("expenseModal");
   }
 
+  function openTitleModal() {
+    document.getElementById("metaTitle").value = state.meta.title || "";
+    openModal("titleModal");
+  }
+
   function openBudgetCapModal() {
     const form = document.getElementById("budgetCapForm");
     form.elements.currency.value = "JPY";
@@ -5395,6 +5400,7 @@
     "expenseModal",
     "budgetCapModal",
     "ledgerBudgetModal",
+    "titleModal",
     "cloudModal"
   ]);
 
@@ -6150,6 +6156,55 @@
         switchView("itinerary");
       }
       showToast(editId ? "已更新行程" : `已新增至 Day ${targetDay.id}`);
+    });
+
+    // Hero title: long-press to edit
+    const heroTitle = document.getElementById("heroTitle");
+    if (heroTitle) {
+      const LONG_PRESS_MS = 450;
+      const MOVE_TOLERANCE = 10;
+      let pressTimer = null;
+      let pressStart = null;
+
+      const cancelTitlePress = () => {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+        heroTitle.classList.remove("is-pressing");
+      };
+
+      heroTitle.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        cancelTitlePress();
+        pressStart = { x: e.clientX, y: e.clientY };
+        heroTitle.classList.add("is-pressing");
+        pressTimer = setTimeout(() => {
+          cancelTitlePress();
+          if (navigator.vibrate) navigator.vibrate(10);
+          openTitleModal();
+        }, LONG_PRESS_MS);
+      });
+      heroTitle.addEventListener("pointermove", (e) => {
+        if (!pressTimer || !pressStart) return;
+        if (Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > MOVE_TOLERANCE) {
+          cancelTitlePress();
+        }
+      });
+      ["pointerup", "pointercancel", "pointerleave"].forEach((type) =>
+        heroTitle.addEventListener(type, cancelTitlePress)
+      );
+      // Stop the OS long-press menu (iOS callout / Android context menu)
+      heroTitle.addEventListener("contextmenu", (e) => e.preventDefault());
+    }
+
+    document.getElementById("titleForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const title = document.getElementById("metaTitle").value.trim();
+      if (!title) return;
+      state.meta.title = title;
+      saveState();
+      closeModal("titleModal");
+      renderOverview();
+      showToast("已更新主題");
     });
 
     // Logistics Modal
