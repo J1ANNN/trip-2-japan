@@ -223,13 +223,6 @@ a {
   white-space: nowrap;
 }
 
-.brand-meta {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-tertiary);
-  letter-spacing: 0.01em;
-}
-
 .nav-links {
   display: flex;
   align-items: center;
@@ -2083,10 +2076,6 @@ textarea.input-field {
     height: 52px;
   }
 
-  .brand-meta {
-    display: none;
-  }
-
   .nav-links {
     display: none;
   }
@@ -2940,15 +2929,6 @@ body {
   border-radius: 50%;
   background: var(--accent);
   vertical-align: 0.12em;
-}
-
-.brand-meta {
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  padding-left: 12px;
-  border-left: 1px solid var(--border-strong);
 }
 
 .nav-links {
