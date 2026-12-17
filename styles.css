@@ -75,8 +75,11 @@
     "Noto Sans TC", "PingFang TC", "Hiragino Sans", "Noto Sans JP",
     "Helvetica Neue", sans-serif;
   --font-jp: "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif TC", serif;
-  --font-serif: "Noto Serif TC", "Noto Serif JP", "Songti TC", "Hiragino Mincho ProN",
-    "PMingLiU", serif;
+  /* Display text (day and stop titles, times, amounts). Was Noto Serif TC; now the
+     gothic Noto Sans TC, which reads better at these sizes. The name is kept so
+     every rule that uses it follows. */
+  --font-serif: "Noto Sans TC", "PingFang TC", "Hiragino Sans", "Noto Sans JP",
+    "Microsoft JhengHei", sans-serif;
 }
 
 [data-theme="dark"] {
