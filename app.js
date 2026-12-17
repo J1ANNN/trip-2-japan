@@ -795,11 +795,13 @@
       .map(([label, text]) => `<li class="day-tip"><span class="day-tip-label">${label}</span>${escapeHtml(text)}</li>`);
 
     const facts = [
-      `<span class="day-fact">完成 <strong class="tabular">${doneCount}/${day.stops.length}</strong></span>`,
+      `<span class="day-fact">完成 <strong class="tabular">${doneCount}/${day.stops.length}</strong></span>`
+    ];
+    // The day's estimate sits on the right, just above the divider line
+    const costHtml =
       dayCost > 0
-        ? `<span class="day-fact">預估 <strong class="tabular">${formatJpy(dayCost)}</strong> <span class="day-fact-sub tabular">約 ${formatTwd(dayCost)}</span></span>`
-        : ""
-    ].filter(Boolean);
+        ? `<span class="day-fact day-cost">預估 <strong class="tabular">${formatJpy(dayCost)}</strong> <span class="day-fact-sub tabular">約 ${formatTwd(dayCost)}</span></span>`
+        : "";
 
     const filtered = isItinFiltered();
     const hasMore = tips.length > 0;
@@ -817,12 +819,19 @@
             tips.length
               ? `<div id="dayMore" class="day-more${itinBannerExpanded ? " is-expanded" : ""}">
                   <ul class="day-tips">${tips.join("")}</ul>
-                </div>
-                ${
-                  hasMore
-                    ? `<button type="button" class="day-more-btn" data-action="toggle-banner-more" aria-expanded="${itinBannerExpanded}" aria-controls="dayMore">${itinBannerExpanded ? "收起" : "更多"}<span class="day-more-chevron" aria-hidden="true"></span></button>`
-                    : ""
-                }`
+                </div>`
+              : ""
+          }
+          ${
+            hasMore || costHtml
+              ? `<div class="day-banner-subrow">
+                  ${
+                    hasMore
+                      ? `<button type="button" class="day-more-btn" data-action="toggle-banner-more" aria-expanded="${itinBannerExpanded}" aria-controls="dayMore">${itinBannerExpanded ? "收起" : "更多"}<span class="day-more-chevron" aria-hidden="true"></span></button>`
+                      : ""
+                  }
+                  ${costHtml}
+                </div>`
               : ""
           }
           <div class="day-banner-footer">

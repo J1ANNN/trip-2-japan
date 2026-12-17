@@ -6230,6 +6230,33 @@ button.ledger-day-head:hover .ledger-day-date {
   white-space: nowrap;
 }
 
+/* 更多 on the left, the day's estimate on the right, just above the divider */
+.day-banner-subrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.day-banner-subrow .day-more-btn {
+  margin-top: 0;
+}
+
+.day-banner-subrow .day-cost {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.day-banner-subrow .day-cost strong {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+#itinerary .day-banner-subrow + .day-banner-footer {
+  margin-top: 10px;
+}
+
 .day-tools {
   display: flex;
   align-items: center;
