@@ -1058,7 +1058,7 @@
             <span class="tabular">${metaHtml}</span>
             ${isToday ? `<span class="day-today-badge">今天</span>` : ""}
           </div>
-          <h3 class="day-banner-title">${escapeHtml(day.title)}</h3>
+          <h3 class="day-banner-title"${shareView.active ? "" : ' title="長按編輯標題"'}>${escapeHtml(day.title)}</h3>
           ${stay ? `<p class="day-stay"><span class="day-stay-label">今晚住</span>${escapeHtml(stay.name)}</p>` : ""}
           <div id="dayNext" class="day-next-slot" hidden></div>
           ${
@@ -3863,8 +3863,18 @@
     openModal("expenseModal");
   }
 
-  function openTitleModal() {
-    document.getElementById("metaTitle").value = state.meta.title || "";
+  // One sheet edits both titles: the trip's (no dayId) or a day's
+  let titleEditDayId = null;
+
+  function openTitleModal(dayId) {
+    const day = dayId != null ? state.days.find((d) => d.id === dayId) : null;
+    titleEditDayId = day ? day.id : null;
+    const input = document.getElementById("metaTitle");
+    document.getElementById("titleModalTitle").textContent = day ? `編輯 Day ${day.id} 標題` : "編輯主題";
+    document.querySelector('#titleModal label[for="metaTitle"]').textContent = day ? "當天標題" : "主題字";
+    input.placeholder = day ? day.shortTitle || "" : "東京、八日間。";
+    input.maxLength = day ? 40 : 20;
+    input.value = (day ? day.title : state.meta.title) || "";
     openModal("titleModal");
   }
 
@@ -6738,49 +6748,73 @@
       showToast(editId ? "已更新行程" : `已新增至 Day ${targetDay.id}`);
     });
 
-    // Hero title: long-press to edit
-    const heroTitle = document.getElementById("heroTitle");
-    if (heroTitle) {
+    // Long-press a title to edit it: the trip title in the hero, and the day title in
+    // the itinerary banner. Delegated, because the banner is re-rendered.
+    function bindLongPress(container, selector, onLongPress) {
+      if (!container) return;
       const LONG_PRESS_MS = 450;
       const MOVE_TOLERANCE = 10;
       let pressTimer = null;
       let pressStart = null;
+      let pressNode = null;
 
-      const cancelTitlePress = () => {
+      const cancelPress = () => {
         clearTimeout(pressTimer);
         pressTimer = null;
-        heroTitle.classList.remove("is-pressing");
+        if (pressNode) pressNode.classList.remove("is-pressing");
+        pressNode = null;
       };
 
-      heroTitle.addEventListener("pointerdown", (e) => {
+      container.addEventListener("pointerdown", (e) => {
         if (e.pointerType === "mouse" && e.button !== 0) return;
-        if (shareView.active) return; // a shared trip's title belongs to its owner
-        cancelTitlePress();
+        if (shareView.active) return; // a shared trip's titles belong to its owner
+        const node = e.target.closest(selector);
+        if (!node || !container.contains(node)) return;
+        cancelPress();
+        pressNode = node;
         pressStart = { x: e.clientX, y: e.clientY };
-        heroTitle.classList.add("is-pressing");
+        node.classList.add("is-pressing");
         pressTimer = setTimeout(() => {
-          cancelTitlePress();
+          cancelPress();
           if (navigator.vibrate) navigator.vibrate(10);
-          openTitleModal();
+          onLongPress(node);
         }, LONG_PRESS_MS);
       });
-      heroTitle.addEventListener("pointermove", (e) => {
+      container.addEventListener("pointermove", (e) => {
         if (!pressTimer || !pressStart) return;
         if (Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > MOVE_TOLERANCE) {
-          cancelTitlePress();
+          cancelPress();
         }
       });
       ["pointerup", "pointercancel", "pointerleave"].forEach((type) =>
-        heroTitle.addEventListener(type, cancelTitlePress)
+        container.addEventListener(type, cancelPress)
       );
       // Stop the OS long-press menu (iOS callout / Android context menu)
-      heroTitle.addEventListener("contextmenu", (e) => e.preventDefault());
+      container.addEventListener("contextmenu", (e) => {
+        if (e.target.closest(selector)) e.preventDefault();
+      });
     }
+
+    const heroTitle = document.getElementById("heroTitle");
+    bindLongPress(heroTitle && heroTitle.parentElement, "#heroTitle", () => openTitleModal());
+    bindLongPress(document.getElementById("dayBanner"), ".day-banner-title", () =>
+      openTitleModal(getActiveDay().id)
+    );
 
     document.getElementById("titleForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const title = document.getElementById("metaTitle").value.trim();
       if (!title) return;
+      if (titleEditDayId != null) {
+        const day = state.days.find((d) => d.id === titleEditDayId);
+        if (!day) return;
+        day.title = title;
+        saveState();
+        closeModal("titleModal");
+        renderDayBanner();
+        showToast(`已更新 Day ${day.id} 標題`);
+        return;
+      }
       state.meta.title = title;
       saveState();
       closeModal("titleModal");
