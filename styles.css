@@ -9925,3 +9925,7 @@ body[data-view="budget"] .navbar.is-scrolled {
   width: 15px;
   height: 15px;
 }
+
+.lt-total[hidden] {
+  display: none;
+}
