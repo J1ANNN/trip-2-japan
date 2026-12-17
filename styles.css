@@ -10062,3 +10062,33 @@ body[data-view="budget"] .navbar.is-scrolled {
   height: 17px;
   flex-shrink: 0;
 }
+
+
+/* Ledger summary: tiny ¥ / NT$ switch for which currency leads */
+.lt-currency-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--btn-edge);
+  border-radius: var(--radius-pill);
+  background: var(--btn-face);
+  box-shadow: var(--btn-shadow);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.14s, box-shadow 0.2s;
+}
+
+.lt-currency-btn svg {
+  opacity: 0.6;
+}
+
+.lt-currency-btn:active {
+  transform: translateY(1px);
+  box-shadow: var(--btn-shadow-pressed);
+}

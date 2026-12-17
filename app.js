@@ -2213,8 +2213,23 @@
     return Number(entry.jpy) || 0;
   }
 
+  // Which currency the ledger shows first (a display choice for this device only)
+  const PRIMARY_CURRENCY_KEY = "trip2japan_primary_currency_v1";
+  let primaryCurrency = "JPY";
+  try {
+    if (localStorage.getItem(PRIMARY_CURRENCY_KEY) === "TWD") primaryCurrency = "TWD";
+  } catch {
+    /* ignore */
+  }
+
   function formatEntryAmount(entry) {
-    if (entry.currency === "TWD" && Number(entry.twd) > 0) {
+    const isTwd = entry.currency === "TWD" && Number(entry.twd) > 0;
+    if (primaryCurrency === "TWD") {
+      return isTwd
+        ? { main: formatTwdAmount(entry.twd), sub: formatJpy(entryJpy(entry)) }
+        : { main: formatTwd(entry.jpy), sub: formatJpy(entry.jpy) };
+    }
+    if (isTwd) {
       return { main: formatTwdAmount(entry.twd), sub: `≈ ${formatJpy(entryJpy(entry))}` };
     }
     return { main: formatJpy(entry.jpy), sub: formatTwd(entry.jpy) };
@@ -2925,10 +2940,18 @@
     const { total, balances, transfers } = computeLedger();
     const me = balances[0];
 
-    document.getElementById("ledgerTotalJpy").textContent = formatJpy(total);
-    document.getElementById("ledgerTotalTwd").textContent = formatTwd(total);
+    // 總支出 drops by what has been paid back (還款)
+    const repaid = balances.reduce((sum, b) => sum + b.received, 0);
+    const spent = Math.max(0, total - repaid);
+    const mainTotal = primaryCurrency === "TWD" ? formatTwd(spent) : formatJpy(spent);
+    const subTotal = primaryCurrency === "TWD" ? formatJpy(spent) : formatTwd(spent);
+    document.getElementById("ledgerTotalJpy").textContent = mainTotal;
+    document.getElementById("ledgerTotalTwd").textContent = subTotal;
+    const currencyBtn = document.getElementById("ledgerCurrencyBtn");
+    currencyBtn.querySelector(".lt-currency-sym").textContent = primaryCurrency === "TWD" ? "NT$" : "¥";
+    currencyBtn.setAttribute("aria-label", primaryCurrency === "TWD" ? "改為日幣為主顯示" : "改為台幣為主顯示");
     const miniJpy = document.getElementById("budgetMiniJpy");
-    if (miniJpy) miniJpy.textContent = formatJpy(total);
+    if (miniJpy) miniJpy.textContent = mainTotal;
     document.getElementById("ledgerMyShareLabel").textContent = `${me ? me.name : "我"}的分攤`;
     document.getElementById("ledgerMyShareJpy").textContent = formatJpy(me ? me.share : 0);
     document.getElementById("ledgerMyShareTwd").textContent = formatTwd(me ? me.share : 0);
@@ -7064,6 +7087,16 @@
     }
     refreshRestoreBtn();
     window.addEventListener("trip-backup-saved", refreshRestoreBtn);
+
+    document.getElementById("ledgerCurrencyBtn").addEventListener("click", () => {
+      primaryCurrency = primaryCurrency === "TWD" ? "JPY" : "TWD";
+      try {
+        localStorage.setItem(PRIMARY_CURRENCY_KEY, primaryCurrency);
+      } catch {
+        /* ignore */
+      }
+      renderLedger();
+    });
 
     document.getElementById("restoreBackupBtn").addEventListener("click", () => {
       if (shareView.active) return;
