@@ -21,7 +21,36 @@ window.DEFAULT_TRIP_DATA = {
       address: "1/6–7 新宿 CITY HOTEL N.U.T.S（東京都新宿区新宿 1-16-5，新宿御苑前站 3 號口步行 2–3 分）｜1/8 河口湖 HAOSTAY（大池公園一帶，分館未確認）",
       checkIn: "1/9–13 Mi-HOTEL ASAKUSA 浅草（已確認 4 晚 NT$9,735）· 台東區千束 1-15-5（與 LA・PACE 同棟）· 入住 16:00–00:00／退房 11:00（自助入住、無電梯）",
       mapQuery: "Mi-HOTEL ASAKUSA 東京都台東区千束1-15-5"
-    }
+    },
+    hotels: [
+      {
+        id: "h1",
+        when: "1/6–1/8",
+        nights: 2,
+        name: "新宿 CITY HOTEL N.U.T.S",
+        address: "東京都新宿区新宿 1-16-5",
+        note: "新宿御苑前站 3 號口步行 2–3 分",
+        mapQuery: "Shinjuku City Hotel N.U.T.S Tokyo 東京都新宿区新宿1-16-5"
+      },
+      {
+        id: "h2",
+        when: "1/8–1/9",
+        nights: 1,
+        name: "河口湖 HAOSTAY",
+        address: "大池公園一帶",
+        note: "分館未確認",
+        mapQuery: "HAOSTAY Kawaguchiko"
+      },
+      {
+        id: "h3",
+        when: "1/9–1/13",
+        nights: 4,
+        name: "淺草 Mi-HOTEL ASAKUSA",
+        address: "台東區千束 1-15-5（與 LA・PACE 同棟）",
+        note: "已確認 NT$9,735 · 入住 16:00–00:00／退房 11:00 · 自助入住、無電梯",
+        mapQuery: "Mi-HOTEL ASAKUSA 東京都台東区千束1-15-5"
+      }
+    ]
   },
   days: [
     {

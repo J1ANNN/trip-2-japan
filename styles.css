@@ -9894,81 +9894,6 @@ body[data-view="budget"] .navbar.is-scrolled {
   margin-top: 14px;
 }
 
-.stay-list {
-  margin: 6px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.stay-row {
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
-  gap: 12px;
-  padding: 12px 0;
-  border-top: 1px solid var(--border-hairline);
-}
-
-.stay-row:first-child {
-  border-top: none;
-  padding-top: 4px;
-}
-
-.stay-when {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.stay-dates {
-  font-family: var(--font-serif);
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.stay-nights {
-  font-size: 12px;
-  color: var(--text-tertiary);
-}
-
-.stay-name {
-  font-family: var(--font-serif);
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.45;
-  color: var(--text-primary);
-}
-
-.stay-flag {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  font-family: var(--font-sans);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--accent-text);
-  vertical-align: 2px;
-}
-
-.stay-place {
-  display: inline-block;
-  margin-top: 3px;
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--accent-text);
-  text-decoration: underline;
-  text-decoration-color: var(--accent-soft);
-  text-underline-offset: 3px;
-}
-
-.stay-times {
-  margin-top: 3px;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
 .day-stay {
   display: flex;
   align-items: baseline;
@@ -10171,4 +10096,87 @@ body.is-follow-view [data-action="toggle-check"] {
 
 .lt-total[hidden] {
   display: none;
+}
+
+
+/* 下榻住宿: one row per hotel, paper-plane directions like the itinerary */
+.hotel-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.hotel-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.hotel-row:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.hotel-row:last-child {
+  padding-bottom: 0;
+}
+
+.hotel-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hotel-when {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+}
+
+.hotel-name {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.hotel-sub {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.stop-map-link.hotel-nav {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-top: 2px;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--accent);
+}
+
+.stop-map-link.hotel-nav:active {
+  opacity: 0.6;
+}
+
+.meta-hotel {
+  margin: 0 0 8px;
+  padding: 12px 0 0;
+  border: none;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.stop-map-link.hotel-nav svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
 }
