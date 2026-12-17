@@ -638,11 +638,28 @@
     el.hidden = false;
   }
 
+  // The title font has no proportional punctuation, so 、。，． get a span that CSS
+  // pulls in; otherwise they leave a full-width gap after them.
+  function renderHeroTitle(el, title) {
+    el.replaceChildren();
+    for (const part of String(title || "").split(/([、。，．])/)) {
+      if (!part) continue;
+      if (/^[、。，．]$/.test(part)) {
+        const span = document.createElement("span");
+        span.className = "hero-punct";
+        span.textContent = part;
+        el.append(span);
+      } else {
+        el.append(part);
+      }
+    }
+  }
+
   function renderOverview() {
     const { meta } = state;
     document.getElementById("heroDateRange").textContent = meta.dateRange;
     renderCountdown();
-    document.getElementById("heroTitle").textContent = meta.title;
+    renderHeroTitle(document.getElementById("heroTitle"), meta.title);
     document.getElementById("heroSubtitle").textContent = meta.subtitle;
     document.getElementById("heroTravelers").textContent = meta.travelers;
 
