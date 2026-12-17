@@ -32,7 +32,7 @@
   let itinFiltersOpen = false;
   let itinMapOpen = false; // phones / tablets only: the map stays tucked away until asked for
   let itinToolsOpen = false; // banner tools (photo / transit / search / map) fold away to the right
-  let itinBannerExpanded = false; // phones: day summary clamped to two lines, tips hidden, until "更多"
+  let itinBannerExpanded = false; // phones: day tips hidden until "更多"
   const expandedDoneStops = new Set(); // finished stops fold to one line unless reopened here
   const expandedNoteStops = new Set(); // a stop's small-print notes stay folded until opened
   let activeChecklistTab = "全部";
@@ -1027,8 +1027,10 @@
     const isToday = day.id === getTodayTripDayId();
     // DAY + date repeat the day row above, so phones hide that part (.day-meta-when)
     const whenText = [`DAY ${day.id}`, day.date].filter(Boolean).map(escapeHtml).join(" · ");
-    const metaHtml = day.area
-      ? `<span class="day-meta-when">${whenText} · </span>${escapeHtml(day.area)}`
+    // Group size (「（4 人團）」) is not shown on the day row
+    const area = String(day.area || "").replace(/\s*[（(]\s*\d+\s*人團\s*[）)]\s*/g, "").trim();
+    const metaHtml = area
+      ? `<span class="day-meta-when">${whenText} · </span>${escapeHtml(area)}`
       : whenText;
     const hl = day.highlights || {};
     const tips = [
@@ -1050,8 +1052,7 @@
     const stay = getStayForDay(day.id);
 
     const filtered = isItinFiltered();
-    const summary = day.summary || "";
-    const hasMore = tips.length > 0 || summary.length > 48;
+    const hasMore = tips.length > 0;
 
     banner.innerHTML = `
       <div class="day-banner-inner${hasPhoto ? " has-photo" : ""}${isCustomPhoto ? " has-custom-photo" : ""}">
@@ -1064,10 +1065,9 @@
           ${stay ? `<p class="day-stay"><span class="day-stay-label">今晚住</span>${escapeHtml(stay.name)}</p>` : ""}
           <div id="dayNext" class="day-next-slot" hidden></div>
           ${
-            summary || tips.length
+            tips.length
               ? `<div id="dayMore" class="day-more${itinBannerExpanded ? " is-expanded" : ""}">
-                  ${summary ? `<p class="day-banner-summary">${escapeHtml(summary)}</p>` : ""}
-                  ${tips.length ? `<ul class="day-tips">${tips.join("")}</ul>` : ""}
+                  <ul class="day-tips">${tips.join("")}</ul>
                 </div>
                 ${
                   hasMore
@@ -3838,6 +3838,11 @@
     openModal("expenseModal");
   }
 
+  function openTitleModal() {
+    document.getElementById("metaTitle").value = state.meta.title || "";
+    openModal("titleModal");
+  }
+
   function openBudgetCapModal() {
     const form = document.getElementById("budgetCapForm");
     form.elements.currency.value = "JPY";
@@ -5911,6 +5916,7 @@
     "expenseModal",
     "budgetCapModal",
     "ledgerBudgetModal",
+    "titleModal",
     "cloudModal"
   ]);
 
@@ -6679,6 +6685,56 @@
         switchView("itinerary");
       }
       showToast(editId ? "已更新行程" : `已新增至 Day ${targetDay.id}`);
+    });
+
+    // Hero title: long-press to edit
+    const heroTitle = document.getElementById("heroTitle");
+    if (heroTitle) {
+      const LONG_PRESS_MS = 450;
+      const MOVE_TOLERANCE = 10;
+      let pressTimer = null;
+      let pressStart = null;
+
+      const cancelTitlePress = () => {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+        heroTitle.classList.remove("is-pressing");
+      };
+
+      heroTitle.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        if (shareView.active) return; // a shared trip's title belongs to its owner
+        cancelTitlePress();
+        pressStart = { x: e.clientX, y: e.clientY };
+        heroTitle.classList.add("is-pressing");
+        pressTimer = setTimeout(() => {
+          cancelTitlePress();
+          if (navigator.vibrate) navigator.vibrate(10);
+          openTitleModal();
+        }, LONG_PRESS_MS);
+      });
+      heroTitle.addEventListener("pointermove", (e) => {
+        if (!pressTimer || !pressStart) return;
+        if (Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > MOVE_TOLERANCE) {
+          cancelTitlePress();
+        }
+      });
+      ["pointerup", "pointercancel", "pointerleave"].forEach((type) =>
+        heroTitle.addEventListener(type, cancelTitlePress)
+      );
+      // Stop the OS long-press menu (iOS callout / Android context menu)
+      heroTitle.addEventListener("contextmenu", (e) => e.preventDefault());
+    }
+
+    document.getElementById("titleForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const title = document.getElementById("metaTitle").value.trim();
+      if (!title) return;
+      state.meta.title = title;
+      saveState();
+      closeModal("titleModal");
+      renderOverview();
+      showToast("已更新主題");
     });
 
     // Logistics Modal

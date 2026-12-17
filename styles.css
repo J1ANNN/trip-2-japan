@@ -223,13 +223,6 @@ a {
   white-space: nowrap;
 }
 
-.brand-meta {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-tertiary);
-  letter-spacing: 0.01em;
-}
-
 .nav-links {
   display: flex;
   align-items: center;
@@ -2083,10 +2076,6 @@ textarea.input-field {
     height: 52px;
   }
 
-  .brand-meta {
-    display: none;
-  }
-
   .nav-links {
     display: none;
   }
@@ -2942,15 +2931,6 @@ body {
   vertical-align: 0.12em;
 }
 
-.brand-meta {
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  padding-left: 12px;
-  border-left: 1px solid var(--border-strong);
-}
-
 .nav-links {
   gap: 2px;
 }
@@ -3090,14 +3070,28 @@ body {
 .hero-title {
   font-family: "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", "Noto Sans TC", sans-serif;
   font-size: clamp(46px, 7.4vw, 88px);
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0.01em;
   line-height: 1.06;
   margin-bottom: 26px;
 }
 
 .hero-title .hero-punct {
-  margin-right: -0.45em;
+  letter-spacing: -0.45em;
+}
+
+/* Long-press the title to edit it: no text selection or iOS callout, and a light
+   press state so the hold is felt before the editor opens. */
+#heroTitle {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  transition: opacity 0.2s var(--ease-apple);
+}
+
+#heroTitle.is-pressing {
+  opacity: 0.6;
 }
 
 .hero-subtitle {
@@ -3617,7 +3611,7 @@ body {
   }
 
   .hero-title {
-    font-size: 44px;
+    font-size: clamp(36px, 11.2vw, 44px);
     margin-bottom: 16px;
   }
 
@@ -7967,8 +7961,11 @@ body:not([data-view="itinerary"]) #openAddStopNavBtn {
 }
 
 .hero-title-row .hero-title {
+  min-width: 0;
   margin-bottom: 0;
-  white-space: nowrap;
+  /* The title is editable: a long one wraps instead of pushing the landmark off screen */
+  line-break: strict;
+  text-wrap: balance;
 }
 
 .hero-landmark {
