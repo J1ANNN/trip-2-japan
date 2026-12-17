@@ -75,8 +75,11 @@
     "Noto Sans TC", "PingFang TC", "Hiragino Sans", "Noto Sans JP",
     "Helvetica Neue", sans-serif;
   --font-jp: "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif TC", serif;
-  --font-serif: "Noto Serif TC", "Noto Serif JP", "Songti TC", "Hiragino Mincho ProN",
-    "PMingLiU", serif;
+  /* Display text (day and stop titles, times, amounts). Was Noto Serif TC; now the
+     gothic Noto Sans TC, which reads better at these sizes. The name is kept so
+     every rule that uses it follows. */
+  --font-serif: "Noto Sans TC", "PingFang TC", "Hiragino Sans", "Noto Sans JP",
+    "Microsoft JhengHei", sans-serif;
 }
 
 [data-theme="dark"] {
@@ -3068,15 +3071,27 @@ body {
 }
 
 .hero-title {
-  font-family: "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", "Noto Sans TC", sans-serif;
+  /* 粉圓 (Huninn) has a single weight: keep 400 so the browser doesn't fake a bold */
+  font-family: "Huninn", "PingFang TC", "Noto Sans TC", "Hiragino Sans", sans-serif;
   font-size: clamp(46px, 7.4vw, 88px);
-  font-weight: 700;
+  font-weight: 400;
   letter-spacing: 0.01em;
   line-height: 1.06;
   margin-bottom: 26px;
 }
 
+/* Huninn centres 、。 in a full-width box: narrow the box and slide the mark left,
+   to where Japanese type sets it. Letter-spacing (not margin) keeps the title's
+   measured width right; the shift is visual only. */
+/* The part after the first 、 (「八日間。」) is set smaller, on the same baseline */
+.hero-title .hero-title-sub {
+  font-size: 0.62em;
+  margin-left: 0.18em;
+}
+
 .hero-title .hero-punct {
+  position: relative;
+  left: -0.22em;
   letter-spacing: -0.45em;
 }
 
@@ -6215,6 +6230,33 @@ button.ledger-day-head:hover .ledger-day-date {
   white-space: nowrap;
 }
 
+/* 更多 on the left, the day's estimate on the right, just above the divider */
+.day-banner-subrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.day-banner-subrow .day-more-btn {
+  margin-top: 0;
+}
+
+.day-banner-subrow .day-cost {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.day-banner-subrow .day-cost strong {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+#itinerary .day-banner-subrow + .day-banner-footer {
+  margin-top: 10px;
+}
+
 .day-tools {
   display: flex;
   align-items: center;
@@ -8921,6 +8963,7 @@ body.is-share-no-budget [data-jump-tab="budget"] {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  min-width: 28px;
   min-height: 28px;
   padding: 2px 0;
   border: 0;
@@ -8935,9 +8978,9 @@ body.is-share-no-budget [data-jump-tab="budget"] {
 
 .stop-notes-chevron {
   display: inline-block;
-  width: 5px;
-  height: 5px;
-  margin: 0 0 3px 6px;
+  width: 6px;
+  height: 6px;
+  margin: 0 0 3px 2px;
   border-right: 1.5px solid currentColor;
   border-bottom: 1.5px solid currentColor;
   transform: rotate(45deg);

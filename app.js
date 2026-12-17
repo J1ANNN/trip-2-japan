@@ -26,7 +26,7 @@
   let itinFiltersOpen = false;
   let itinMapOpen = false; // phones / tablets only: the map stays tucked away until asked for
   let itinToolsOpen = false; // banner tools (photo / transit / search / map) fold away to the right
-  let itinBannerExpanded = false; // phones: day tips hidden until "更多"
+  let itinBannerExpanded = false; // phones: day tips hidden until "Notice"
   const expandedDoneStops = new Set(); // finished stops fold to one line unless reopened here
   const expandedNoteStops = new Set(); // a stop's small-print notes stay folded until opened
   let activeChecklistTab = "全部";
@@ -638,21 +638,31 @@
     el.hidden = false;
   }
 
-  // The title font has no proportional punctuation, so 、。，． get a span that CSS
-  // pulls in; otherwise they leave a full-width gap after them.
+  // The title font sets 、。，． in a full-width box, so each gets a span that CSS
+  // tightens. Whatever follows the first 、 or ， (「八日間。」) is set smaller,
+  // and that 、 itself is dropped.
   function renderHeroTitle(el, title) {
     el.replaceChildren();
+    let target = el;
     for (const part of String(title || "").split(/([、。，．])/)) {
       if (!part) continue;
       if (/^[、。，．]$/.test(part)) {
         const span = document.createElement("span");
         span.className = "hero-punct";
         span.textContent = part;
-        el.append(span);
+        if (target === el && (part === "、" || part === "，")) {
+          // The first 、 or ， only marks where the smaller part starts; it isn't shown
+          target = document.createElement("span");
+          target.className = "hero-title-sub";
+          el.append(target);
+        } else {
+          target.append(span);
+        }
       } else {
-        el.append(part);
+        target.append(part);
       }
     }
+    if (target !== el && !target.childNodes.length) target.remove();
   }
 
   function renderOverview() {
@@ -785,11 +795,13 @@
       .map(([label, text]) => `<li class="day-tip"><span class="day-tip-label">${label}</span>${escapeHtml(text)}</li>`);
 
     const facts = [
-      `<span class="day-fact">完成 <strong class="tabular">${doneCount}/${day.stops.length}</strong></span>`,
+      `<span class="day-fact">完成 <strong class="tabular">${doneCount}/${day.stops.length}</strong></span>`
+    ];
+    // The day's estimate sits on the right, just above the divider line
+    const costHtml =
       dayCost > 0
-        ? `<span class="day-fact">預估 <strong class="tabular">${formatJpy(dayCost)}</strong> <span class="day-fact-sub tabular">約 ${formatTwd(dayCost)}</span></span>`
-        : ""
-    ].filter(Boolean);
+        ? `<span class="day-fact day-cost">預估 <strong class="tabular">${formatJpy(dayCost)}</strong> <span class="day-fact-sub tabular">約 ${formatTwd(dayCost)}</span></span>`
+        : "";
 
     const filtered = isItinFiltered();
     const hasMore = tips.length > 0;
@@ -807,12 +819,19 @@
             tips.length
               ? `<div id="dayMore" class="day-more${itinBannerExpanded ? " is-expanded" : ""}">
                   <ul class="day-tips">${tips.join("")}</ul>
-                </div>
-                ${
-                  hasMore
-                    ? `<button type="button" class="day-more-btn" data-action="toggle-banner-more" aria-expanded="${itinBannerExpanded}" aria-controls="dayMore">${itinBannerExpanded ? "收起" : "更多"}<span class="day-more-chevron" aria-hidden="true"></span></button>`
-                    : ""
-                }`
+                </div>`
+              : ""
+          }
+          ${
+            hasMore || costHtml
+              ? `<div class="day-banner-subrow">
+                  ${
+                    hasMore
+                      ? `<button type="button" class="day-more-btn" data-action="toggle-banner-more" aria-expanded="${itinBannerExpanded}" aria-controls="dayMore">Notice<span class="day-more-chevron" aria-hidden="true"></span></button>`
+                      : ""
+                  }
+                  ${costHtml}
+                </div>`
               : ""
           }
           <div class="day-banner-footer">
@@ -1083,8 +1102,7 @@
     const open = expandedNoteStops.has(stopId) || searchQuery.trim() !== "";
     return `
       <div class="stop-notes${open ? " is-open" : ""}">
-        <button type="button" class="stop-notes-toggle" data-action="toggle-notes" data-stop-id="${escapeHtml(stopId)}" aria-expanded="${open}">
-          <span class="stop-notes-label">${open ? "收起備註" : `備註 ${lines.length}`}</span>
+        <button type="button" class="stop-notes-toggle" data-action="toggle-notes" data-stop-id="${escapeHtml(stopId)}" aria-expanded="${open}" aria-label="${open ? "收起備註" : `展開備註（${lines.length} 則）`}">
           <span class="stop-notes-chevron" aria-hidden="true"></span>
         </button>
         <div class="stop-notes-body">${list}</div>
@@ -1100,7 +1118,7 @@
     const btn = wrap.querySelector(".stop-notes-toggle");
     btn.setAttribute("aria-expanded", String(open));
     const count = wrap.querySelectorAll(".stop-bullets li").length;
-    btn.querySelector(".stop-notes-label").textContent = open ? "收起備註" : `備註 ${count}`;
+    btn.setAttribute("aria-label", open ? "收起備註" : `展開備註（${count} 則）`);
   }
 
   // "地址：神宮前 4-24-14（…）" → the address part opens Google Maps
@@ -5860,7 +5878,6 @@
         const more = document.getElementById("dayMore");
         if (more) more.classList.toggle("is-expanded", itinBannerExpanded);
         btn.setAttribute("aria-expanded", String(itinBannerExpanded));
-        btn.firstChild.textContent = itinBannerExpanded ? "收起" : "更多";
       }
     });
 
