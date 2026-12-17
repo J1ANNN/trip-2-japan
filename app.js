@@ -32,7 +32,7 @@
   let itinFiltersOpen = false;
   let itinMapOpen = false; // phones / tablets only: the map stays tucked away until asked for
   let itinToolsOpen = false; // banner tools (photo / transit / search / map) fold away to the right
-  let itinBannerExpanded = false; // phones: day tips hidden until "更多"
+  let itinBannerExpanded = false; // phones: day tips hidden until "Notice"
   const expandedDoneStops = new Set(); // finished stops fold to one line unless reopened here
   const expandedNoteStops = new Set(); // a stop's small-print notes stay folded until opened
   let activeChecklistTab = "全部";
@@ -1054,11 +1054,13 @@
     // A plain shared copy shows neither the owner's ticks nor their cost estimates.
     const showDone = !shareView.active || isFollowing();
     const facts = [
-      showDone ? `<span class="day-fact">完成 <strong class="tabular">${doneCount}/${day.stops.length}</strong></span>` : "",
-      dayCost > 0 && !shareView.active
-        ? `<span class="day-fact">預估 <strong class="tabular">${formatJpy(dayCost)}</strong> <span class="day-fact-sub tabular">約 ${formatTwd(dayCost)}</span></span>`
-        : ""
+      showDone ? `<span class="day-fact">完成 <strong class="tabular">${doneCount}/${day.stops.length}</strong></span>` : ""
     ].filter(Boolean);
+    // The day's estimate sits on the right, just above the divider line
+    const costHtml =
+      dayCost > 0 && !shareView.active
+        ? `<span class="day-fact day-cost">預估 <strong class="tabular">${formatJpy(dayCost)}</strong> <span class="day-fact-sub tabular">約 ${formatTwd(dayCost)}</span></span>`
+        : "";
     const stay = getStayForDay(day.id);
 
     const filtered = isItinFiltered();
@@ -1078,12 +1080,19 @@
             tips.length
               ? `<div id="dayMore" class="day-more${itinBannerExpanded ? " is-expanded" : ""}">
                   <ul class="day-tips">${tips.join("")}</ul>
-                </div>
-                ${
-                  hasMore
-                    ? `<button type="button" class="day-more-btn" data-action="toggle-banner-more" aria-expanded="${itinBannerExpanded}" aria-controls="dayMore">${itinBannerExpanded ? "收起" : "更多"}<span class="day-more-chevron" aria-hidden="true"></span></button>`
-                    : ""
-                }`
+                </div>`
+              : ""
+          }
+          ${
+            hasMore || costHtml
+              ? `<div class="day-banner-subrow">
+                  ${
+                    hasMore
+                      ? `<button type="button" class="day-more-btn" data-action="toggle-banner-more" aria-expanded="${itinBannerExpanded}" aria-controls="dayMore">Notice<span class="day-more-chevron" aria-hidden="true"></span></button>`
+                      : ""
+                  }
+                  ${costHtml}
+                </div>`
               : ""
           }
           <div class="day-banner-footer">
@@ -6363,7 +6372,6 @@
         const more = document.getElementById("dayMore");
         if (more) more.classList.toggle("is-expanded", itinBannerExpanded);
         btn.setAttribute("aria-expanded", String(itinBannerExpanded));
-        btn.firstChild.textContent = itinBannerExpanded ? "收起" : "更多";
       }
     });
 
