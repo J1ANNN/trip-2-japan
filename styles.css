@@ -75,8 +75,11 @@
     "Noto Sans TC", "PingFang TC", "Hiragino Sans", "Noto Sans JP",
     "Helvetica Neue", sans-serif;
   --font-jp: "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif TC", serif;
-  --font-serif: "Noto Serif TC", "Noto Serif JP", "Songti TC", "Hiragino Mincho ProN",
-    "PMingLiU", serif;
+  /* Display text (day and stop titles, times, amounts). Was Noto Serif TC; now the
+     gothic Noto Sans TC, which reads better at these sizes. The name is kept so
+     every rule that uses it follows. */
+  --font-serif: "Noto Sans TC", "PingFang TC", "Hiragino Sans", "Noto Sans JP",
+    "Microsoft JhengHei", sans-serif;
 }
 
 [data-theme="dark"] {
@@ -3068,15 +3071,26 @@ body {
 }
 
 .hero-title {
-  font-family: "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", "Noto Sans TC", sans-serif;
+  /* 粉圓 (Huninn) has a single weight: keep 400 so the browser doesn't fake a bold */
+  font-family: "Huninn", "PingFang TC", "Noto Sans TC", "Hiragino Sans", sans-serif;
   font-size: clamp(46px, 7.4vw, 88px);
-  font-weight: 700;
+  font-weight: 400;
   letter-spacing: 0.01em;
   line-height: 1.06;
   margin-bottom: 26px;
 }
 
+/* Huninn centres 、。 in a full-width box: narrow the box and slide the mark left,
+   to where Japanese type sets it. Letter-spacing (not margin) keeps the title's
+   measured width right; the shift is visual only. */
+/* The part after the first 、 (「八日間。」) is set smaller, on the same baseline */
+.hero-title .hero-title-sub {
+  font-size: 0.62em;
+}
+
 .hero-title .hero-punct {
+  position: relative;
+  left: -0.22em;
   letter-spacing: -0.45em;
 }
 
