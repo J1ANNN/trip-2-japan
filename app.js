@@ -638,21 +638,28 @@
     el.hidden = false;
   }
 
-  // The title font has no proportional punctuation, so 、。，． get a span that CSS
-  // pulls in; otherwise they leave a full-width gap after them.
+  // The title font sets 、。，． in a full-width box, so each gets a span that CSS
+  // tightens. Whatever follows the first 、 or ， (「八日間。」) is set smaller.
   function renderHeroTitle(el, title) {
     el.replaceChildren();
+    let target = el;
     for (const part of String(title || "").split(/([、。，．])/)) {
       if (!part) continue;
       if (/^[、。，．]$/.test(part)) {
         const span = document.createElement("span");
         span.className = "hero-punct";
         span.textContent = part;
-        el.append(span);
+        target.append(span);
+        if (target === el && (part === "、" || part === "，")) {
+          target = document.createElement("span");
+          target.className = "hero-title-sub";
+          el.append(target);
+        }
       } else {
-        el.append(part);
+        target.append(part);
       }
     }
+    if (target !== el && !target.childNodes.length) target.remove();
   }
 
   function renderOverview() {
