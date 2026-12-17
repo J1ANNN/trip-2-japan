@@ -300,6 +300,16 @@
     return parsed;
   }
 
+  // Lodging as one entry per hotel (older data only had one combined text block)
+  function ensureHotels(parsed) {
+    const defaults = window.DEFAULT_TRIP_DATA.meta.hotels || [];
+    if (!Array.isArray(parsed.meta.hotels)) {
+      parsed.meta.hotels = JSON.parse(JSON.stringify(defaults));
+    }
+    parsed.meta.hotels = parsed.meta.hotels.filter((h) => h && typeof h === "object");
+    return parsed;
+  }
+
   // Shared by local load, JSON import and Firebase sync so every source of
   // state goes through the same migrations.
   function normalizeState(parsed) {
@@ -317,6 +327,7 @@
     migrateVerifiedTripDetails(parsed);
     migrateHotelDepartures(parsed);
     ensureLedger(parsed);
+    ensureHotels(parsed);
     return hydrateCoordinates(parsed);
   }
 
@@ -668,6 +679,32 @@
     if (target !== el && !target.childNodes.length) target.remove();
   }
 
+  const PLANE_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"></polygon></svg>`;
+
+  function renderHotels() {
+    const hotels = state.meta.hotels || [];
+    const nights = hotels.reduce((sum, h) => sum + (Number(h.nights) || 0), 0);
+    document.getElementById("hotelKicker").textContent =
+      `下榻住宿（${hotels.length} 間${nights ? `・共 ${nights} 晚` : ""}）`;
+    document.getElementById("hotelList").innerHTML = hotels
+      .map((h) => {
+        const when = [h.when, Number(h.nights) ? `${Number(h.nights)} 晚` : ""].filter(Boolean).join(" · ");
+        const sub = [h.address, h.note].filter(Boolean).join(" · ");
+        const query = h.mapQuery || [h.name, h.address].filter(Boolean).join(" ");
+        const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(query)}`;
+        return `
+          <div class="hotel-row">
+            <div class="hotel-info">
+              ${when ? `<span class="hotel-when tabular">${escapeHtml(when)}</span>` : ""}
+              <p class="hotel-name">${escapeHtml(h.name || "未命名住宿")}</p>
+              ${sub ? `<p class="hotel-sub">${escapeHtml(sub)}</p>` : ""}
+            </div>
+            <a class="stop-map-link hotel-nav" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="導航到 ${escapeHtml(h.name || "住宿")}">${PLANE_SVG}</a>
+          </div>`;
+      })
+      .join("");
+  }
+
   function renderOverview() {
     const { meta } = state;
     document.getElementById("heroDateRange").textContent = meta.dateRange;
@@ -680,13 +717,7 @@
     document.getElementById("flightInbound").textContent = meta.flight.inbound;
     document.getElementById("flightNote").textContent = meta.flight.note;
 
-    document.getElementById("hotelName").textContent = meta.hotel.name;
-    document.getElementById("hotelAddress").textContent = meta.hotel.address;
-    document.getElementById("hotelCheckIn").textContent = meta.hotel.checkIn;
-    document.getElementById("hotelMapLink").href =
-      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-        meta.hotel.mapQuery || `${meta.hotel.name} ${meta.hotel.address}`
-      )}`;
+    renderHotels();
 
     const allStops = state.days.flatMap((d) => d.stops);
     const doneStops = allStops.filter((s) => s.done).length;
@@ -5571,9 +5602,36 @@
     document.getElementById("metaFlightOutbound").value = meta.flight.outbound;
     document.getElementById("metaFlightInbound").value = meta.flight.inbound;
     document.getElementById("metaFlightNote").value = meta.flight.note;
-    document.getElementById("metaHotelName").value = meta.hotel.name;
-    document.getElementById("metaHotelAddress").value = meta.hotel.address;
-    document.getElementById("metaHotelCheckIn").value = meta.hotel.checkIn;
+    document.getElementById("metaHotelFields").innerHTML = (meta.hotels || [])
+      .map(
+        (h, i) => `
+        <fieldset class="meta-hotel" data-hotel-index="${i}">
+          <legend class="form-label">住宿 ${i + 1}</legend>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="metaHotelWhen${i}">日期</label>
+              <input id="metaHotelWhen${i}" class="input-field" type="text" data-hotel-field="when" value="${escapeHtml(h.when || "")}" placeholder="1/6–1/8" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="metaHotelNights${i}">晚數</label>
+              <input id="metaHotelNights${i}" class="input-field" type="number" min="0" max="30" inputmode="numeric" data-hotel-field="nights" value="${escapeHtml(String(h.nights ?? ""))}" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="metaHotelName${i}">名稱</label>
+            <input id="metaHotelName${i}" class="input-field" type="text" data-hotel-field="name" value="${escapeHtml(h.name || "")}" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="metaHotelAddress${i}">地址</label>
+            <input id="metaHotelAddress${i}" class="input-field" type="text" data-hotel-field="address" value="${escapeHtml(h.address || "")}" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="metaHotelNote${i}">備註</label>
+            <input id="metaHotelNote${i}" class="input-field" type="text" data-hotel-field="note" value="${escapeHtml(h.note || "")}" />
+          </div>
+        </fieldset>`
+      )
+      .join("");
     openModal("logisticsModal");
   }
 
@@ -6258,9 +6316,20 @@
       state.meta.flight.outbound = document.getElementById("metaFlightOutbound").value.trim();
       state.meta.flight.inbound = document.getElementById("metaFlightInbound").value.trim();
       state.meta.flight.note = document.getElementById("metaFlightNote").value.trim();
-      state.meta.hotel.name = document.getElementById("metaHotelName").value.trim();
-      state.meta.hotel.address = document.getElementById("metaHotelAddress").value.trim();
-      state.meta.hotel.checkIn = document.getElementById("metaHotelCheckIn").value.trim();
+      document.querySelectorAll("#metaHotelFields .meta-hotel").forEach((fs) => {
+        const hotel = state.meta.hotels[Number(fs.dataset.hotelIndex)];
+        if (!hotel) return;
+        const read = (key) => fs.querySelector(`[data-hotel-field="${key}"]`).value.trim();
+        const name = read("name");
+        const address = read("address");
+        // A new name or address means the old map search no longer fits
+        if (name !== hotel.name || address !== hotel.address) hotel.mapQuery = [name, address].filter(Boolean).join(" ");
+        hotel.when = read("when");
+        hotel.nights = Number(read("nights")) || 0;
+        hotel.name = name;
+        hotel.address = address;
+        hotel.note = read("note");
+      });
 
       saveState();
       closeModal("logisticsModal");

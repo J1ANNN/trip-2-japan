@@ -201,13 +201,9 @@
 
           <article class="logistics-card">
             <div class="logistics-top">
-              <span class="logistics-kicker">下榻住宿（3 間・共 7 晚）</span>
-              <a id="hotelMapLink" class="btn btn-ghost" href="#" target="_blank" rel="noopener noreferrer">開啟地圖</a>
+              <span id="hotelKicker" class="logistics-kicker">下榻住宿</span>
             </div>
-            <p class="logistics-main" id="hotelName">新宿 NUTS · 河口湖 HAOSTAY · 淺草 Mi-HOTEL</p>
-            <div class="logistics-detail">
-              <span id="hotelAddress">1/6–7 新宿 NUTS 酒店（已確認）｜1/8 河口湖 HAOSTAY（大池公園一帶，分館未確認）</span>
-              <span id="hotelCheckIn">1/9–13 Mi-HOTEL ASAKUSA 浅草（已確認 4 晚 NT$9,735）· 台東區千束 1-15-5（與 LA・PACE 同棟）· TX 淺草站步行約 5 分</span>
+            <div id="hotelList" class="hotel-list">
             </div>
           </article>
         </div>
@@ -1413,20 +1409,7 @@
             <input id="metaFlightNote" class="input-field" type="text" />
           </div>
 
-          <div class="form-group">
-            <label class="form-label" for="metaHotelName">下榻飯店名稱</label>
-            <input id="metaHotelName" class="input-field" type="text" required />
-          </div>
-
-          <div class="form-group">
-            <label class="form-label" for="metaHotelAddress">飯店地址</label>
-            <input id="metaHotelAddress" class="input-field" type="text" />
-          </div>
-
-          <div class="form-group">
-            <label class="form-label" for="metaHotelCheckIn">入住與退房備註</label>
-            <input id="metaHotelCheckIn" class="input-field" type="text" />
-          </div>
+          <div id="metaHotelFields" class="meta-hotel-fields"></div>
         </div>
         <div class="modal-footer">
           <button class="btn btn-secondary" type="button" data-close-modal="logisticsModal">取消</button>
