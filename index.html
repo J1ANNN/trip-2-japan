@@ -42,7 +42,7 @@
   <header class="navbar">
     <div class="container navbar-inner">
       <a href="#overview" class="brand">
-        <span lang="ja">東京、八日間</span>
+        <span lang="ja" id="brandText" title="長按編輯 Logo 文字">東京、八日間</span>
       </a>
 
       <nav class="nav-links" aria-label="主要導覽" role="tablist">
@@ -1358,6 +1358,10 @@
           <div class="form-group">
             <label class="form-label" for="metaTitle">主題字</label>
             <input id="metaTitle" class="input-field" type="text" maxlength="20" placeholder="東京、八日間。" required />
+          </div>
+          <div class="form-group" id="metaShortTitleGroup" hidden>
+            <label class="form-label" for="metaShortTitle">分頁短標題</label>
+            <input id="metaShortTitle" class="input-field" type="text" maxlength="12" />
           </div>
         </div>
         <div class="modal-footer">
