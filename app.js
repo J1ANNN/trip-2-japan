@@ -639,7 +639,8 @@
   }
 
   // The title font sets 、。，． in a full-width box, so each gets a span that CSS
-  // tightens. Whatever follows the first 、 or ， (「八日間。」) is set smaller.
+  // tightens. Whatever follows the first 、 or ， (「八日間。」) is set smaller,
+  // and that 、 itself is dropped.
   function renderHeroTitle(el, title) {
     el.replaceChildren();
     let target = el;
@@ -649,11 +650,13 @@
         const span = document.createElement("span");
         span.className = "hero-punct";
         span.textContent = part;
-        target.append(span);
         if (target === el && (part === "、" || part === "，")) {
+          // The first 、 or ， only marks where the smaller part starts; it isn't shown
           target = document.createElement("span");
           target.className = "hero-title-sub";
           el.append(target);
+        } else {
+          target.append(span);
         }
       } else {
         target.append(part);
@@ -1090,8 +1093,7 @@
     const open = expandedNoteStops.has(stopId) || searchQuery.trim() !== "";
     return `
       <div class="stop-notes${open ? " is-open" : ""}">
-        <button type="button" class="stop-notes-toggle" data-action="toggle-notes" data-stop-id="${escapeHtml(stopId)}" aria-expanded="${open}">
-          <span class="stop-notes-label">${open ? "收起備註" : `備註 ${lines.length}`}</span>
+        <button type="button" class="stop-notes-toggle" data-action="toggle-notes" data-stop-id="${escapeHtml(stopId)}" aria-expanded="${open}" aria-label="${open ? "收起備註" : `展開備註（${lines.length} 則）`}">
           <span class="stop-notes-chevron" aria-hidden="true"></span>
         </button>
         <div class="stop-notes-body">${list}</div>
@@ -1107,7 +1109,7 @@
     const btn = wrap.querySelector(".stop-notes-toggle");
     btn.setAttribute("aria-expanded", String(open));
     const count = wrap.querySelectorAll(".stop-bullets li").length;
-    btn.querySelector(".stop-notes-label").textContent = open ? "收起備註" : `備註 ${count}`;
+    btn.setAttribute("aria-label", open ? "收起備註" : `展開備註（${count} 則）`);
   }
 
   // "地址：神宮前 4-24-14（…）" → the address part opens Google Maps
