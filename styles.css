@@ -10032,6 +10032,17 @@ body[data-view="budget"] .navbar.is-scrolled {
   color: var(--text-secondary);
 }
 
+.hotel-phone {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--accent, currentColor);
+  text-decoration: none;
+}
+
 .stop-map-link.hotel-nav {
   flex-shrink: 0;
   display: inline-flex;
