@@ -15,6 +15,7 @@
   const FOLLOW_PROGRESS_PREFIX = "trip2japan_follow_progress_v1:";
   // After the owner edits, wait this long before refreshing the shared copy.
   const SHARE_REPUBLISH_DELAY_MS = 4000;
+  const EDITED_AT_KEY = "trip2japan_local_edited_at_v1";
 
   const CATEGORY_LABELS = {
     sight: "景點",
@@ -361,6 +362,8 @@
     }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      // Time of the last edit made on this device (cloud sync uses it to pick the newer copy)
+      if (!options.skipCloud) localStorage.setItem(EDITED_AT_KEY, String(Date.now()));
     } catch (err) {
       console.warn("Unable to persist trip state:", err);
     }
@@ -3535,15 +3538,21 @@
     return {
       daily: Math.max(0, Number(b.daily) || 0),
       basis: b.basis === "mine" ? "mine" : "all",
-      categories: obj(b.categories),
-      days: obj(b.days)
+      categories: obj(b.categories), // last-used category amounts, only to prefill the sheet
+      days: obj(b.days), // date -> that day's budget; a day without one has no budget
+      dayCats: obj(b.dayCats) // date -> that day's category budgets
     };
   }
 
+  // A day only has a budget if one was set for that very day: nothing carries over
+  // from other days or from the last-used amount.
   function getDayBudget(date) {
-    const b = getLedgerBudget();
-    const override = Number(b.days[date]);
-    return override > 0 ? { amount: override, custom: true } : { amount: b.daily, custom: false };
+    const v = Number(getLedgerBudget().days[date]);
+    return v > 0 ? { amount: v, custom: true } : { amount: 0, custom: false };
+  }
+
+  function getDayCatBudgets(date, cap) {
+    return cap > 0 ? getLedgerBudget().dayCats[date] || {} : {};
   }
 
   function shiftIsoDate(iso, delta) {
@@ -3641,11 +3650,12 @@
     const { total, byCat } = getDaySpending(date, budget.basis);
     const tripDay = getTripDayForDate(date);
     const over = cap > 0 && total > cap + 0.5;
+    const catBudgets = getDayCatBudgets(date, cap);
 
     const cats = [
       ...LEDGER_CATEGORIES,
       ...[...byCat.keys()].filter((c) => !LEDGER_CATEGORIES.includes(c))
-    ].filter((c) => byCat.has(c) || Number(budget.categories[c]) > 0);
+    ].filter((c) => byCat.has(c) || Number(catBudgets[c]) > 0);
     const segments = cats.filter((c) => byCat.get(c) > 0).map((c) => ({ cat: c, value: byCat.get(c) }));
     const base = cap > 0 ? Math.max(cap, total) : total;
 
@@ -3655,13 +3665,13 @@
     const centerSub = `<button type="button" class="ring-center-note ring-edit${over ? " is-over" : ""}" data-action="edit-day-budget" aria-label="${cap > 0 ? "調整預算" : "設定預算"}">${noteText}${PENCIL}</button>`;
 
     const overCats = cats.filter((c) => {
-      const catCap = Number(budget.categories[c]) || 0;
+      const catCap = Number(catBudgets[c]) || 0;
       return catCap > 0 && (byCat.get(c) || 0) > catCap + 0.5;
     }).length;
     const legend = cats
       .map((c) => {
         const spent = byCat.get(c) || 0;
-        const catCap = Number(budget.categories[c]) || 0;
+        const catCap = Number(catBudgets[c]) || 0;
         const catOver = catCap > 0 && spent > catCap + 0.5;
         const share = total > 0 ? Math.round((spent / total) * 100) : 0;
         const note = catCap > 0
@@ -3801,21 +3811,36 @@
     const form = document.getElementById("ledgerBudgetForm");
     const date = ledgerBudgetDate || todayIso();
     const budget = getLedgerBudget();
+    const own = Number(budget.days[date]) || 0;
+    const ownCats = budget.dayCats[date] || {};
     form.elements.currency.value = "JPY";
-    form.elements.amount.value = budget.daily > 0 ? Math.round(budget.daily) : "";
-    const override = Number(budget.days[date]) || 0;
-    form.elements.dayAmount.value = override > 0 ? Math.round(override) : "";
-    document.getElementById("ledgerBudgetDayLabel").textContent = formatLedgerDate(date);
+    form.elements.amount.value = own > 0 ? Math.round(own) : "";
+    document.getElementById("ledgerBudgetModalTitle").textContent = `${formatLedgerDate(date)} 的預算`;
     const tripDay = getTripDayForDate(date);
     const est = tripDay ? tripDay.stops.reduce((sum, st) => sum + (Number(st.cost) || 0), 0) : 0;
-    document.getElementById("ledgerBudgetDayHint").textContent = tripDay
-      ? `參考：DAY ${tripDay.id} 行程裡各站的預估花費合計 ${formatJpy(est)}`
+    document.getElementById("ledgerBudgetDayHint").textContent = est > 0
+      ? `參考：DAY ${tripDay.id} 行程各站預估花費合計 ${formatJpy(est)}`
       : "";
     form.elements.basis.value = budget.basis;
     form.querySelectorAll('input[name="cat"]').forEach((input) => {
-      const v = Number(budget.categories[input.dataset.cat]) || 0;
+      const v = Number(ownCats[input.dataset.cat]) || 0;
       input.value = v > 0 ? Math.round(v) : "";
     });
+    // Reusing the last numbers is an explicit tap, never automatic
+    const fill = document.getElementById("ledgerBudgetFillBtn");
+    const hasLast = budget.daily > 0;
+    fill.hidden = own > 0 || !hasLast;
+    fill.textContent = `帶入上次的 ${formatJpy(budget.daily)}`;
+    fill.onclick = () => {
+      form.elements.currency.value = "JPY";
+      form.elements.amount.value = Math.round(budget.daily);
+      form.querySelectorAll('input[name="cat"]').forEach((input) => {
+        const v = Number(budget.categories[input.dataset.cat]) || 0;
+        input.value = v > 0 ? Math.round(v) : "";
+      });
+      updateAmountHint(form);
+      fill.hidden = true;
+    };
     updateAmountHint(form);
     openModal("ledgerBudgetModal");
   }
@@ -7174,22 +7199,33 @@
       const form = e.currentTarget;
       const date = ledgerBudgetDate || todayIso();
       const { currency, amount } = readAmount(form);
-      const daily = amount > 0 ? (currency === "TWD" ? Math.round(amount / getRate()) : amount) : 0;
+      const dayBudget = amount > 0 ? (currency === "TWD" ? Math.round(amount / getRate()) : amount) : 0;
       const prev = getLedgerBudget();
       const days = { ...prev.days };
-      const dayAmount = Math.round(Number(form.elements.dayAmount.value)) || 0;
-      if (dayAmount > 0) days[date] = dayAmount;
-      else delete days[date];
+      const dayCats = { ...prev.dayCats };
       const categories = {};
       form.querySelectorAll('input[name="cat"]').forEach((input) => {
         const v = Math.round(Number(input.value)) || 0;
         if (v > 0) categories[input.dataset.cat] = v;
       });
-      state.ledger.budget = { daily, basis: form.elements.basis.value === "mine" ? "mine" : "all", categories, days };
+      if (dayBudget > 0) {
+        days[date] = dayBudget;
+        dayCats[date] = categories;
+      } else {
+        delete days[date];
+        delete dayCats[date];
+      }
+      state.ledger.budget = {
+        daily: dayBudget > 0 ? dayBudget : prev.daily, // remembered only to offer 帶入上次
+        basis: form.elements.basis.value === "mine" ? "mine" : "all",
+        categories: dayBudget > 0 ? categories : prev.categories,
+        days,
+        dayCats
+      };
       saveState();
       closeModal("ledgerBudgetModal");
       renderLedgerDayBudget();
-      showToast(daily > 0 || dayAmount > 0 ? "已更新每日預算" : "已清除每日預算");
+      showToast(dayBudget > 0 ? "已設定這天的預算" : "已清除這天的預算");
     });
 
     // When a day header in the list is tapped, show that day's budget

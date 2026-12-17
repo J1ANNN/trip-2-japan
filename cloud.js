@@ -16,6 +16,7 @@ const SDK_BASE = `https://www.gstatic.com/firebasejs/${SDK_VERSION}`;
 const TRIP_DOC_ID = "tokyo-2027";
 const META_KEY = "trip2japan_cloud_meta_v1";
 const BACKUP_KEY = "trip2japan_state_backup_v1";
+const EDITED_AT_KEY = "trip2japan_local_edited_at_v1";
 const PUSH_DELAY_MS = 700;
 // If the server has not answered by then, ask it directly and show why.
 const STALL_MS = 12000;
@@ -498,22 +499,23 @@ async function main() {
       return true;
     }
 
+    // Both sides changed: no question, the newer copy wins and the other is kept as a backup.
     const updated = snap.get("updatedAt");
-    const when = updated && updated.toDate ? updated.toDate().toLocaleString("zh-TW", { hour12: false }) : "未知時間";
-    const from = snap.get("device") || "另一台裝置";
-    const useCloud = confirm(
-      `雲端已有一份不同的行程資料（${when}，來自 ${from}）。\n\n` +
-        "按「確定」：使用雲端資料（這台裝置目前的內容會另存一份備份）。\n" +
-        "按「取消」：改用這台裝置的資料覆蓋雲端。"
-    );
-    if (useCloud) {
-      backupState(localJson, "replaced-by-cloud");
-      applyRemote(remoteJson);
-      tripApp.toast("已載入雲端資料");
-    } else {
+    const remoteAt = updated && updated.toMillis ? updated.toMillis() : 0;
+    let localAt = 0;
+    try {
+      localAt = Number(localStorage.getItem(EDITED_AT_KEY)) || 0;
+    } catch {
+      /* ignore */
+    }
+    if (localAt > remoteAt) {
       backupState(remoteJson, "cloud-overwritten");
       writeRemote(localJson);
-      tripApp.toast("已用這台裝置的資料更新雲端");
+      tripApp.toast("已用這台裝置較新的資料更新雲端（舊資料可用「還原備份」找回）");
+    } else {
+      backupState(localJson, "replaced-by-cloud");
+      applyRemote(remoteJson);
+      tripApp.toast("已載入雲端較新的資料（這台原本的資料可用「還原備份」找回）");
     }
     return true;
   }
