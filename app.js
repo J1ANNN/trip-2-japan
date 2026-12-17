@@ -710,6 +710,7 @@
     document.getElementById("heroDateRange").textContent = meta.dateRange;
     renderCountdown();
     renderHeroTitle(document.getElementById("heroTitle"), meta.title);
+    document.getElementById("brandText").textContent = meta.brand || DEFAULT_BRAND;
     document.getElementById("heroSubtitle").textContent = meta.subtitle;
     document.getElementById("heroTravelers").textContent = meta.travelers;
 
@@ -3651,18 +3652,31 @@
     openModal("expenseModal");
   }
 
-  // One sheet edits both titles: the trip's (no dayId) or a day's
-  let titleEditDayId = null;
+  // One sheet edits three things: the trip title (hero), the logo text (top-left
+  // brand) and a day's titles (banner title + the short one on the day tabs).
+  const DEFAULT_BRAND = "東京、八日間";
+  let titleEditTarget = { kind: "trip" };
 
-  function openTitleModal(dayId) {
-    const day = dayId != null ? state.days.find((d) => d.id === dayId) : null;
-    titleEditDayId = day ? day.id : null;
+  function openTitleModal(target = { kind: "trip" }) {
+    const day = target.kind === "day" ? state.days.find((d) => d.id === target.dayId) : null;
+    if (target.kind === "day" && !day) return;
+    titleEditTarget = target;
     const input = document.getElementById("metaTitle");
-    document.getElementById("titleModalTitle").textContent = day ? `編輯 Day ${day.id} 標題` : "編輯主題";
-    document.querySelector('#titleModal label[for="metaTitle"]').textContent = day ? "當天標題" : "主題字";
-    input.placeholder = day ? day.shortTitle || "" : "東京、八日間。";
-    input.maxLength = day ? 40 : 20;
-    input.value = (day ? day.title : state.meta.title) || "";
+    const shortGroup = document.getElementById("metaShortTitleGroup");
+    const shortInput = document.getElementById("metaShortTitle");
+    const copy = {
+      trip: { heading: "編輯主題", label: "主題字", placeholder: "東京、八日間。", max: 20, value: state.meta.title },
+      brand: { heading: "編輯 Logo", label: "Logo 文字", placeholder: DEFAULT_BRAND, max: 16, value: state.meta.brand || DEFAULT_BRAND },
+      day: day && { heading: `編輯 Day ${day.id} 標題`, label: "當天標題", placeholder: day.shortTitle || "", max: 40, value: day.title }
+    }[target.kind];
+    document.getElementById("titleModalTitle").textContent = copy.heading;
+    document.querySelector('#titleModal label[for="metaTitle"]').textContent = copy.label;
+    input.placeholder = copy.placeholder;
+    input.maxLength = copy.max;
+    input.value = copy.value || "";
+    shortGroup.hidden = !day;
+    shortInput.required = Boolean(day);
+    shortInput.value = day ? day.shortTitle || "" : "";
     openModal("titleModal");
   }
 
@@ -6277,6 +6291,7 @@
       let pressTimer = null;
       let pressStart = null;
       let pressNode = null;
+      let suppressClick = false;
 
       const cancelPress = () => {
         clearTimeout(pressTimer);
@@ -6290,15 +6305,28 @@
         const node = e.target.closest(selector);
         if (!node || !container.contains(node)) return;
         cancelPress();
+        suppressClick = false;
         pressNode = node;
         pressStart = { x: e.clientX, y: e.clientY };
         node.classList.add("is-pressing");
         pressTimer = setTimeout(() => {
           cancelPress();
+          suppressClick = true;
           if (navigator.vibrate) navigator.vibrate(10);
           onLongPress(node);
         }, LONG_PRESS_MS);
       });
+      // A long press on a link (the brand) must not also follow it on release
+      container.addEventListener(
+        "click",
+        (e) => {
+          if (!suppressClick) return;
+          suppressClick = false;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        },
+        true
+      );
       container.addEventListener("pointermove", (e) => {
         if (!pressTimer || !pressStart) return;
         if (Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > MOVE_TOLERANCE) {
@@ -6317,28 +6345,33 @@
     const heroTitle = document.getElementById("heroTitle");
     bindLongPress(heroTitle && heroTitle.parentElement, "#heroTitle", () => openTitleModal());
     bindLongPress(document.getElementById("dayBanner"), ".day-banner-title", () =>
-      openTitleModal(getActiveDay().id)
+      openTitleModal({ kind: "day", dayId: getActiveDay().id })
     );
+    bindLongPress(document.querySelector(".brand"), ".brand", () => openTitleModal({ kind: "brand" }));
 
     document.getElementById("titleForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const title = document.getElementById("metaTitle").value.trim();
       if (!title) return;
-      if (titleEditDayId != null) {
-        const day = state.days.find((d) => d.id === titleEditDayId);
-        if (!day) return;
+      const target = titleEditTarget;
+      if (target.kind === "day") {
+        const day = state.days.find((d) => d.id === target.dayId);
+        const shortTitle = document.getElementById("metaShortTitle").value.trim();
+        if (!day || !shortTitle) return;
         day.title = title;
+        day.shortTitle = shortTitle;
         saveState();
         closeModal("titleModal");
-        renderDayBanner();
+        renderAll();
         showToast(`已更新 Day ${day.id} 標題`);
         return;
       }
-      state.meta.title = title;
+      if (target.kind === "brand") state.meta.brand = title;
+      else state.meta.title = title;
       saveState();
       closeModal("titleModal");
       renderOverview();
-      showToast("已更新主題");
+      showToast(target.kind === "brand" ? "已更新 Logo" : "已更新主題");
     });
 
     // Logistics Modal
