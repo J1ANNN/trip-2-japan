@@ -3097,7 +3097,8 @@ body {
 
 /* Long-press the title to edit it: no text selection or iOS callout, and a light
    press state so the hold is felt before the editor opens. */
-#heroTitle {
+#heroTitle,
+#dayBanner .day-banner-title {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -3105,7 +3106,8 @@ body {
   transition: opacity 0.2s var(--ease-apple);
 }
 
-#heroTitle.is-pressing {
+#heroTitle.is-pressing,
+#dayBanner .day-banner-title.is-pressing {
   opacity: 0.6;
 }
 
