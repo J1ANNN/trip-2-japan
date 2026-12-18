@@ -10092,3 +10092,47 @@ body[data-view="budget"] .navbar.is-scrolled {
   transform: translateY(1px);
   box-shadow: var(--btn-shadow-pressed);
 }
+
+/* 還原備份 list */
+.backup-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 12px;
+}
+
+.backup-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.backup-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.backup-when {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.backup-why {
+  font-size: 12px;
+  color: var(--accent-text);
+}
+
+.backup-detail {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.backup-restore-btn {
+  flex-shrink: 0;
+}
