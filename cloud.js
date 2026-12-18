@@ -78,6 +78,11 @@ function writeMeta(uid, hash) {
 }
 
 function backupState(json, reason) {
+  // The app keeps the last few backups; fall back to the single slot if it is not loaded
+  if (tripApp && typeof tripApp.saveBackup === "function") {
+    tripApp.saveBackup(json, reason);
+    return;
+  }
   try {
     localStorage.setItem(BACKUP_KEY, JSON.stringify({ reason, savedAt: Date.now(), stateJson: json }));
     window.dispatchEvent(new Event("trip-backup-saved"));
