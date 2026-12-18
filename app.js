@@ -8,7 +8,49 @@
   const STORAGE_KEY = "trip2japan_state_v6";
   const THEME_KEY = "trip2japan_theme_v1";
   const SHARE_META_KEY = "trip2japan_share_meta_v1";
-  const BACKUP_KEY = "trip2japan_state_backup_v1";
+  const BACKUP_KEY = "trip2japan_state_backup_v1"; // older single-backup slot, read once and folded in
+  const BACKUPS_KEY = "trip2japan_state_backups_v2"; // newest first, at most MAX_BACKUPS
+  const MAX_BACKUPS = 3;
+
+  function readBackups() {
+    let list = [];
+    try {
+      const raw = JSON.parse(localStorage.getItem(BACKUPS_KEY));
+      if (Array.isArray(raw)) list = raw;
+    } catch {
+      /* ignore */
+    }
+    try {
+      const old = JSON.parse(localStorage.getItem(BACKUP_KEY));
+      if (old && typeof old.stateJson === "string") {
+        list.push(old);
+        list.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+        list = list.slice(0, MAX_BACKUPS);
+        localStorage.setItem(BACKUPS_KEY, JSON.stringify(list));
+        localStorage.removeItem(BACKUP_KEY);
+      }
+    } catch {
+      /* ignore */
+    }
+    return list.filter((b) => b && typeof b.stateJson === "string");
+  }
+
+  function pushBackup(stateJson, reason) {
+    if (typeof stateJson !== "string" || !stateJson) return;
+    let list = readBackups().filter((b) => b.stateJson !== stateJson);
+    list.unshift({ reason, savedAt: Date.now(), stateJson });
+    list = list.slice(0, MAX_BACKUPS);
+    // If storage is full, drop the oldest copies until it fits
+    while (list.length) {
+      try {
+        localStorage.setItem(BACKUPS_KEY, JSON.stringify(list));
+        break;
+      } catch {
+        list.pop();
+      }
+    }
+    window.dispatchEvent(new Event("trip-backup-saved"));
+  }
   // A companion who opened a cloud share link keeps following it (also from the home screen).
   const FOLLOW_KEY = "trip2japan_follow_v1";
   // A companion's own ticks on a followed trip, one entry per share link.
@@ -917,6 +959,7 @@
     document.getElementById("heroDateRange").textContent = meta.dateRange;
     renderCountdown();
     renderHeroTitle(document.getElementById("heroTitle"), meta.title);
+    document.getElementById("brandText").textContent = meta.brand || DEFAULT_BRAND;
     document.getElementById("heroSubtitle").textContent = meta.subtitle;
     document.getElementById("heroTravelers").textContent = meta.travelers;
 
@@ -2425,8 +2468,23 @@
     return Number(entry.jpy) || 0;
   }
 
+  // Which currency the ledger shows first (a display choice for this device only)
+  const PRIMARY_CURRENCY_KEY = "trip2japan_primary_currency_v1";
+  let primaryCurrency = "JPY";
+  try {
+    if (localStorage.getItem(PRIMARY_CURRENCY_KEY) === "TWD") primaryCurrency = "TWD";
+  } catch {
+    /* ignore */
+  }
+
   function formatEntryAmount(entry) {
-    if (entry.currency === "TWD" && Number(entry.twd) > 0) {
+    const isTwd = entry.currency === "TWD" && Number(entry.twd) > 0;
+    if (primaryCurrency === "TWD") {
+      return isTwd
+        ? { main: formatTwdAmount(entry.twd), sub: formatJpy(entryJpy(entry)) }
+        : { main: formatTwd(entry.jpy), sub: formatJpy(entry.jpy) };
+    }
+    if (isTwd) {
       return { main: formatTwdAmount(entry.twd), sub: `≈ ${formatJpy(entryJpy(entry))}` };
     }
     return { main: formatJpy(entry.jpy), sub: formatTwd(entry.jpy) };
@@ -3051,10 +3109,10 @@
         const pct = total > 0 ? (value / total) * 100 : 0;
         const pctText = pct >= 1 || pct === 0 ? `${Math.round(pct)}%` : "<1%";
         return `
-          <div class="stat-bar-row" title="${escapeHtml(label)} ${formatJpy(value)}（${pctText}）">
+          <div class="stat-bar-row" title="${escapeHtml(label)} ${formatMain(value)}（${pctText}）">
             <div class="stat-bar-label">
               <span class="stat-bar-name">${escapeHtml(label)}</span>
-              <span class="stat-bar-value tabular">${formatJpy(value)}<span class="stat-bar-pct">${pctText}</span></span>
+              <span class="stat-bar-value tabular">${formatMain(value)}<span class="stat-bar-pct">${pctText}</span></span>
             </div>
             <div class="stat-bar-track"><div class="stat-bar-fill" style="width: ${pct.toFixed(1)}%;${fillStyle}"></div></div>
           </div>`;
@@ -3092,14 +3150,14 @@
       <div class="stat-figures">
         <div class="stat-figure">
           <span class="stat-figure-label">日均（${byDate.size} 天）</span>
-          <span class="stat-figure-value tabular">${formatJpy(total / byDate.size)}</span>
+          <span class="stat-figure-value tabular">${formatMain(total / byDate.size)}</span>
         </div>
         <div class="stat-figure">
           <span class="stat-figure-label">最高單日 · ${escapeHtml(formatLedgerDate(topDate))}</span>
-          <span class="stat-figure-value tabular">${formatJpy(topDay)}</span>
+          <span class="stat-figure-value tabular">${formatMain(topDay)}</span>
         </div>
       </div>
-      <p class="stat-note">單筆最高：${escapeHtml(biggest.title)} ${formatJpy(entryJpy(biggest))}</p>
+      <p class="stat-note">單筆最高：${escapeHtml(biggest.title)} ${formatMain(entryJpy(biggest))}</p>
       ${renderFold("stats-cat", `<span class="fold-title">依分類</span>${foldTop(sortDesc(byCat), total)}`, renderStatBars(sortDesc(byCat), total, categoryColor))}
       ${renderFold("stats-method", `<span class="fold-title">依付款方式</span>${foldTop(sortDesc(byMethod), total)}`, renderStatBars(sortDesc(byMethod), total))}
       ${
@@ -3115,10 +3173,27 @@
   }
 
   // Overview "支出": what the ledger has recorded so far against the budget cap.
+  // What I (the first member, 本人) have actually spent: what I paid, plus what I paid back
+  // to others, minus what others paid back to me.
+  function computeMySpending(ledger = computeLedger()) {
+    const me = ledger.balances[0];
+    if (!me) return 0;
+    return Math.max(0, me.paid + me.sent - me.received);
+  }
+
+  // Amounts in the ledger follow the ¥ / NT$ switch
+  function formatMain(jpy) {
+    return primaryCurrency === "TWD" ? formatTwd(jpy) : formatJpy(jpy);
+  }
+
+  function formatOther(jpy) {
+    return primaryCurrency === "TWD" ? formatJpy(jpy) : formatTwd(jpy);
+  }
+
   function renderSpendMetric() {
     const el = document.getElementById("metricTotalSpend");
     if (!el) return;
-    const spent = computeLedger().total;
+    const spent = computeMySpending();
     const cap = Number(state.meta.budgetCapJpy) || 230000;
     const left = cap - spent;
     const ratio = cap > 0 ? Math.min(100, (spent / cap) * 100) : 0;
@@ -3134,13 +3209,20 @@
     if (!document.getElementById("ledgerCard")) return;
     renderEntryForm(document.getElementById("ledgerForm"));
 
-    const { total, balances, transfers } = computeLedger();
+    const ledger = computeLedger();
+    const { balances, transfers } = ledger;
     const me = balances[0];
 
-    document.getElementById("ledgerTotalJpy").textContent = formatJpy(total);
-    document.getElementById("ledgerTotalTwd").textContent = formatTwd(total);
+    const spent = computeMySpending(ledger);
+    const mainTotal = formatMain(spent);
+    const subTotal = formatOther(spent);
+    document.getElementById("ledgerTotalJpy").textContent = mainTotal;
+    document.getElementById("ledgerTotalTwd").textContent = subTotal;
+    const currencyBtn = document.getElementById("ledgerCurrencyBtn");
+    currencyBtn.querySelector(".lt-currency-sym").textContent = primaryCurrency === "TWD" ? "NT$" : "¥";
+    currencyBtn.setAttribute("aria-label", primaryCurrency === "TWD" ? "改為日幣為主顯示" : "改為台幣為主顯示");
     const miniJpy = document.getElementById("budgetMiniJpy");
-    if (miniJpy) miniJpy.textContent = formatJpy(total);
+    if (miniJpy) miniJpy.textContent = mainTotal;
     document.getElementById("ledgerMyShareLabel").textContent = `${me ? me.name : "我"}的分攤`;
     document.getElementById("ledgerMyShareJpy").textContent = formatJpy(me ? me.share : 0);
     document.getElementById("ledgerMyShareTwd").textContent = formatTwd(me ? me.share : 0);
@@ -3155,7 +3237,7 @@
             (t) => `
           <div class="settle-row">
             <span class="settle-who">${escapeHtml(t.from)}<span class="settle-arrow" aria-hidden="true">→</span>${escapeHtml(t.to)}</span>
-            <span class="settle-amount tabular">${formatJpy(t.jpy)}<span class="settle-twd">${formatTwd(t.jpy)}</span></span>
+            <span class="settle-amount tabular">${formatMain(t.jpy)}<span class="settle-twd">${formatOther(t.jpy)}</span></span>
             <button type="button" class="settle-done-btn" data-action="settle-transfer" data-from="${escapeHtml(t.fromId)}" data-to="${escapeHtml(t.toId)}" data-jpy="${Math.round(t.jpy)}" aria-label="記錄 ${escapeHtml(t.from)} 已還給 ${escapeHtml(t.to)}">已還</button>
           </div>`
           )
@@ -3171,12 +3253,12 @@
       .map((b) => {
         const net = Math.sign(b.net) * Math.round(Math.abs(b.net)); // round half away from zero, like the share
         const cls = net > 0 ? "is-plus" : net < 0 ? "is-minus" : "";
-        const netText = net > 0 ? `應收 ${formatJpy(net)}` : net < 0 ? `應付 ${formatJpy(-net)}` : "已平衡";
+        const netText = net > 0 ? `應收 ${formatMain(net)}` : net < 0 ? `應付 ${formatMain(-net)}` : "已平衡";
         const parts = [];
-        if (b.paid >= 0.5) parts.push(`付 ${formatJpy(b.paid)}`);
-        if (b.share >= 0.5) parts.push(`攤 ${formatJpy(b.share)}`);
-        if (b.sent >= 0.5) parts.push(`已還 ${formatJpy(b.sent)}`);
-        if (b.received >= 0.5) parts.push(`已收 ${formatJpy(b.received)}`);
+        if (b.paid >= 0.5) parts.push(`付 ${formatMain(b.paid)}`);
+        if (b.share >= 0.5) parts.push(`攤 ${formatMain(b.share)}`);
+        if (b.sent >= 0.5) parts.push(`已還 ${formatMain(b.sent)}`);
+        if (b.received >= 0.5) parts.push(`已收 ${formatMain(b.received)}`);
         return `
           <div class="balance-row">
             <div class="balance-info">
@@ -3643,7 +3725,7 @@
 
     // The line under the amount doubles as the budget button (pencil = editable)
     const PENCIL = `<svg class="ring-edit-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg>`;
-    const noteText = cap > 0 ? (over ? `超支 ${formatJpy(total - cap)}` : `剩 ${formatJpy(cap - total)}`) : "未設預算";
+    const noteText = cap > 0 ? (over ? `超支 ${formatMain(total - cap)}` : `剩 ${formatMain(cap - total)}`) : "未設預算";
     const centerSub = `<button type="button" class="ring-center-note ring-edit${over ? " is-over" : ""}" data-action="edit-day-budget" aria-label="${cap > 0 ? "調整預算" : "設定預算"}">${noteText}${PENCIL}</button>`;
 
     const overCats = cats.filter((c) => {
@@ -3658,8 +3740,8 @@
         const share = total > 0 ? Math.round((spent / total) * 100) : 0;
         const note = catCap > 0
           ? catOver
-            ? `<span class="day-budget-cat-note is-over">超支 ${formatJpy(spent - catCap)}</span>`
-            : `<span class="day-budget-cat-note">剩 ${formatJpy(catCap - spent)}</span>`
+            ? `<span class="day-budget-cat-note is-over">超支 ${formatMain(spent - catCap)}</span>`
+            : `<span class="day-budget-cat-note">剩 ${formatMain(catCap - spent)}</span>`
           : spent > 0
             ? `<span class="day-budget-cat-note">${share}%</span>`
             : "";
@@ -3667,10 +3749,10 @@
           ? `<div class="stat-bar-track has-cap"><div class="stat-bar-fill" style="width: ${Math.min(100, (spent / catCap) * 100).toFixed(1)}%; background: ${catOver ? "var(--red)" : categoryColor(c)}"></div></div>`
           : "";
         return `
-          <div class="day-budget-cat${catOver ? " is-over" : ""}" title="${escapeHtml(c)} ${formatJpy(spent)}${catCap > 0 ? ` / 預算 ${formatJpy(catCap)}` : ""}">
+          <div class="day-budget-cat${catOver ? " is-over" : ""}" title="${escapeHtml(c)} ${formatMain(spent)}${catCap > 0 ? ` / 預算 ${formatMain(catCap)}` : ""}">
             <div class="stat-bar-label">
               <span class="stat-bar-name"><span class="cat-swatch" style="background: ${categoryColor(c)}"></span>${escapeHtml(c)}${note}</span>
-              <span class="stat-bar-value tabular">${formatJpy(spent)}${catCap > 0 ? `<span class="day-budget-cat-cap"> / ${formatJpy(catCap)}</span>` : ""}</span>
+              <span class="stat-bar-value tabular">${formatMain(spent)}${catCap > 0 ? `<span class="day-budget-cat-cap"> / ${formatMain(catCap)}</span>` : ""}</span>
             </div>
             ${bar}
           </div>`;
@@ -3703,18 +3785,18 @@
         ${isToday ? "" : `<button type="button" class="btn btn-ghost day-budget-jump" data-budget-nav="today">回到今天</button>`}
       </div>
       <div class="day-budget-body">
-        <div class="ring-wrap" role="img" aria-label="${isToday ? "今天" : "這天"}花了 ${formatJpy(total)}${cap > 0 ? `，預算 ${formatJpy(cap)}，${over ? `超支 ${formatJpy(total - cap)}` : `剩 ${formatJpy(cap - total)}`}` : ""}">
+        <div class="ring-wrap" role="img" aria-label="${isToday ? "今天" : "這天"}花了 ${formatMain(total)}${cap > 0 ? `，預算 ${formatMain(cap)}，${over ? `超支 ${formatMain(total - cap)}` : `剩 ${formatMain(cap - total)}`}` : ""}">
           ${renderBudgetRing(segments, base, over)}
           <div class="ring-center tabular">
             <span class="ring-center-label">${isToday ? "今天花了" : "這天花了"}</span>
-            <span class="ring-center-value">${formatJpy(total)}</span>
+            <span class="ring-center-value">${formatMain(total)}</span>
             ${centerSub}
           </div>
         </div>
         <div class="day-budget-side">
           ${
             cap > 0
-              ? `<p class="day-budget-summary tabular">${over ? `<strong class="is-over">已用 ${pct}%</strong>` : `<strong>已用 ${pct}%</strong>`} · 約 ${formatTwd(total)}${basisNote}</p>`
+              ? `<p class="day-budget-summary tabular">${over ? `<strong class="is-over">已用 ${pct}%</strong>` : `<strong>已用 ${pct}%</strong>`} · 約 ${formatOther(total)}${basisNote}</p>`
               : basisNote // the ring already says 未設預算; only the non-default basis needs a word
                 ? `<p class="day-budget-empty">${basisNote.replace(/^ · /, "")}</p>`
                 : ""
@@ -3763,7 +3845,7 @@
           <div class="day-budget-cat">
             <div class="stat-bar-label">
               <span class="stat-bar-name"><span class="cat-swatch" style="background: ${categoryColor(c)}"></span>${escapeHtml(c)}<span class="day-budget-cat-note">${Math.round((v / total) * 100)}%</span></span>
-              <span class="stat-bar-value tabular">${formatJpy(v)}</span>
+              <span class="stat-bar-value tabular">${formatMain(v)}</span>
             </div>
           </div>`;
       })
@@ -3774,13 +3856,13 @@
         <span class="day-budget-today">${days.size ? `記帳 ${days.size} 天` : ""}</span>
       </div>
       <div class="day-budget-body">
-        <div class="ring-wrap" role="img" aria-label="整趟旅程花了 ${formatJpy(total)}">
+        <div class="ring-wrap" role="img" aria-label="整趟旅程花了 ${formatMain(total)}">
           ${renderBudgetRing(segments, total, false)}
           <div class="ring-center tabular">
-            <span class="ring-center-label">旅程總支出</span>
-            <span class="ring-center-value">${formatJpy(total)}</span>
-            <span class="ring-center-cap">約 ${formatTwd(total)}</span>
-            ${days.size ? `<span class="ring-center-note is-muted">日均 ${formatJpy(total / days.size)}</span>` : ""}
+            <span class="ring-center-label">全員總花費</span>
+            <span class="ring-center-value">${formatMain(total)}</span>
+            <span class="ring-center-cap">約 ${formatOther(total)}</span>
+            ${days.size ? `<span class="ring-center-note is-muted">日均 ${formatMain(total / days.size)}</span>` : ""}
           </div>
         </div>
         <div class="day-budget-side">
@@ -3863,18 +3945,31 @@
     openModal("expenseModal");
   }
 
-  // One sheet edits both titles: the trip's (no dayId) or a day's
-  let titleEditDayId = null;
+  // One sheet edits three things: the trip title (hero), the logo text (top-left
+  // brand) and a day's titles (banner title + the short one on the day tabs).
+  const DEFAULT_BRAND = "東京、八日間";
+  let titleEditTarget = { kind: "trip" };
 
-  function openTitleModal(dayId) {
-    const day = dayId != null ? state.days.find((d) => d.id === dayId) : null;
-    titleEditDayId = day ? day.id : null;
+  function openTitleModal(target = { kind: "trip" }) {
+    const day = target.kind === "day" ? state.days.find((d) => d.id === target.dayId) : null;
+    if (target.kind === "day" && !day) return;
+    titleEditTarget = target;
     const input = document.getElementById("metaTitle");
-    document.getElementById("titleModalTitle").textContent = day ? `編輯 Day ${day.id} 標題` : "編輯主題";
-    document.querySelector('#titleModal label[for="metaTitle"]').textContent = day ? "當天標題" : "主題字";
-    input.placeholder = day ? day.shortTitle || "" : "東京、八日間。";
-    input.maxLength = day ? 40 : 20;
-    input.value = (day ? day.title : state.meta.title) || "";
+    const shortGroup = document.getElementById("metaShortTitleGroup");
+    const shortInput = document.getElementById("metaShortTitle");
+    const copy = {
+      trip: { heading: "編輯主題", label: "主題字", placeholder: "東京、八日間。", max: 20, value: state.meta.title },
+      brand: { heading: "編輯 Logo", label: "Logo 文字", placeholder: DEFAULT_BRAND, max: 16, value: state.meta.brand || DEFAULT_BRAND },
+      day: day && { heading: `編輯 Day ${day.id} 標題`, label: "當天標題", placeholder: day.shortTitle || "", max: 40, value: day.title }
+    }[target.kind];
+    document.getElementById("titleModalTitle").textContent = copy.heading;
+    document.querySelector('#titleModal label[for="metaTitle"]').textContent = copy.label;
+    input.placeholder = copy.placeholder;
+    input.maxLength = copy.max;
+    input.value = copy.value || "";
+    shortGroup.hidden = !day;
+    shortInput.required = Boolean(day);
+    shortInput.value = day ? day.shortTitle || "" : "";
     openModal("titleModal");
   }
 
@@ -5562,14 +5657,7 @@
       ) {
         return;
       }
-      try {
-        localStorage.setItem(
-          BACKUP_KEY,
-          JSON.stringify({ reason: "replaced-by-shared-copy", savedAt: Date.now(), stateJson: existingRaw })
-        );
-      } catch {
-        /* ignore */
-      }
+      pushBackup(existingRaw, "replaced-by-shared-copy");
     }
 
     const copied = JSON.parse(JSON.stringify(state));
@@ -6757,6 +6845,7 @@
       let pressTimer = null;
       let pressStart = null;
       let pressNode = null;
+      let suppressClick = false;
 
       const cancelPress = () => {
         clearTimeout(pressTimer);
@@ -6771,15 +6860,28 @@
         const node = e.target.closest(selector);
         if (!node || !container.contains(node)) return;
         cancelPress();
+        suppressClick = false;
         pressNode = node;
         pressStart = { x: e.clientX, y: e.clientY };
         node.classList.add("is-pressing");
         pressTimer = setTimeout(() => {
           cancelPress();
+          suppressClick = true;
           if (navigator.vibrate) navigator.vibrate(10);
           onLongPress(node);
         }, LONG_PRESS_MS);
       });
+      // A long press on a link (the brand) must not also follow it on release
+      container.addEventListener(
+        "click",
+        (e) => {
+          if (!suppressClick) return;
+          suppressClick = false;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        },
+        true
+      );
       container.addEventListener("pointermove", (e) => {
         if (!pressTimer || !pressStart) return;
         if (Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > MOVE_TOLERANCE) {
@@ -6798,28 +6900,33 @@
     const heroTitle = document.getElementById("heroTitle");
     bindLongPress(heroTitle && heroTitle.parentElement, "#heroTitle", () => openTitleModal());
     bindLongPress(document.getElementById("dayBanner"), ".day-banner-title", () =>
-      openTitleModal(getActiveDay().id)
+      openTitleModal({ kind: "day", dayId: getActiveDay().id })
     );
+    bindLongPress(document.querySelector(".brand"), ".brand", () => openTitleModal({ kind: "brand" }));
 
     document.getElementById("titleForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const title = document.getElementById("metaTitle").value.trim();
       if (!title) return;
-      if (titleEditDayId != null) {
-        const day = state.days.find((d) => d.id === titleEditDayId);
-        if (!day) return;
+      const target = titleEditTarget;
+      if (target.kind === "day") {
+        const day = state.days.find((d) => d.id === target.dayId);
+        const shortTitle = document.getElementById("metaShortTitle").value.trim();
+        if (!day || !shortTitle) return;
         day.title = title;
+        day.shortTitle = shortTitle;
         saveState();
         closeModal("titleModal");
-        renderDayBanner();
+        renderAll();
         showToast(`已更新 Day ${day.id} 標題`);
         return;
       }
-      state.meta.title = title;
+      if (target.kind === "brand") state.meta.brand = title;
+      else state.meta.title = title;
       saveState();
       closeModal("titleModal");
       renderOverview();
-      showToast("已更新主題");
+      showToast(target.kind === "brand" ? "已更新 Logo" : "已更新主題");
     });
 
     // Logistics Modal
@@ -7558,63 +7665,76 @@
       "before-restore": "上次還原備份前"
     };
 
-    function readLocalBackup() {
+    function writeLocalBackup(reason) {
+      pushBackup(JSON.stringify(state), reason);
+    }
+
+    function refreshRestoreBtn() {
+      document.getElementById("restoreBackupBtn").hidden = shareView.active || !readBackups().length;
+    }
+    refreshRestoreBtn();
+    window.addEventListener("trip-backup-saved", refreshRestoreBtn);
+
+    document.getElementById("ledgerCurrencyBtn").addEventListener("click", () => {
+      primaryCurrency = primaryCurrency === "TWD" ? "JPY" : "TWD";
       try {
-        const b = JSON.parse(localStorage.getItem(BACKUP_KEY));
-        return b && typeof b.stateJson === "string" ? b : null;
+        localStorage.setItem(PRIMARY_CURRENCY_KEY, primaryCurrency);
+      } catch {
+        /* ignore */
+      }
+      renderLedger();
+    });
+
+    function parseBackup(backup) {
+      try {
+        return normalizeState(JSON.parse(backup.stateJson));
       } catch {
         return null;
       }
     }
 
-    function writeLocalBackup(reason) {
-      try {
-        localStorage.setItem(
-          BACKUP_KEY,
-          JSON.stringify({ reason, savedAt: Date.now(), stateJson: JSON.stringify(state) })
-        );
-      } catch {
-        /* ignore */
-      }
+    function renderBackupList() {
+      const list = readBackups();
+      document.getElementById("backupList").innerHTML = list.length
+        ? list
+            .map((backup, i) => {
+              const parsed = parseBackup(backup);
+              const when = new Date(backup.savedAt || 0).toLocaleString("zh-TW", { hour12: false });
+              const why = BACKUP_REASONS[backup.reason] || backup.reason || "備份";
+              const detail = parsed
+                ? `記帳 ${(parsed.ledger.entries || []).length} 筆 · 行程 ${parsed.days.reduce((n, d) => n + d.stops.length, 0)} 個景點<br>成員：${escapeHtml((parsed.ledger.members || []).map((m) => m.name).join("、") || "—")}`
+                : "內容無法讀取";
+              return `
+                <div class="backup-item">
+                  <div class="backup-info">
+                    <span class="backup-when tabular">${escapeHtml(when)}</span>
+                    <span class="backup-why">${escapeHtml(why)}</span>
+                    <span class="backup-detail">${detail}</span>
+                  </div>
+                  ${parsed ? `<button type="button" class="btn btn-secondary backup-restore-btn" data-backup-index="${i}">還原</button>` : ""}
+                </div>`;
+            })
+            .join("")
+        : `<p class="ledger-muted">這台裝置沒有備份</p>`;
     }
-
-    function refreshRestoreBtn() {
-      document.getElementById("restoreBackupBtn").hidden = shareView.active || !readLocalBackup();
-    }
-    refreshRestoreBtn();
-    window.addEventListener("trip-backup-saved", refreshRestoreBtn);
 
     document.getElementById("restoreBackupBtn").addEventListener("click", () => {
       if (shareView.active) return;
-      const backup = readLocalBackup();
-      if (!backup) {
-        showToast("這台裝置沒有備份");
-        refreshRestoreBtn();
-        return;
-      }
-      let parsed = null;
-      try {
-        parsed = normalizeState(JSON.parse(backup.stateJson));
-      } catch {
-        parsed = null;
-      }
+      renderBackupList();
+      openModal("backupModal");
+    });
+
+    document.getElementById("backupList").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-backup-index]");
+      if (!btn) return;
+      const backup = readBackups()[Number(btn.dataset.backupIndex)];
+      const parsed = backup && parseBackup(backup);
       if (!parsed) {
         showToast("備份內容無法讀取");
+        renderBackupList();
         return;
       }
-      const when = new Date(backup.savedAt || 0).toLocaleString("zh-TW", { hour12: false });
-      const entries = ((parsed.ledger && parsed.ledger.entries) || []).length;
-      const members = ((parsed.ledger && parsed.ledger.members) || []).map((m) => m.name).join("、");
-      const stops = parsed.days.reduce((n, d) => n + d.stops.length, 0);
-      if (
-        !confirm(
-          `找到一份備份（${when}，${BACKUP_REASONS[backup.reason] || backup.reason || "備份"}）：\n` +
-            `記帳 ${entries} 筆・行程 ${stops} 個景點\n成員：${members || "—"}\n\n` +
-            "要用這份備份取代目前的資料嗎？目前的資料也會先另存一份，可以再還原回來。"
-        )
-      ) {
-        return;
-      }
+      if (!confirm("要用這份備份取代目前的資料嗎？\n目前的資料也會先另存成一份備份，可以再還原回來。")) return;
       writeLocalBackup("before-restore");
       state = parsed;
       activeDayId = state.days[0]?.id || 1;
@@ -7623,6 +7743,7 @@
       saveState();
       renderAll();
       refreshRestoreBtn();
+      closeModal("backupModal");
       showToast("已還原備份");
     });
 
@@ -7695,6 +7816,9 @@
       }
     },
     // Replace the whole state with one that came from the cloud.
+    saveBackup(stateJson, reason) {
+      pushBackup(stateJson, reason);
+    },
     applyRemoteState(next) {
       if (shareView.active) return false;
       const normalized = normalizeState(next);

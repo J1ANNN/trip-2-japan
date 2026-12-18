@@ -42,7 +42,7 @@
   <header class="navbar">
     <div class="container navbar-inner">
       <a href="#overview" class="brand">
-        <span lang="ja">東京、八日間</span>
+        <span lang="ja" id="brandText" title="長按編輯 Logo 文字">東京、八日間</span>
       </a>
 
       <nav class="nav-links" aria-label="主要導覽" role="tablist">
@@ -432,6 +432,10 @@
               <span id="ledgerTotalJpy" class="lt-total-value tabular">¥0</span>
               <span id="ledgerTotalTwd" class="lt-total-sub tabular">NT$0</span>
             </div>
+            <button id="ledgerCurrencyBtn" class="lt-currency-btn" type="button" aria-label="切換主要顯示幣別">
+              <span class="lt-currency-sym" aria-hidden="true">¥</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+            </button>
             <div class="lt-total is-right" hidden>
               <span id="ledgerMyShareLabel" class="lt-total-label is-share">我的分攤</span>
               <span id="ledgerMyShareJpy" class="lt-total-value tabular">¥0</span>
@@ -1363,6 +1367,10 @@
             <label class="form-label" for="metaTitle">主題字</label>
             <input id="metaTitle" class="input-field" type="text" maxlength="20" placeholder="東京、八日間。" required />
           </div>
+          <div class="form-group" id="metaShortTitleGroup" hidden>
+            <label class="form-label" for="metaShortTitle">分頁短標題</label>
+            <input id="metaShortTitle" class="input-field" type="text" maxlength="12" />
+          </div>
         </div>
         <div class="modal-footer">
           <button class="btn btn-secondary" type="button" data-close-modal="titleModal">取消</button>
@@ -1373,6 +1381,24 @@
   </div>
 
   <!-- Modal: Edit Trip Logistics (Dates, Flights, Hotel) -->
+  <div id="backupModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="backupModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="backupModalTitle" class="modal-title">還原備份</h3>
+        <button class="icon-btn" type="button" data-close-modal="backupModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="ledger-muted">這台裝置保留最近 3 份備份（資料被取代前自動存下）。</p>
+        <div id="backupList" class="backup-list"></div>
+      </div>
+    </div>
+  </div>
+
   <div id="logisticsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="logisticsModalTitle">
     <div class="modal-sheet">
       <div class="modal-header">
