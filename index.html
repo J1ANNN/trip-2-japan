@@ -1531,6 +1531,26 @@
     </div>
   </div>
 
+  <!-- Modal: Long-press Stay Visibility (顯示／隱藏今晚住宿) -->
+  <div id="stayActionModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="stayActionModalTitle">
+    <div class="modal-sheet photo-action-sheet">
+      <div class="modal-header">
+        <h3 id="stayActionModalTitle" class="modal-title">今晚住宿顯示</h3>
+        <button class="icon-btn" type="button" data-close-modal="stayActionModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body photo-action-body">
+        <button id="stayShowBtn" class="btn btn-primary photo-action-btn" type="button">顯示住宿</button>
+        <button id="stayHideBtn" class="btn btn-secondary photo-action-btn" type="button">隱藏住宿</button>
+        <button class="btn btn-ghost photo-action-btn" type="button" data-close-modal="stayActionModal">取消</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: Add / Edit Itinerary Day (編輯這一天 / 新增一天) -->
   <div id="dayModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="dayModalTitle">
     <div class="modal-sheet">

@@ -9931,19 +9931,30 @@ body[data-view="budget"] .navbar.is-scrolled {
 }
 
 .day-stay {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-top: 6px;
   font-size: 14px;
   color: var(--text-secondary);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
+  transition: opacity 0.16s var(--ease-apple), transform 0.16s var(--ease-apple);
 }
 
-.day-stay-label {
+.day-stay.is-pressing {
+  opacity: 0.55;
+  transform: scale(0.97);
+}
+
+.day-stay.is-hidden {
+  opacity: 0.36;
+}
+
+.day-stay-icon {
   flex-shrink: 0;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
   color: var(--text-tertiary);
 }
 

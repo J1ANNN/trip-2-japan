@@ -1345,25 +1345,18 @@
             ${isToday ? `<span class="day-today-badge">今天</span>` : ""}
           </div>
           <div class="day-banner-title-row">
-            <h3 class="day-banner-title"${shareView.active ? "" : ' title="長按或點右側編輯這一天"'}>${escapeHtml(day.title)}</h3>
-            ${
-              shareView.active
-                ? ""
-                : `<button
-              type="button"
-              class="day-edit-btn"
-              data-action="edit-day"
-              aria-label="編輯 Day ${day.id}"
-              title="編輯這一天（日期、標題、順序、刪除）"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 20h9"></path>
-                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
-              </svg>
-            </button>`
-            }
+            <h3 class="day-banner-title"${shareView.active ? "" : ' title="長按編輯這一天"'}>${escapeHtml(day.title)}</h3>
           </div>
-          ${stay ? `<p class="day-stay"><span class="day-stay-label">今晚住</span>${escapeHtml(stay.name)}</p>` : ""}
+          ${
+            stay && !(shareView.active && day.hideStay)
+              ? `<p class="day-stay${day.hideStay ? " is-hidden" : ""}"${shareView.active ? "" : ' title="長按可選擇是否顯示住宿"'} aria-label="${day.hideStay ? "當晚住宿已隱藏（長按顯示）" : `今晚住 ${escapeHtml(stay.name)}`}">
+                  <svg class="day-stay-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 10.5L12 3l9 7.5"></path>
+                    <path d="M5 9.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"></path>
+                  </svg>${day.hideStay ? "" : `<span>${escapeHtml(stay.name)}</span>`}
+                </p>`
+              : ""
+          }
           <div id="dayNext" class="day-next-slot" hidden></div>
           ${
             tips.length
@@ -7296,16 +7289,39 @@
     "budgetCapModal",
     "ledgerBudgetModal",
     "titleModal",
+    "stayActionModal",
     "cloudModal"
   ]);
 
   let photoActionDayId = null;
+  let stayActionDayId = null;
 
   function openPhotoActionModal(dayId) {
     photoActionDayId = dayId;
     const titleEl = document.getElementById("photoActionModalTitle");
     if (titleEl) titleEl.textContent = `Day ${dayId} 封面照片`;
     openModal("photoActionModal");
+  }
+
+  function openStayActionModal(dayId) {
+    stayActionDayId = dayId;
+    const day = state.days.find((d) => d.id === dayId);
+    const titleEl = document.getElementById("stayActionModalTitle");
+    const showBtn = document.getElementById("stayShowBtn");
+    const hideBtn = document.getElementById("stayHideBtn");
+    if (titleEl) titleEl.textContent = `Day ${dayId} 今晚住宿`;
+    const isHidden = Boolean(day && day.hideStay);
+    if (showBtn) {
+      showBtn.textContent = isHidden ? "顯示住宿" : "顯示住宿（目前顯示中）";
+      showBtn.classList.toggle("btn-primary", isHidden);
+      showBtn.classList.toggle("btn-secondary", !isHidden);
+    }
+    if (hideBtn) {
+      hideBtn.textContent = isHidden ? "隱藏住宿（目前已隱藏）" : "隱藏住宿";
+      hideBtn.classList.toggle("btn-primary", !isHidden);
+      hideBtn.classList.toggle("btn-secondary", isHidden);
+    }
+    openModal("stayActionModal");
   }
 
   function openModal(id) {
@@ -8385,9 +8401,36 @@
 
     const heroTitle = document.getElementById("heroTitle");
     bindLongPress(heroTitle && heroTitle.parentElement, "#heroTitle", () => openTitleModal());
-    bindLongPress(document.getElementById("dayBanner"), ".day-banner-title", () =>
-      openEditDayModal(getActiveDay().id)
-    );
+    bindLongPress(document.getElementById("dayBanner"), ".day-banner-title", () => {
+      if (!shareView.active) openEditDayModal(getActiveDay().id);
+    });
+    bindLongPress(document.getElementById("dayBanner"), ".day-stay", () => {
+      if (!shareView.active) openStayActionModal(getActiveDay().id);
+    });
+    document.getElementById("stayShowBtn").addEventListener("click", () => {
+      const targetId = stayActionDayId || activeDayId;
+      closeModal("stayActionModal");
+      if (shareView.active) return;
+      const day = state.days.find((d) => d.id === targetId);
+      if (day) {
+        day.hideStay = false;
+        saveState();
+        renderDayBanner();
+        showToast("已顯示今晚住宿");
+      }
+    });
+    document.getElementById("stayHideBtn").addEventListener("click", () => {
+      const targetId = stayActionDayId || activeDayId;
+      closeModal("stayActionModal");
+      if (shareView.active) return;
+      const day = state.days.find((d) => d.id === targetId);
+      if (day) {
+        day.hideStay = true;
+        saveState();
+        renderDayBanner();
+        showToast("已隱藏今晚住宿（長按房子圖示可恢復顯示）");
+      }
+    });
     bindLongPress(document.getElementById("dayBanner"), ".day-banner-photo", () => {
       if (!shareView.active) openPhotoActionModal(getActiveDay().id);
     });
