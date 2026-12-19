@@ -3253,6 +3253,226 @@
       `${date === todayIso() ? "今日 " : ""}${text}${tripDay ? ` · DAY ${tripDay.id}` : ""}`;
   }
 
+  // ---------- 發票辨識 (Beta): photo of a receipt → Google Gemini → fills the sheet ----------
+  // The API key lives only in this browser's localStorage: never in the trip data,
+  // the cloud copy or exported backups.
+  const GEMINI_KEY_STORAGE = "trip2japan_gemini_key_v1";
+  // Tried in order; a model Google has retired (404) falls through to the next one
+  const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"];
+  let scanBusy = false;
+
+  function getGeminiKey() {
+    try {
+      return localStorage.getItem(GEMINI_KEY_STORAGE) || "";
+    } catch {
+      return "";
+    }
+  }
+
+  function setGeminiKey(key) {
+    try {
+      if (key) localStorage.setItem(GEMINI_KEY_STORAGE, key);
+      else localStorage.removeItem(GEMINI_KEY_STORAGE);
+    } catch {
+      /* ignore */
+    }
+    renderScanKeyStatus();
+  }
+
+  function renderScanKeyStatus() {
+    const form = document.getElementById("ledgerForm");
+    if (!form) return;
+    const key = getGeminiKey();
+    form.querySelector("[data-scan-key-status]").textContent = key ? `已設定（…${key.slice(-4)}）` : "尚未設定";
+    form.querySelector("[data-scan-key-edit]").textContent = key ? "更換" : "設定 API key";
+    form.querySelector("[data-scan-key-remove]").hidden = !key;
+  }
+
+  function askGeminiKey() {
+    const key = prompt(
+      "發票辨識（Beta）需要 Google Gemini API key（有免費額度）。\n" +
+        "到 aistudio.google.com/apikey 用 Google 帳號免費建立，再貼到下面。\n\n" +
+        "key 只存在這台裝置，不會同步到雲端或分享出去。",
+      getGeminiKey()
+    );
+    if (key === null) return false;
+    const trimmed = key.trim();
+    if (trimmed && !/^[\w-]{20,}$/.test(trimmed)) {
+      showToast("API key 格式看起來不對");
+      return false;
+    }
+    setGeminiKey(trimmed);
+    if (trimmed) showToast("已儲存 API key");
+    return Boolean(trimmed);
+  }
+
+  // Shrink the photo before upload: faster, and well within the free tier's limits
+  function receiptToJpegBase64(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const max = 1600;
+        const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL("image/jpeg", 0.82).split(",")[1]);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("讀不到這張照片"));
+      };
+      img.src = url;
+    });
+  }
+
+  const RECEIPT_PROMPT =
+    "這是一張收據或發票的照片，多半來自日本，也可能是台灣。請讀出：\n" +
+    "- title：店名，簡短即可，保留原文（例如「一蘭 新宿店」「ローソン」）\n" +
+    "- total：實際支付的總金額（含稅合計）。日本收據看「合計」「お買上計」「税込」，不要用小計、「お預り」（付了多少）或「お釣り」（找零）\n" +
+    "- currency：JPY 或 TWD\n" +
+    "- date：YYYY-MM-DD，讀不到就給空字串\n" +
+    `- category：從 ${LEDGER_CATEGORIES.join("、")} 選最符合的一個（便利商店、超市買吃的算餐飲；藥妝、伴手禮算購物）\n` +
+    "- items：最多 5 個主要品項名稱\n" +
+    "如果照片不是收據，total 給 0。";
+
+  async function readReceiptWithGemini(key, base64) {
+    const body = JSON.stringify({
+      contents: [{ parts: [{ inlineData: { mimeType: "image/jpeg", data: base64 } }, { text: RECEIPT_PROMPT }] }],
+      generationConfig: {
+        temperature: 0,
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: "OBJECT",
+          properties: {
+            title: { type: "STRING" },
+            total: { type: "NUMBER" },
+            currency: { type: "STRING", enum: ["JPY", "TWD"] },
+            date: { type: "STRING" },
+            category: { type: "STRING", enum: LEDGER_CATEGORIES },
+            items: { type: "ARRAY", items: { type: "STRING" } }
+          },
+          required: ["total"]
+        }
+      }
+    });
+    let lastError = null;
+    for (const model of GEMINI_MODELS) {
+      let res;
+      try {
+        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+          body
+        });
+      } catch {
+        throw new Error("連不上 Google，請檢查網路");
+      }
+      if (res.status === 404) {
+        lastError = new Error("找不到可用的 Gemini 模型");
+        continue;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = (data.error && data.error.message) || "";
+        const err = new Error(
+          res.status === 429
+            ? "免費額度暫時用完了，請稍後再試"
+            : /API key|API_KEY/i.test(msg) || res.status === 401 || res.status === 403
+              ? "API key 無效或沒有權限"
+              : `辨識失敗（${res.status}）`
+        );
+        err.badKey = /API key|API_KEY/i.test(msg) || res.status === 401;
+        throw err;
+      }
+      const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
+      try {
+        return JSON.parse(text);
+      } catch {
+        throw new Error("看不懂辨識結果，請再拍一次");
+      }
+    }
+    throw lastError || new Error("辨識失敗");
+  }
+
+  function applyReceiptToSheet(r) {
+    const form = document.getElementById("ledgerForm");
+    const total = Math.round(Number(r.total) || 0);
+    if (total <= 0) {
+      showToast("看不出這是收據，請拍清楚一點再試");
+      return;
+    }
+    form.elements.currency.value = r.currency === "TWD" ? "TWD" : "JPY";
+    keypadExpr = String(total);
+    commitKeypad();
+    renderSheetAmount();
+    const title = String(r.title || "").trim().slice(0, 60);
+    if (title) form.elements.title.value = title;
+    if (LEDGER_CATEGORIES.includes(r.category)) {
+      form.elements.category.value = r.category;
+      renderSheetCats();
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(r.date || "") && !Number.isNaN(Date.parse(r.date))) {
+      form.elements.date.value = r.date;
+      renderSheetDate();
+    }
+    const items = (Array.isArray(r.items) ? r.items : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 5);
+    if (items.length && !form.elements.note.value.trim()) {
+      form.elements.note.value = `品項：${items.join("、")}`.slice(0, 200);
+    }
+    updateDetailsSummary();
+    showToast("已讀取發票，請確認金額後按 OK");
+  }
+
+  async function scanReceipt(file) {
+    const btn = document.getElementById("ledgerScanBtn");
+    scanBusy = true;
+    btn.classList.add("is-busy");
+    btn.disabled = true;
+    showToast("辨識中…");
+    try {
+      const base64 = await receiptToJpegBase64(file);
+      const result = await readReceiptWithGemini(getGeminiKey(), base64);
+      applyReceiptToSheet(result || {});
+    } catch (err) {
+      showToast(err.message || "辨識失敗");
+      if (err.badKey && confirm(`${err.message}。要重新設定 API key 嗎？`)) askGeminiKey();
+    } finally {
+      scanBusy = false;
+      btn.classList.remove("is-busy");
+      btn.disabled = false;
+    }
+  }
+
+  function bindReceiptScan() {
+    const form = document.getElementById("ledgerForm");
+    const input = document.getElementById("ledgerScanInput");
+    document.getElementById("ledgerScanBtn").addEventListener("click", () => {
+      if (scanBusy) return;
+      if (!navigator.onLine) {
+        showToast("離線中，無法辨識發票");
+        return;
+      }
+      if (!getGeminiKey() && !askGeminiKey()) return;
+      input.click();
+    });
+    input.addEventListener("change", () => {
+      const file = input.files && input.files[0];
+      input.value = "";
+      if (file) scanReceipt(file);
+    });
+    form.querySelector("[data-scan-key-edit]").addEventListener("click", askGeminiKey);
+    form.querySelector("[data-scan-key-remove]").addEventListener("click", () => {
+      if (!confirm("移除這台裝置上的 API key？")) return;
+      setGeminiKey("");
+      showToast("已移除 API key");
+    });
+    renderScanKeyStatus();
+  }
+
   function renderSheetCats() {
     const form = document.getElementById("ledgerForm");
     const current = form.elements.category.value;
@@ -6787,6 +7007,8 @@
       }
       if (e.target.closest("[data-panel-done]")) showSheetPanel();
     });
+
+    bindReceiptScan();
 
     document.getElementById("ledgerSheetMore").addEventListener("click", () => {
       const open = !document.querySelector('#ledgerForm [data-entry-panel="details"]').hidden;

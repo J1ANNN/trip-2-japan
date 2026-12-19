@@ -10225,3 +10225,45 @@ body[data-view="budget"] .navbar.is-scrolled {
   margin: 0 4px 0 2px;
   vertical-align: -0.2em;
 }
+
+/* 發票辨識 (Beta) */
+.lt-scan-btn {
+  position: relative;
+}
+
+.lt-scan-badge {
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.lt-scan-btn.is-busy svg {
+  animation: lt-scan-pulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes lt-scan-pulse {
+  from { opacity: 1; }
+  to { opacity: 0.25; }
+}
+
+.lt-scan-setting {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+.lt-scan-link {
+  margin-left: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
