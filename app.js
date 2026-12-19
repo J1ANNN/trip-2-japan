@@ -3482,6 +3482,67 @@
 
   const CHEVRON_SVG = `<svg class="ledger-row-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"></polyline></svg>`;
 
+  const METHOD_ICON_PATHS = {
+    現金: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5h.01M18 14.5h.01"/>',
+    信用卡: '<rect x="2.5" y="5.5" width="19" height="13" rx="2.2"/><path d="M2.5 10h19M6.5 14.5h3.5"/>',
+    Suica: '<rect x="2.5" y="5.5" width="19" height="13" rx="2.2"/><path d="M9.5 10a3.5 3.5 0 0 1 0 4M12.5 8.5a6 6 0 0 1 0 7M15.5 7.5a8 8 0 0 1 0 9"/>',
+    PayPay: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10 18h4M9.5 8h2v2h-2zM12.5 11h2v2h-2z"/>',
+    銀行轉帳: '<path d="M3 10h18M5 10v8M10 10v8M14 10v8M19 10v8M3 18h18M3 10l9-6 9 6"/>',
+    "LINE Pay": '<path d="M21 11.5a8.5 8.5 0 0 1-12.5 7.5L4 20l1.1-4.1A8.5 8.5 0 1 1 21 11.5z"/><path d="M9.5 11.5h5M12 9v5"/>',
+    街口支付: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><rect x="8.5" y="8.5" width="7" height="7" rx="1"/>',
+    其他: '<path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2.5 2.5 0 0 1-2.5-2.5z"/><path d="M16 12h4"/>'
+  };
+
+  const META_PERSON_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20v-1.5a4.5 4.5 0 0 1 4.5-4.5h5a4.5 4.5 0 0 1 4.5 4.5V20"/></svg>`;
+  const META_GROUP_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3.6"/><path d="M22 21v-2a4 4 0 0 0-3-3.8"/><path d="M16 3.2a3.6 3.6 0 0 1 0 7.1"/></svg>`;
+
+  function methodIconSvg(method, size = 14) {
+    const path = METHOD_ICON_PATHS[method] || METHOD_ICON_PATHS["其他"];
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+  }
+
+  function renderLedgerRowMeta(entry) {
+    const items = [];
+    if (isSettle(entry)) {
+      if (entry.method) {
+        const label = `還款 · ${entry.method}`;
+        items.push(`<span class="ledger-meta-chip" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${methodIconSvg(entry.method)}</span>`);
+      }
+      return items.join("");
+    }
+
+    const members = getLedgerMembers();
+    const meId = members[0]?.id;
+    const paidByName = getMemberName(entry.paidBy);
+    const split = (entry.split || []).filter((id) => members.some((m) => m.id === id));
+    const isPersonal = !split.length || (split.length === 1 && split[0] === entry.paidBy);
+    const splitLabel = `${paidByName}付 · ${describeSplit(entry)}`;
+
+    if (isPersonal) {
+      items.push(
+        `<span class="ledger-meta-chip" title="${escapeHtml(splitLabel)}" aria-label="${escapeHtml(splitLabel)}">${META_PERSON_SVG}${entry.paidBy !== meId ? `<span class="ledger-meta-text">${escapeHtml(paidByName)}</span>` : ""}</span>`
+      );
+    } else if (split.length === 1) {
+      const targetName = getMemberName(split[0]);
+      const arrowText = entry.paidBy === meId ? `→ ${targetName}` : `${paidByName} → ${targetName}`;
+      items.push(
+        `<span class="ledger-meta-chip" title="${escapeHtml(splitLabel)}" aria-label="${escapeHtml(splitLabel)}">${META_PERSON_SVG}<span class="ledger-meta-text">${escapeHtml(arrowText)}</span></span>`
+      );
+    } else {
+      const payerText = entry.paidBy !== meId ? `<span class="ledger-meta-text">${escapeHtml(paidByName)}</span>` : "";
+      items.push(
+        `<span class="ledger-meta-chip" title="${escapeHtml(splitLabel)}" aria-label="${escapeHtml(splitLabel)}">${META_GROUP_SVG}<span class="ledger-meta-text tabular">${split.length}</span>${payerText}</span>`
+      );
+    }
+
+    if (entry.method) {
+      items.push(
+        `<span class="ledger-meta-chip" title="${escapeHtml(entry.method)}" aria-label="${escapeHtml(entry.method)}">${methodIconSvg(entry.method)}</span>`
+      );
+    }
+    return items.join("");
+  }
+
   function renderLedgerRow(entry) {
     const amount = formatEntryAmount(entry);
     const note = entry.note ? `<span class="ledger-row-note">${escapeHtml(entry.note)}</span>` : "";
@@ -3490,31 +3551,27 @@
         <span class="expense-jpy">${amount.main}</span>
         <span class="expense-twd">${amount.sub}</span>
       </span>`;
+    const metaHtml = renderLedgerRowMeta(entry);
 
     if (isSettle(entry)) {
-      const meta = ["還款", entry.method].filter(Boolean).map(escapeHtml).join(" · ");
       return `
         <button type="button" class="ledger-row is-settle" data-ledger-id="${escapeHtml(entry.id)}" aria-label="編輯還款紀錄">
           ${categoryIconHtml("還款")}
           <span class="ledger-row-main">
             <span class="ledger-row-title">${escapeHtml(getMemberName(entry.paidBy))}<span class="settle-arrow" aria-hidden="true">→</span>${escapeHtml(getMemberName(getSettleTo(entry)))}</span>
-            <span class="ledger-row-meta">${meta}</span>
+            ${metaHtml ? `<span class="ledger-row-meta">${metaHtml}</span>` : ""}
             ${note}
           </span>
           ${amountHtml}
         </button>`;
     }
 
-    const meta = [entry.title !== entry.category ? entry.category : "", `${getMemberName(entry.paidBy)}付`, describeSplit(entry), entry.method]
-      .filter(Boolean)
-      .map(escapeHtml)
-      .join(" · ");
     return `
       <button type="button" class="ledger-row" data-ledger-id="${escapeHtml(entry.id)}" aria-label="編輯「${escapeHtml(entry.title)}」">
         ${categoryIconHtml(entry.category)}
         <span class="ledger-row-main">
           <span class="ledger-row-title">${escapeHtml(entry.title)}</span>
-          <span class="ledger-row-meta">${meta}</span>
+          ${metaHtml ? `<span class="ledger-row-meta">${metaHtml}</span>` : ""}
           ${note}
           ${renderTagPills(entry.tags)}
         </span>

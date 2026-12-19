@@ -11605,5 +11605,33 @@ body.is-share-view .day-banner-photo {
   color: color-mix(in srgb, var(--text-inverse) 80%, transparent);
 }
 
+/* Ledger row metadata: minimalist icon row instead of verbose text */
+.ledger-row-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+  line-height: 1;
+}
+
+.ledger-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-tertiary);
+}
+
+.ledger-meta-chip svg {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.ledger-meta-text {
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+
 
 
