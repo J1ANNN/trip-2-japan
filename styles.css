@@ -10641,3 +10641,37 @@ main > section.section .section-title,
 .ledger-day-total {
   white-space: nowrap;
 }
+
+/* 辨識失敗: keep the reason on screen */
+.lt-scan-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.lt-scan-overlay.is-error .lt-scan-line,
+.lt-scan-overlay.is-error .lt-scan-corner {
+  display: none;
+}
+
+.lt-scan-overlay.is-error .lt-scan-frame {
+  animation: none;
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+
+.lt-scan-overlay.is-error .lt-scan-step {
+  color: var(--red);
+}
+
+.lt-scan-overlay.is-error .lt-scan-time {
+  max-width: 300px;
+  max-height: 120px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 11.5px;
+  line-height: 1.5;
+  user-select: text;
+  -webkit-user-select: text;
+}

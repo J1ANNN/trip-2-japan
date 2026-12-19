@@ -3423,7 +3423,9 @@
           });
         } catch (err) {
           if (err && err.name === "AbortError") throw err;
-          throw new Error("連不上 Google，請檢查網路");
+          const netErr = new Error("連不上 Google，請檢查網路");
+          netErr.detail = `${model} · ${(err && err.message) || "network error"}`;
+          throw netErr;
         }
         if (res.status === 404) {
           lastError = new Error("找不到可用的 Gemini 模型");
@@ -3441,20 +3443,35 @@
           const err = new Error(
             res.status === 429
               ? "免費額度暫時用完了，請稍後再試"
-              : /API key|API_KEY/i.test(msg) || res.status === 401 || res.status === 403
-                ? "API key 無效或沒有權限"
-                : `辨識失敗（${res.status}）`
+              : /referer|referrer/i.test(msg)
+                ? "API key 的網站限制擋下了這個網址"
+                : /not been used|disabled|SERVICE_DISABLED/i.test(msg)
+                  ? "這把 key 的專案還沒啟用 Gemini API"
+                  : /location|region|country/i.test(msg)
+                    ? "Gemini API 不支援目前所在的地區"
+                    : /API key|API_KEY/i.test(msg) || res.status === 401 || res.status === 403
+                      ? "API key 無效或沒有權限"
+                      : `辨識失敗（${res.status}）`
           );
-          // Beta: keep Google's own words so a problem can be diagnosed from a screenshot
-          if (msg && res.status !== 429) err.message += `：${msg.slice(0, 120).replace(/[.。]\s*$/, "")}`;
-          err.badKey = /API key|API_KEY/i.test(msg) || res.status === 401;
+          err.badKey = (/API key|API_KEY/i.test(msg) && !/referer|referrer/i.test(msg)) || res.status === 401;
+          err.detail = `${model} · HTTP ${res.status}${noThinking ? " · 無思考模式" : ""}\n${msg || JSON.stringify(data).slice(0, 300)}`;
           throw err;
         }
-        const text = data.candidates?.[0]?.content?.parts?.map((p) => (p.thought ? "" : p.text || "")).join("") || "";
+        const cand = data.candidates?.[0];
+        const text = cand?.content?.parts?.map((p) => (p.thought ? "" : p.text || "")).join("") || "";
         try {
-          return JSON.parse(text);
+          // Some replies wrap the JSON in ```json fences
+          return JSON.parse(text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ""));
         } catch {
-          throw new Error("看不懂辨識結果，請再拍一次");
+          const err = new Error(
+            data.promptFeedback?.blockReason
+              ? "Google 拒絕處理這張照片"
+              : cand?.finishReason === "MAX_TOKENS"
+                ? "收據太長，回答被截斷了"
+                : "看不懂辨識結果，請再拍一次"
+          );
+          err.detail = `${model} · finish ${cand?.finishReason || "—"}${data.promptFeedback?.blockReason ? ` · block ${data.promptFeedback.blockReason}` : ""}\n${text.slice(0, 200) || JSON.stringify(data).slice(0, 300)}`;
+          throw err;
         }
       }
     }
@@ -3604,7 +3621,9 @@
     const step = form.querySelector("[data-scan-step]");
     const time = form.querySelector("[data-scan-time]");
     form.querySelector("[data-scan-thumb]").src = `data:image/jpeg;base64,${base64}`;
-    overlay.classList.remove("is-done", "is-leaving");
+    overlay.classList.remove("is-done", "is-leaving", "is-error");
+    overlay.querySelector("[data-scan-cancel]").textContent = "取消";
+    overlay.querySelector("[data-scan-rekey]").hidden = true;
     overlay.hidden = false;
     const started = Date.now();
     let i = 0;
@@ -3648,6 +3667,7 @@
     btn.disabled = true;
     scanAbort = new AbortController();
     let done = false;
+    let failed = null;
     try {
       const base64 = await receiptToJpegBase64(file);
       showScanOverlay(base64);
@@ -3663,11 +3683,11 @@
       if (err && err.name === "AbortError") {
         showToast("已取消辨識");
       } else {
-        showToast(err.message || "辨識失敗", 4000);
-        if (err.badKey && confirm(`${err.message}。要重新設定 API key 嗎？`)) askGeminiKey();
+        failed = err;
       }
     } finally {
-      hideScanOverlay(done);
+      if (failed) showScanError(failed);
+      else hideScanOverlay(done);
       scanAbort = null;
       scanBusy = false;
       btn.classList.remove("is-busy");
@@ -3675,8 +3695,31 @@
     }
   }
 
+  // Failure stays on screen with Google's own words, so it can be read or screenshotted
+  function showScanError(err) {
+    const overlay = document.querySelector("#ledgerForm [data-scan-overlay]");
+    clearInterval(scanTicker);
+    scanTicker = null;
+    overlay.hidden = false;
+    overlay.classList.remove("is-done", "is-leaving");
+    overlay.classList.add("is-error");
+    overlay.querySelector("[data-scan-step]").textContent = err.message || "辨識失敗";
+    overlay.querySelector("[data-scan-time]").textContent = err.detail || "";
+    overlay.querySelector("[data-scan-cancel]").textContent = "關閉";
+    overlay.querySelector("[data-scan-rekey]").hidden = !err.badKey;
+  }
+
+  function closeScanOverlay() {
+    const overlay = document.querySelector("#ledgerForm [data-scan-overlay]");
+    overlay.hidden = true;
+    overlay.classList.remove("is-error", "is-done", "is-leaving");
+    overlay.querySelector("[data-scan-cancel]").textContent = "取消";
+    overlay.querySelector("[data-scan-rekey]").hidden = true;
+  }
+
   function cancelScan() {
     if (scanAbort) scanAbort.abort();
+    else closeScanOverlay();
   }
 
 
@@ -3703,6 +3746,10 @@
       if (file) scanReceipt(file);
     });
     form.querySelector("[data-scan-cancel]").addEventListener("click", cancelScan);
+    form.querySelector("[data-scan-rekey]").addEventListener("click", () => {
+      closeScanOverlay();
+      askGeminiKey();
+    });
     const review = document.getElementById("receiptReviewModal");
     review.addEventListener("click", (e) => {
       const lang = e.target.closest("[data-rr-lang]");

@@ -1069,7 +1069,10 @@
             </div>
             <p class="lt-scan-step" data-scan-step>準備照片…</p>
             <p class="lt-scan-time tabular" data-scan-time></p>
-            <button type="button" class="btn btn-ghost lt-scan-cancel" data-scan-cancel>取消</button>
+            <div class="lt-scan-actions">
+              <button type="button" class="btn btn-secondary" data-scan-rekey hidden>重新設定 API key</button>
+              <button type="button" class="btn btn-ghost lt-scan-cancel" data-scan-cancel>取消</button>
+            </div>
           </div>
         </div>
         <div class="lt-cats" data-entry-panel="cats" role="radiogroup" aria-label="分類"></div>
