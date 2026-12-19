@@ -982,6 +982,24 @@
   const expandedHotels = new Set();
   let flightNoteOpen = false;
 
+  function hotelDaySpanLabel(whenText, nights) {
+    const m = /^(\d{1,2})\s*\/\s*(\d{1,2})/.exec(String(whenText || "").trim());
+    if (!m || !state || !Array.isArray(state.days) || !state.days.length) return "";
+    const target = `${Number(m[1])}/${Number(m[2])}`;
+    const startIdx = state.days.findIndex((d) => {
+      const dm = /^(\d{1,2})\s*\/\s*(\d{1,2})/.exec(String(d.date || "").trim());
+      return dm && `${Number(dm[1])}/${Number(dm[2])}` === target;
+    });
+    if (startIdx < 0) return "";
+    const startDay = state.days[startIdx].id;
+    const n = Number(nights) || 0;
+    if (n > 1) {
+      const endDay = Math.min(state.days[state.days.length - 1].id, startDay + n - 1);
+      return endDay > startDay ? `DAY ${startDay}–${endDay}` : `DAY ${startDay}`;
+    }
+    return `DAY ${startDay}`;
+  }
+
   function renderHotels() {
     const hotels = state.meta.hotels || [];
     const nights = hotels.reduce((sum, h) => sum + (Number(h.nights) || 0), 0);
@@ -991,31 +1009,42 @@
     document.getElementById("hotelList").innerHTML = hotels.length
       ? hotels
           .map((h, idx) => {
-            const when = [h.when, Number(h.nights) ? `${Number(h.nights)} 晚` : ""].filter(Boolean).join(" · ");
+            const daySpan = hotelDaySpanLabel(h.when, h.nights);
+            const whenMeta = [h.when, Number(h.nights) ? `${Number(h.nights)} 晚` : ""].filter(Boolean).join(" · ");
             const sub = [h.address, h.note].filter(Boolean).join(" · ");
             const query = h.mapQuery || [h.name, h.address].filter(Boolean).join(" ");
             const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(query)}`;
             const phone = (h.phone || "").trim();
             const tel = phone.replace(/[^\d+]/g, "");
+            const hasDetails = Boolean(sub || tel);
             const open = expandedHotels.has(idx);
+            const phoneHtml = tel
+              ? `<a class="hotel-phone tabular" href="tel:${tel.startsWith("+") ? tel : `+81${tel.replace(/^0/, "")}`}" aria-label="打電話給 ${escapeHtml(h.name || "住宿")}">☎ ${escapeHtml(phone)}</a>`
+              : "";
             return `
-              <div class="hotel-row${sub ? " has-notes" : ""}" data-hotel-idx="${idx}">
+              <div class="hotel-row${hasDetails ? " has-notes" : ""}" data-hotel-idx="${idx}">
                 <div class="hotel-info">
-                  ${when ? `<span class="hotel-when tabular">${escapeHtml(when)}</span>` : ""}
+                  ${
+                    daySpan || whenMeta
+                      ? `<div class="hotel-when tabular">${daySpan ? `<span class="hotel-day-tag">${escapeHtml(daySpan)}</span>` : ""}${whenMeta ? `<span>${escapeHtml(whenMeta)}</span>` : ""}</div>`
+                      : ""
+                  }
                   <p class="hotel-name">${escapeHtml(h.name || "未命名住宿")}</p>
                   ${
-                    sub
+                    hasDetails
                       ? `<div class="stop-notes logistics-notes${open ? " is-open" : ""}">
                           <button type="button" class="stop-notes-toggle" data-action="toggle-hotel-notes" data-hotel-idx="${idx}" aria-expanded="${open}" aria-label="${open ? "收起住宿詳情" : "展開住宿詳情"}">
                             <span class="stop-notes-chevron" aria-hidden="true"></span>
                           </button>
                           <div class="stop-notes-body">
-                            <p class="hotel-sub">${escapeHtml(sub)}</p>
+                            <div class="hotel-details">
+                              ${sub ? `<p class="hotel-sub">${escapeHtml(sub)}</p>` : ""}
+                              ${phoneHtml}
+                            </div>
                           </div>
                         </div>`
                       : ""
                   }
-                  ${tel ? `<a class="hotel-phone tabular" href="tel:${tel.startsWith("+") ? tel : `+81${tel.replace(/^0/, "")}`}" aria-label="打電話給 ${escapeHtml(h.name || "住宿")}">☎ ${escapeHtml(phone)}</a>` : ""}
                 </div>
                 <a class="stop-map-link hotel-nav" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="導航到 ${escapeHtml(h.name || "住宿")}">${PLANE_SVG}</a>
               </div>`;

@@ -9974,6 +9974,7 @@ body.is-share-view:not(.is-follow-view) [data-action="toggle-stop"] {
 body.is-follow-view [data-action="toggle-stop"],
 body.is-follow-view [data-action="toggle-check"] {
   cursor: pointer;
+}
 
 /* ==========================================================================
    Itinerary — minimal stop card: quiet text actions, no button chrome.
@@ -11239,19 +11240,73 @@ main > section.section .section-title,
   min-height: 24px;
 }
 
-.logistics-notes .stop-notes-body > p {
+.logistics-notes .stop-notes-body > * {
   min-height: 0;
   overflow: hidden;
   margin: 0;
 }
 
-.logistics-notes.is-open .stop-notes-body > p {
-  margin-top: 2px;
+.logistics-notes.is-open .stop-notes-body > p,
+.logistics-notes.is-open .stop-notes-body > .hotel-details {
+  margin-top: 4px;
 }
 
 #flightCard.has-notes .flight-main-group,
 .hotel-row.has-notes .hotel-info {
   cursor: pointer;
+}
+
+/* Day-separated hotel stays: each stay gets its own subtle section with a DAY tag */
+.hotel-list {
+  gap: 10px;
+}
+
+.hotel-row {
+  padding: 12px 14px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+}
+
+.hotel-row:first-child {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.hotel-row:last-child {
+  padding-bottom: 12px;
+}
+
+.hotel-when {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.hotel-day-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-control);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.hotel-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hotel-details .hotel-phone {
+  min-height: 28px;
+  margin-top: 0;
+  font-size: 13px;
 }
 
 /* Long-press day cover photo to replace or delete */
