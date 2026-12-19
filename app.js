@@ -3830,22 +3830,13 @@
     if (!el) return;
     const spent = computeMySpending();
     const cap = Number(state.meta.budgetCapJpy) || 230000;
-    // Same total as the 預算總覽 sheet (fixed costs + per-stop estimates), so
-    // the two places no longer show different numbers for "the budget".
-    const planned = getFixedExpensesJpy() + getItineraryTotalJpy();
     const ratio = cap > 0 ? Math.min(100, (spent / cap) * 100) : 0;
-    const plannedPct = cap > 0 ? Math.round((planned / cap) * 100) : 0;
-    const sub =
-      spent > cap
-        ? `已記帳超出上限 ${formatJpy(spent - cap)}`
-        : planned > cap
-          ? `預估 ${formatJpy(planned)}，超出上限`
-          : `預估 ${formatJpy(planned)}（${plannedPct}%）`;
+    const overSub = spent > cap ? `<span class="metric-sub">已超出上限 ${formatJpy(spent - cap)}</span>` : "";
     el.innerHTML =
       `${formatJpy(spent)}<span class="metric-denom"> / ${formatJpy(cap)}</span>` +
       `<span class="metric-bar${spent > cap ? " is-over" : ""}" aria-hidden="true"><span style="width:${ratio.toFixed(1)}%"></span></span>` +
-      `<span class="metric-sub">${sub}</span>`;
-    el.setAttribute("aria-label", `已記帳支出 ${formatJpy(spent)}，預算上限 ${formatJpy(cap)}，預估總花費 ${formatJpy(planned)}`);
+      overSub;
+    el.setAttribute("aria-label", `已記帳支出 ${formatJpy(spent)}，預算上限 ${formatJpy(cap)}`);
   }
 
   function renderLedger() {
