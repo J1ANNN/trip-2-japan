@@ -8519,6 +8519,8 @@ body:not([data-view="itinerary"]) #openAddStopNavBtn {
 body.is-share-view #openAddStopNavBtn,
 body.is-share-view #cloudBtn,
 body.is-share-view #editLogisticsBtn,
+body.is-share-view [data-action="edit-day"],
+body.is-share-view [data-action="add-day"],
 body.is-share-view [data-action="edit-stop"],
 body.is-share-view [data-action="add-stop"],
 body.is-share-view [data-action="pick-photo"],
@@ -8533,6 +8535,7 @@ body.is-share-view [data-action="remove-member"],
 body.is-share-view #addChecklistForm,
 body.is-share-view .check-delete,
 body.is-share-view #importJsonBtn,
+body.is-share-view #blankTripBtn,
 body.is-share-view #resetDataBtn {
   display: none !important;
 }
@@ -10724,3 +10727,181 @@ main > section.section .section-title,
   font-size: 16px;
   font-weight: 600;
 }
+/* ==========================================================================
+   Day editing & flexible itinerary controls
+   ========================================================================== */
+
+.day-banner-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+#itinerary .day-banner-title-row .day-banner-title {
+  margin-top: 0;
+  min-width: 0;
+}
+
+.day-edit-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: color 0.16s ease, background-color 0.16s ease, transform 0.14s ease;
+}
+
+@media (hover: hover) {
+  .day-edit-btn:hover {
+    color: var(--text-primary);
+    background: var(--surface-subtle);
+  }
+}
+
+.day-edit-btn:active {
+  transform: scale(0.94);
+  color: var(--text-primary);
+}
+
+#itinerary .day-add-btn {
+  flex: 0 0 auto;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: 0 2px 0 4px;
+  padding: 0;
+  border: 1px solid var(--border-hairline);
+  border-radius: 50%;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+
+@media (hover: hover) {
+  #itinerary .day-add-btn:hover {
+    color: var(--text-primary);
+    border-color: var(--border-subtle);
+    background: var(--bg-control);
+  }
+}
+
+#itinerary .day-add-btn:active {
+  transform: scale(0.94);
+}
+
+.day-shift-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.day-shift-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--text-primary);
+  cursor: pointer;
+}
+
+.day-modal-more {
+  margin: 4px 0 14px;
+  border-top: 1px solid var(--border-hairline);
+  padding-top: 10px;
+}
+
+.day-modal-more-toggle {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.day-modal-more-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.day-modal-more-toggle::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.18s ease;
+  margin-right: 4px;
+}
+
+.day-modal-more[open] .day-modal-more-toggle::after {
+  transform: rotate(-135deg);
+}
+
+.day-modal-more-body {
+  padding-top: 12px;
+}
+
+.day-manage-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.day-manage-row .btn[disabled] {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.day-clear-btn {
+  margin-left: auto;
+  color: var(--text-tertiary);
+}
+
+.meta-hotel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.meta-hotel-head legend {
+  margin: 0;
+}
+
+.meta-hotel-remove {
+  color: var(--text-tertiary);
+  padding: 2px 8px;
+  min-height: 28px;
+}
+
+.meta-hotel-add {
+  width: 100%;
+  margin-top: 4px;
+}
+
+
