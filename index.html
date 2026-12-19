@@ -1055,6 +1055,11 @@
           <button type="button" class="icon-btn lt-icon-btn" id="ledgerSheetDelete" aria-label="刪除這筆" hidden>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 7 20 7"></polyline><path d="M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg>
           </button>
+          <button type="button" class="icon-btn lt-icon-btn lt-scan-btn" id="ledgerScanBtn" data-expense-only aria-label="掃描發票（Beta）" title="掃描發票（Beta）">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"></path><path d="M8 9h8M8 12h8M8 15h5"></path></svg>
+            <span class="lt-scan-badge" aria-hidden="true">BETA</span>
+          </button>
+          <input type="file" id="ledgerScanInput" accept="image/*" hidden />
           <button type="button" class="icon-btn lt-icon-btn" id="ledgerSheetMore" aria-label="詳細設定" aria-expanded="false">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="12" cy="19" r="2"></circle></svg>
           </button>
@@ -1062,6 +1067,27 @@
       </header>
 
       <div class="lt-sheet-scroll">
+        <div class="lt-scan-overlay" data-scan-overlay hidden>
+          <div class="lt-scan-card" role="status" aria-live="polite">
+            <div class="lt-scan-frame">
+              <img data-scan-thumb alt="" />
+              <span class="lt-scan-line" aria-hidden="true"></span>
+              <span class="lt-scan-corner is-tl" aria-hidden="true"></span>
+              <span class="lt-scan-corner is-tr" aria-hidden="true"></span>
+              <span class="lt-scan-corner is-bl" aria-hidden="true"></span>
+              <span class="lt-scan-corner is-br" aria-hidden="true"></span>
+              <span class="lt-scan-check" aria-hidden="true">
+                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </span>
+            </div>
+            <p class="lt-scan-step" data-scan-step>準備照片…</p>
+            <p class="lt-scan-time tabular" data-scan-time></p>
+            <div class="lt-scan-actions">
+              <button type="button" class="btn btn-secondary" data-scan-rekey hidden>重新設定 API key</button>
+              <button type="button" class="btn btn-ghost lt-scan-cancel" data-scan-cancel>取消</button>
+            </div>
+          </div>
+        </div>
         <div class="lt-cats" data-entry-panel="cats" role="radiogroup" aria-label="分類"></div>
 
         <div class="lt-panel" data-entry-panel="settle" hidden>
@@ -1099,7 +1125,7 @@
             </div>
             <div class="form-group sheet-span-2">
               <label class="form-label" for="ledgerNoteInput">備註<span class="form-label-optional">選填</span></label>
-              <textarea id="ledgerNoteInput" name="note" class="input-field" maxlength="200" rows="2" placeholder="店名、品項、退稅單號…"></textarea>
+              <textarea id="ledgerNoteInput" name="note" class="input-field" maxlength="600" rows="2" placeholder="店名、品項、退稅單號…"></textarea>
             </div>
             <div class="sheet-span-2" data-expense-only>
               <div class="tag-field" data-tag-field>
@@ -1114,6 +1140,11 @@
               </div>
             </div>
           </div>
+          <p class="lt-scan-setting" data-expense-only>
+            發票辨識（Beta）：<span data-scan-key-status></span>
+            <button type="button" class="lt-scan-link" data-scan-key-edit>設定 API key</button>
+            <button type="button" class="lt-scan-link" data-scan-key-remove hidden>移除</button>
+          </p>
           <div class="lt-panel-foot">
             <button type="button" class="btn btn-secondary" id="ledgerEntryDuplicateBtn" hidden>複製成新的一筆</button>
             <button type="button" class="btn btn-primary lt-panel-done" data-panel-done>完成</button>
@@ -1174,6 +1205,48 @@
         </div>
       </div>
     </form>
+  </div>
+
+  <!-- 發票辨識: review what was read (with Chinese translations) before importing -->
+  <div id="receiptReviewModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="receiptReviewTitle">
+    <div class="modal-sheet receipt-review">
+      <div class="modal-header">
+        <h3 id="receiptReviewTitle" class="modal-title">確認發票內容</h3>
+        <button class="icon-btn" type="button" data-close-modal="receiptReviewModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="rr-head">
+          <div class="rr-store">
+            <div class="rr-store-row">
+              <span class="rr-store-zh" data-rr-store-zh></span>
+              <input class="input-field rr-store-input" data-rr-store-input type="text" maxlength="60" enterkeyhint="done" aria-label="店名" hidden />
+              <button type="button" class="rr-edit-btn" data-rr-edit-title aria-label="編輯店名" title="編輯店名">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg>
+              </button>
+            </div>
+            <span class="rr-store-orig" data-rr-store-orig></span>
+          </div>
+          <div class="rr-total tabular" data-rr-total></div>
+        </div>
+        <p class="rr-meta tabular" data-rr-meta></p>
+        <div class="rr-lang segmented" role="group" aria-label="品名語言">
+          <button type="button" class="segmented-btn is-active" data-rr-lang="zh">中文</button>
+          <button type="button" class="segmented-btn" data-rr-lang="both">中文＋原文</button>
+          <button type="button" class="segmented-btn" data-rr-lang="orig">原文</button>
+        </div>
+        <ul class="rr-items" data-rr-items></ul>
+        <p class="rr-hint">翻譯由 AI 產生，僅供參考。匯入後還可以在記帳畫面修改。</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-close-modal="receiptReviewModal">取消</button>
+        <button class="btn btn-primary" type="button" data-rr-import>匯入</button>
+      </div>
+    </div>
   </div>
 
   <button id="ledgerFab" class="lt-fab" type="button" aria-label="記一筆" hidden>
