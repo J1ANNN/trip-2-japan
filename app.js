@@ -5059,19 +5059,22 @@
     `;
   }
 
-  // Slide 2: the whole trip so far, one segment per category.
+  // Slide 2: the whole trip so far (my actual spending), one segment per category.
   function renderLedgerTripRing() {
     const el = document.getElementById("ledgerTripRing");
     if (!el) return;
+    const total = computeMySpending();
     const byCat = new Map();
-    let total = 0;
+    let catTotal = 0;
     const days = new Set();
     state.ledger.entries.forEach((e) => {
       if (isSettle(e)) return;
-      const v = entryJpy(e);
-      total += v;
+      const v = budgetValue(e, "mine");
+      if (v <= 0) return;
+      catTotal += v;
       days.add(e.date);
-      byCat.set(e.category || "其他", (byCat.get(e.category || "其他") || 0) + v);
+      const cat = e.category || "其他";
+      byCat.set(cat, (byCat.get(cat) || 0) + v);
     });
     const cats = [...LEDGER_CATEGORIES, ...[...byCat.keys()].filter((c) => !LEDGER_CATEGORIES.includes(c))].filter((c) => byCat.get(c) > 0);
     const segments = cats.map((c) => ({ cat: c, value: byCat.get(c) }));
@@ -5081,12 +5084,14 @@
         return `
           <div class="day-budget-cat">
             <div class="stat-bar-label">
-              <span class="stat-bar-name"><span class="cat-swatch" style="background: ${categoryColor(c)}"></span>${escapeHtml(c)}<span class="day-budget-cat-note">${Math.round((v / total) * 100)}%</span></span>
+              <span class="stat-bar-name"><span class="cat-swatch" style="background: ${categoryColor(c)}"></span>${escapeHtml(c)}<span class="day-budget-cat-note">${Math.round((v / catTotal) * 100)}%</span></span>
               <span class="stat-bar-value tabular">${formatMain(v)}</span>
             </div>
           </div>`;
       })
       .join("");
+    const currencySym = primaryCurrency === "TWD" ? "NT$" : "¥";
+    const currencyLabel = primaryCurrency === "TWD" ? "改為日幣為主顯示" : "改為台幣為主顯示";
     el.innerHTML = `
       <div class="day-budget-head">
         <span class="day-budget-date">整趟旅程</span>
@@ -5094,12 +5099,14 @@
       </div>
       <div class="day-budget-body">
         <div class="ring-wrap" role="img" aria-label="整趟旅程花了 ${formatMain(total)}">
-          ${renderBudgetRing(segments, total, false)}
+          ${renderBudgetRing(segments, catTotal, false)}
           <div class="ring-center tabular">
-            <span class="ring-center-label">全員總花費</span>
+            <span class="ring-center-label">總花費</span>
             <span class="ring-center-value">${formatMain(total)}</span>
-            <span class="ring-center-cap">${formatOther(total)}</span>
-            ${days.size ? `<span class="ring-center-note is-muted">日均 ${formatMain(total / days.size)}</span>` : ""}
+            <button type="button" class="lt-currency-btn ring-currency-btn" data-action="toggle-ledger-currency" aria-label="${currencyLabel}">
+              <span class="lt-currency-sym" aria-hidden="true">${currencySym}</span>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+            </button>
           </div>
         </div>
         <div class="day-budget-side">
@@ -9455,7 +9462,7 @@
     refreshRestoreBtn();
     window.addEventListener("trip-backup-saved", refreshRestoreBtn);
 
-    document.getElementById("ledgerCurrencyBtn").addEventListener("click", () => {
+    function toggleLedgerCurrency() {
       primaryCurrency = primaryCurrency === "TWD" ? "JPY" : "TWD";
       try {
         localStorage.setItem(PRIMARY_CURRENCY_KEY, primaryCurrency);
@@ -9463,6 +9470,13 @@
         /* ignore */
       }
       renderLedger();
+    }
+
+    document.getElementById("ledgerCurrencyBtn").addEventListener("click", toggleLedgerCurrency);
+    document.getElementById("ledgerTripRing")?.addEventListener("click", (e) => {
+      if (e.target.closest('[data-action="toggle-ledger-currency"]')) {
+        toggleLedgerCurrency();
+      }
     });
 
     function parseBackup(backup) {
