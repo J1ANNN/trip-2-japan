@@ -10331,33 +10331,34 @@ main > section.section .section-title,
   color: var(--text-primary);
 }
 
-#itinerary .day-pill-add {
-  border: 1px dashed var(--border-subtle);
-  background: transparent;
-  color: var(--text-tertiary);
-  min-width: 82px;
-  justify-content: center;
+#itinerary .day-add-btn {
+  flex: 0 0 auto;
+  align-self: center;
+  display: inline-flex;
   align-items: center;
-  text-align: center;
-}
-
-#itinerary .day-pill-add .day-pill-num {
-  font-size: 13px;
-  line-height: 1;
-}
-
-#itinerary .day-pill-add .day-pill-title {
-  font-size: 12px;
-  font-weight: 500;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: 0 2px 0 4px;
+  padding: 0;
+  border: 1px solid var(--border-hairline);
+  border-radius: 50%;
+  background: var(--bg-elevated);
   color: var(--text-secondary);
+  cursor: pointer;
+  transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
 }
 
 @media (hover: hover) {
-  #itinerary .day-pill-add:hover {
-    border-color: var(--text-tertiary);
+  #itinerary .day-add-btn:hover {
     color: var(--text-primary);
-    background: var(--bg-elevated);
+    border-color: var(--border-subtle);
+    background: var(--bg-control);
   }
+}
+
+#itinerary .day-add-btn:active {
+  transform: scale(0.94);
 }
 
 .day-shift-check {
