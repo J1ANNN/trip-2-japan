@@ -1018,6 +1018,14 @@
             <input id="stopTitleInput" class="input-field" type="text" placeholder="例如：藍瓶咖啡 清澄白河旗艦店" required />
           </div>
 
+          <div class="form-group">
+            <div class="form-label-row">
+              <label class="form-label" for="stopLocationInput">地圖定位<span class="form-label-optional">選填</span></label>
+              <span id="stopLocationHint" class="amount-hint tabular"></span>
+            </div>
+            <input id="stopLocationInput" class="input-field" type="text" placeholder="留白自動依名稱定位，或貼地址 / Google Maps 連結" />
+          </div>
+
           <div class="form-row">
             <div class="form-group">
               <label class="form-label" for="stopCategorySelect">分類</label>
@@ -1499,6 +1507,26 @@
       <div class="modal-body">
         <p class="ledger-muted">這台裝置保留最近 3 份備份（資料被取代前自動存下）。</p>
         <div id="backupList" class="backup-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Day Photo Actions (opened by long-pressing a day's photo) -->
+  <div id="photoActionModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="photoActionModalTitle">
+    <div class="modal-sheet photo-action-sheet">
+      <div class="modal-header">
+        <h3 id="photoActionModalTitle" class="modal-title">封面照片</h3>
+        <button class="icon-btn" type="button" data-close-modal="photoActionModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body photo-action-body">
+        <button id="photoReplaceBtn" class="btn btn-primary photo-action-btn" type="button">更換照片</button>
+        <button id="photoDeleteBtn" class="btn btn-danger-ghost photo-action-btn" type="button">刪除照片</button>
+        <button class="btn btn-secondary photo-action-btn" type="button" data-close-modal="photoActionModal">取消</button>
       </div>
     </div>
   </div>

@@ -368,7 +368,34 @@
       parsed.meta.hotels = JSON.parse(JSON.stringify(defaults));
     }
     parsed.meta.hotels = parsed.meta.hotels.filter((h) => h && typeof h === "object");
+    // Phone numbers came later: fill them into saved hotels that never had one
+    parsed.meta.hotels.forEach((h) => {
+      if (typeof h.phone === "string") return;
+      const fresh = defaults.find((d) => d.id === h.id);
+      h.phone = fresh && fresh.phone ? fresh.phone : "";
+      // The HAOSTAY number belongs to the main building; say so while the branch is unconfirmed
+      if (h.id === "h2" && h.note === "分館未確認" && fresh) h.note = fresh.note;
+      if (h.id === "h2" && h.mapQuery === "HAOSTAY Kawaguchiko" && fresh) h.mapQuery = fresh.mapQuery;
+    });
     return parsed;
+  }
+
+  // The HAOSTAY stops (1/8 check-in, 1/9 departure and the 08:00 return) used
+  // to navigate to Oike Park, so "back to the hotel" led to the park. Point
+  // them at the hotel, but only where the user hasn't changed the map target.
+  // Also stagger 1/9's first two stops, which both said 06:25.
+  function migrateHaostayStops(parsed) {
+    const OLD_QUERY = "Oike Park Kawaguchiko";
+    const freshStops = new Map();
+    (window.DEFAULT_TRIP_DATA.days || []).forEach((d) => (d.stops || []).forEach((s) => freshStops.set(s.id, s)));
+    (parsed.days || []).forEach((d) => {
+      (d.stops || []).forEach((s) => {
+        const fresh = freshStops.get(s.id);
+        if (!fresh) return;
+        if (["d3-4", "d4-0", "d4-2"].includes(s.id) && s.mapQuery === OLD_QUERY) s.mapQuery = fresh.mapQuery;
+        if (s.id === "d4-1" && s.time === "06:25") s.time = fresh.time;
+      });
+    });
   }
 
   // Shared by local load, JSON import and Firebase sync so every source of
@@ -389,6 +416,7 @@
     migrateHotelDepartures(parsed);
     ensureLedger(parsed);
     ensureHotels(parsed);
+    migrateHaostayStops(parsed);
     return hydrateCoordinates(parsed);
   }
 
@@ -603,13 +631,24 @@
   }
 
   async function removeDayPhoto(dayId) {
-    if (!confirm(`移除 Day ${dayId} 自己加的照片？`)) return;
-    await storeCustomPhoto(dayId, null);
-    if (window.TripCloud && typeof window.TripCloud.pushPhoto === "function") {
-      window.TripCloud.pushPhoto(dayId, null);
+    const day = state.days.find((d) => d.id === Number(dayId));
+    const hasCustom = Boolean(customPhotos[String(dayId)]);
+    const hasDefault = Boolean(day && day.photo);
+    if (!hasCustom && !hasDefault) return;
+    if (!confirm(`確定要刪除 Day ${dayId} 的封面照片嗎？`)) return;
+    if (hasCustom) {
+      await storeCustomPhoto(dayId, null);
+      if (window.TripCloud && typeof window.TripCloud.pushPhoto === "function") {
+        window.TripCloud.pushPhoto(dayId, null);
+      }
+    }
+    if (day && (day.photo || day.photoCaption)) {
+      day.photo = "";
+      day.photoCaption = "";
+      saveState();
     }
     renderDayBanner();
-    showToast("已移除照片");
+    showToast("已刪除照片");
   }
 
   function showToast(message, duration = 2200) {
@@ -710,10 +749,20 @@
     const untilStart = Math.round((range.first - today) / DAY_MS);
     const totalDays = Math.round((range.last - range.first) / DAY_MS) + 1;
     let text;
-    if (untilStart >= 1) text = `倒數 ${untilStart} 天`;
-    else if (-untilStart < totalDays) text = `旅程第 ${1 - untilStart} 天`;
-    else text = "旅程已結束";
+    let label;
+    if (untilStart >= 1) {
+      text = `D−${untilStart}`;
+      label = `倒數 ${untilStart} 天`;
+    } else if (-untilStart < totalDays) {
+      const dayNum = 1 - untilStart;
+      text = `D${dayNum}`;
+      label = `旅程第 ${dayNum} 天`;
+    } else {
+      text = "FIN";
+      label = "旅程已結束";
+    }
     el.textContent = text;
+    el.setAttribute("aria-label", label);
     el.hidden = false;
   }
 
@@ -944,6 +993,8 @@
             const sub = [h.address, h.note].filter(Boolean).join(" · ");
             const query = h.mapQuery || [h.name, h.address].filter(Boolean).join(" ");
             const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(query)}`;
+            const phone = (h.phone || "").trim();
+            const tel = phone.replace(/[^\d+]/g, "");
             const open = expandedHotels.has(idx);
             return `
               <div class="hotel-row${sub ? " has-notes" : ""}" data-hotel-idx="${idx}">
@@ -962,6 +1013,7 @@
                         </div>`
                       : ""
                   }
+                  ${tel ? `<a class="hotel-phone tabular" href="tel:${tel.startsWith("+") ? tel : `+81${tel.replace(/^0/, "")}`}" aria-label="打電話給 ${escapeHtml(h.name || "住宿")}">☎ ${escapeHtml(phone)}</a>` : ""}
                 </div>
                 <a class="stop-map-link hotel-nav" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="導航到 ${escapeHtml(h.name || "住宿")}">${PLANE_SVG}</a>
               </div>`;
@@ -1381,14 +1433,7 @@
         </div>
         ${
           hasPhoto
-            ? `<div class="day-banner-photo${isCustomPhoto ? " is-custom" : ""}"><img src="${escapeHtml(photoSrc)}" alt="${escapeHtml(day.title)}" loading="lazy" />${
-                isCustomPhoto
-                  ? `<div class="day-photo-actions">
-                      <button type="button" class="day-photo-btn" data-action="pick-photo">更換</button>
-                      <button type="button" class="day-photo-btn" data-action="remove-photo">移除</button>
-                    </div>`
-                  : ""
-              }${
+            ? `<div class="day-banner-photo${isCustomPhoto ? " is-custom" : ""}" title="長按更換或刪除照片"><img src="${escapeHtml(photoSrc)}" alt="${escapeHtml(day.title)}" loading="lazy" draggable="false" />${
                 !isCustomPhoto && day.photoCaption
                   ? `<span class="day-banner-photo-caption">${escapeHtml(day.photoCaption)}</span>`
                   : ""
@@ -1966,25 +2011,302 @@
 
   // ---------- Rendering: Daily Interactive Map & Virtual Route Map ----------
 
-  function buildDayRouteUrl(plottedStops) {
+  // Extract coordinates directly from "lat, lng" or Google Maps URLs (!3d...!4d..., @lat,lng, ?q=lat,lng)
+  function parseCoordsFromInput(raw) {
+    const text = String(raw || "").trim();
+    if (!text) return null;
+    const valid = (lat, lng) =>
+      Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+        ? { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) }
+        : null;
+
+    // Google Maps place pin (!3dLAT!4dLNG) is more exact than @viewport
+    const pinMatch = /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/.exec(text);
+    if (pinMatch) return valid(Number(pinMatch[1]), Number(pinMatch[2]));
+
+    const atMatch = /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/.exec(text);
+    if (atMatch) return valid(Number(atMatch[1]), Number(atMatch[2]));
+
+    const paramMatch = /[?&](?:q|query|ll|destination)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/.exec(text);
+    if (paramMatch) return valid(Number(paramMatch[1]), Number(paramMatch[2]));
+
+    const directMatch = /^(-?\d+(?:\.\d+)?)\s*[,，\s]\s*(-?\d+(?:\.\d+)?)$/.exec(text);
+    if (directMatch) return valid(Number(directMatch[1]), Number(directMatch[2]));
+
+    return null;
+  }
+
+  function extractPlaceFromGmapsUrl(raw) {
+    const text = String(raw || "").trim();
+    const m = /google\.[^/]+\/maps\/place\/([^/@?]+)/i.exec(text);
+    if (!m) return "";
+    try {
+      return decodeURIComponent(m[1].replace(/\+/g, " ")).trim();
+    } catch {
+      return m[1].replace(/\+/g, " ").trim();
+    }
+  }
+
+  // ---------- Auto-geocoding for custom stops (Nominatim + Photon fallback) ----------
+
+  const geocodeCache = new Map(); // queryKey -> { lat, lng } | null
+  const geocodeAttempted = new Set(); // `${stop.id}|${signature}`
+  const geocodePending = new Set(); // stop.id currently queued / fetching
+  const geocodeQueue = [];
+  let geocodeWorkerActive = false;
+
+  function stopGeocodeSignature(stop) {
+    return `${stop.title || ""}|${stop.mapQuery || ""}|${stop.note || ""}`;
+  }
+
+  function approxKm(a, b) {
+    const dLat = (a.lat - b.lat) * 111;
+    const dLng = (a.lng - b.lng) * 111 * Math.cos(((a.lat + b.lat) / 2) * (Math.PI / 180));
+    return Math.hypot(dLat, dLng);
+  }
+
+  function getDayMapBias(day) {
+    const collect = (stops) => stops.filter((s) => typeof s.lat === "number" && typeof s.lng === "number");
+    const dayPlotted = day ? collect(day.stops || []) : [];
+    const pool = dayPlotted.length ? dayPlotted : collect((state.days || []).flatMap((d) => d.stops || []));
+    if (!pool.length) return { lat: 35.6812, lng: 139.7671 }; // Tokyo Station default
+    const lat = pool.reduce((sum, s) => sum + s.lat, 0) / pool.length;
+    const lng = pool.reduce((sum, s) => sum + s.lng, 0) / pool.length;
+    return { lat, lng };
+  }
+
+  function cleanStopPlaceTitle(title) {
+    let s = String(title || "").trim();
+    const fromMatch = /^從\s*(.+?)\s*出發$/.exec(s);
+    if (fromMatch) s = fromMatch[1];
+    s = s.replace(/[（(][^）)]*[）)]/g, " ");
+    s = s.replace(/^(?:抵達|入住|前往|出發前往|回到|返回|逛|吃|參觀|造訪)\s*/, "");
+    return s.replace(/\s+/g, " ").trim();
+  }
+
+  function extractAddressFromNote(note) {
+    const m = /(?:地址|住所)\s*[：:]\s*([^\n（(]+)/.exec(String(note || ""));
+    return m ? m[1].trim() : "";
+  }
+
+  function buildGeocodeQueries(stop, day) {
+    const queries = [];
+    const add = (q) => {
+      const cleaned = String(q || "").replace(/\s+/g, " ").trim();
+      if (cleaned && !queries.includes(cleaned)) queries.push(cleaned);
+    };
+
+    const autoDefaultQuery = `${String(stop.title || "").trim()} Tokyo`;
+    const customMapQuery = String(stop.mapQuery || "").trim();
+    if (customMapQuery && customMapQuery !== autoDefaultQuery) {
+      const urlPlace = extractPlaceFromGmapsUrl(customMapQuery);
+      if (urlPlace) add(urlPlace);
+      else if (!/^https?:\/\//i.test(customMapQuery)) add(customMapQuery);
+    }
+
+    const noteAddr = extractAddressFromNote(stop.note);
+    if (noteAddr) add(noteAddr);
+
+    const cleanTitle = cleanStopPlaceTitle(stop.title);
+    if (cleanTitle) add(cleanTitle);
+
+    const areaRaw = String((day && day.area) || "")
+      .replace(/[（(][^）)]*[）)]/g, "")
+      .trim();
+    const firstArea = areaRaw.split(/[·・、,/\s]+/).filter(Boolean)[0] || "";
+    if (cleanTitle && firstArea && !cleanTitle.includes(firstArea)) {
+      add(`${cleanTitle} ${firstArea}`);
+    }
+
+    if (cleanTitle && /[・·、/]/.test(cleanTitle)) {
+      const firstPart = cleanTitle.split(/[・·、/]/)[0].trim();
+      if (firstPart.length >= 2) add(firstPart);
+    }
+
+    if (stop.title && stop.title !== cleanTitle) add(stop.title);
+    return queries.slice(0, 4);
+  }
+
+  function pickBestCandidate(candidates, bias) {
+    if (!candidates.length) return null;
+    if (!bias) return candidates[0];
+    const nearby = candidates
+      .map((c) => ({ ...c, dist: approxKm(c, bias) }))
+      .filter((c) => c.dist <= 150)
+      .sort((a, b) => a.dist - b.dist);
+    return nearby.length ? { lat: nearby[0].lat, lng: nearby[0].lng } : { lat: candidates[0].lat, lng: candidates[0].lng };
+  }
+
+  async function queryNominatim(q, bias, countryCodes) {
+    const params = new URLSearchParams({
+      format: "jsonv2",
+      limit: "5",
+      "accept-language": "zh-TW,ja,en",
+      q
+    });
+    if (countryCodes) params.set("countrycodes", countryCodes);
+    if (bias) {
+      const pad = 0.45;
+      params.set("viewbox", `${(bias.lng - pad).toFixed(4)},${(bias.lat + pad).toFixed(4)},${(bias.lng + pad).toFixed(4)},${(bias.lat - pad).toFixed(4)}`);
+    }
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {
+      headers: { Accept: "application/json" }
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (!Array.isArray(data)) return [];
+    return data
+      .map((item) => ({ lat: Number(item.lat), lng: Number(item.lon) }))
+      .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+  }
+
+  async function queryPhoton(q, bias) {
+    const params = new URLSearchParams({ q, limit: "5" });
+    if (bias) {
+      params.set("lat", bias.lat.toFixed(4));
+      params.set("lon", bias.lng.toFixed(4));
+    }
+    const res = await fetch(`https://photon.komoot.io/api/?${params.toString()}`, {
+      headers: { Accept: "application/json" }
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const feats = data && Array.isArray(data.features) ? data.features : [];
+    return feats
+      .map((f) => {
+        const coords = f && f.geometry && Array.isArray(f.geometry.coordinates) ? f.geometry.coordinates : null;
+        return coords ? { lat: Number(coords[1]), lng: Number(coords[0]) } : null;
+      })
+      .filter((p) => p && Number.isFinite(p.lat) && Number.isFinite(p.lng));
+  }
+
+  async function geocodePlaceQueries(queries, bias) {
+    for (const q of queries) {
+      const cacheKey = `${q}|${bias ? `${bias.lat.toFixed(1)},${bias.lng.toFixed(1)}` : ""}`;
+      if (geocodeCache.has(cacheKey)) {
+        const hit = geocodeCache.get(cacheKey);
+        if (hit) return hit;
+        continue;
+      }
+      let picked = null;
+      try {
+        let list = await queryNominatim(q, bias, "jp");
+        if (!list.length) list = await queryNominatim(q, bias, "");
+        picked = pickBestCandidate(list, bias);
+      } catch {
+        /* try fallback provider */
+      }
+      if (!picked) {
+        try {
+          const list = await queryPhoton(q, bias);
+          picked = pickBestCandidate(list, bias);
+        } catch {
+          /* ignore network/offline errors */
+        }
+      }
+      geocodeCache.set(cacheKey, picked);
+      if (picked) return picked;
+    }
+    return null;
+  }
+
+  function findStopAndDayById(stopId) {
+    for (const day of state.days || []) {
+      const stop = (day.stops || []).find((s) => s.id === stopId);
+      if (stop) return { day, stop };
+    }
+    return null;
+  }
+
+  async function drainGeocodeQueue() {
+    if (geocodeWorkerActive) return;
+    geocodeWorkerActive = true;
+    try {
+      while (geocodeQueue.length) {
+        const job = geocodeQueue.shift();
+        const live = findStopAndDayById(job.stopId);
+        if (!live || typeof live.stop.lat === "number" || stopGeocodeSignature(live.stop) !== job.signature) {
+          geocodePending.delete(job.stopId);
+          continue;
+        }
+        const bias = getDayMapBias(live.day);
+        const queries = buildGeocodeQueries(live.stop, live.day);
+        const coords = queries.length ? await geocodePlaceQueries(queries, bias) : null;
+        geocodePending.delete(job.stopId);
+
+        // Re-check live state after async fetch so we never overwrite a newer edit
+        const latest = findStopAndDayById(job.stopId);
+        if (!latest || stopGeocodeSignature(latest.stop) !== job.signature) continue;
+
+        if (coords) {
+          latest.stop.lat = Number(coords.lat.toFixed(6));
+          latest.stop.lng = Number(coords.lng.toFixed(6));
+          if (!shareView.active) saveState();
+          if (latest.day.id === activeDayId) {
+            renderDayMap(getFilteredStops(), { refit: true });
+          }
+          if (job.notify) showToast(`已在地圖標記「${latest.stop.title}」`);
+        } else {
+          if (latest.day.id === activeDayId) renderDayMapFocus(getFilteredStops());
+          if (job.notify) showToast(`找不到「${latest.stop.title}」位置，可於編輯補充地址或連結`);
+        }
+
+        if (geocodeQueue.length) {
+          await new Promise((resolve) => setTimeout(resolve, 450));
+        }
+      }
+    } finally {
+      geocodeWorkerActive = false;
+    }
+  }
+
+  function queueStopGeocode(stop, options = {}) {
+    if (!stop || !stop.id) return;
+    if (typeof stop.lat === "number" && typeof stop.lng === "number") return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+
+    // Try instant coordinate parsing from mapQuery or note first
+    const instant = parseCoordsFromInput(stop.mapQuery) || parseCoordsFromInput(stop.note);
+    if (instant) {
+      stop.lat = instant.lat;
+      stop.lng = instant.lng;
+      if (!shareView.active) saveState();
+      return;
+    }
+
+    const signature = stopGeocodeSignature(stop);
+    const attemptKey = `${stop.id}|${signature}`;
+    if (!options.force && (geocodeAttempted.has(attemptKey) || geocodePending.has(stop.id))) return;
+
+    geocodeAttempted.add(attemptKey);
+    geocodePending.add(stop.id);
+    geocodeQueue.push({ stopId: stop.id, signature, notify: Boolean(options.notify) });
+    drainGeocodeQueue();
+  }
+
+  function buildDayRouteUrl(stops) {
     const distinct = [];
-    plottedStops.forEach((item) => {
-      const key = `${item.stop.lat.toFixed(4)},${item.stop.lng.toFixed(4)}`;
+    stops.forEach((item) => {
+      const stop = item && item.stop ? item.stop : item;
+      if (!stop) return;
+      const hasCoords = typeof stop.lat === "number" && typeof stop.lng === "number";
+      const val = hasCoords ? `${stop.lat},${stop.lng}` : stopPlaceQuery(stop);
+      const key = hasCoords ? `${stop.lat.toFixed(4)},${stop.lng.toFixed(4)}` : val;
       if (!distinct.length || distinct[distinct.length - 1].key !== key) {
-        distinct.push({ key, lat: item.stop.lat, lng: item.stop.lng });
+        distinct.push({ key, val });
       }
     });
     if (!distinct.length) {
       return "https://www.google.com/maps/search/?api=1&query=Tokyo+Japan";
     }
     if (distinct.length === 1) {
-      return `https://www.google.com/maps/search/?api=1&query=${distinct[0].lat},${distinct[0].lng}`;
+      return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(distinct[0].val)}`;
     }
-    const origin = `${distinct[0].lat},${distinct[0].lng}`;
-    const destination = `${distinct[distinct.length - 1].lat},${distinct[distinct.length - 1].lng}`;
+    const origin = distinct[0].val;
+    const destination = distinct[distinct.length - 1].val;
     const waypoints = distinct
       .slice(1, -1)
-      .map((p) => `${p.lat},${p.lng}`)
+      .map((p) => p.val)
       .join("|");
     return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}${waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : ""}&travelmode=transit`;
   }
@@ -1994,7 +2316,7 @@
   // What Google Maps should look for: the curated search name if there is one
   // (shows a real place name), else the pin's coordinates, else the title.
   function stopPlaceQuery(stop) {
-    if (stop.mapQuery) return stop.mapQuery;
+    if (stop.mapQuery && !/^https?:\/\//i.test(stop.mapQuery)) return stop.mapQuery;
     if (typeof stop.lat === "number" && typeof stop.lng === "number") return `${stop.lat},${stop.lng}`;
     return `${stop.title} Tokyo`;
   }
@@ -2077,10 +2399,17 @@
       return;
     }
     const num = idx >= 0 ? idx + 1 : 1;
+    const hasCoords = typeof stop.lat === "number" && typeof stop.lng === "number";
+    const locStatusHtml = !hasCoords
+      ? geocodePending.has(stop.id)
+        ? `<div class="day-map-focus-sub">正在地圖上定位…</div>`
+        : `<button type="button" class="day-map-locate-btn" data-action="locate-stop" data-stop-id="${escapeHtml(stop.id)}">尚未定位 · 補充地址或連結</button>`
+      : "";
     focusEl.innerHTML = `
       <div class="day-map-focus-info">
         <div class="day-map-focus-title"><span class="day-map-focus-num">${num}</span>${escapeHtml(stop.time)} · ${escapeHtml(stop.title)}</div>
         ${stop.transit ? `<div class="day-map-focus-sub">${escapeHtml(stop.transit)}</div>` : ""}
+        ${locStatusHtml}
       </div>
     `;
   }
@@ -2445,7 +2774,8 @@
       }).addTo(leafletLayerGroup);
     }
 
-    const dayKey = `${activeDayId}|${activeCategory}|${searchQuery}|${plottedStops.length}`;
+    const coordSig = plottedStops.map((p) => `${p.stop.id}:${p.stop.lat.toFixed(4)},${p.stop.lng.toFixed(4)}`).join(";");
+    const dayKey = `${activeDayId}|${activeCategory}|${searchQuery}|${coordSig}`;
     if (refit || dayKey !== lastRenderedMapDayKey) {
       lastRenderedMapDayKey = dayKey;
       if (coords.length === 1) {
@@ -2467,6 +2797,9 @@
 
     const plottedStops = [];
     filteredStops.forEach((stop, idx) => {
+      if (typeof stop.lat !== "number" || typeof stop.lng !== "number") {
+        queueStopGeocode(stop);
+      }
       if (typeof stop.lat === "number" && typeof stop.lng === "number") {
         plottedStops.push({ stop, num: idx + 1 });
       }
@@ -2476,7 +2809,7 @@
       titleEl.textContent = `路線地圖 · ${plottedStops.length} 處`;
     }
     if (routeBtn) {
-      routeBtn.href = buildDayRouteUrl(plottedStops);
+      routeBtn.href = buildDayRouteUrl(filteredStops);
     }
 
     renderDayMapFocus(filteredStops);
@@ -2581,6 +2914,7 @@
     const grandTotalJpy = fixedJpy + itineraryJpy;
     const cap = Number(state.meta.budgetCapJpy) || 230000;
     const ratio = Math.min(100, Math.round((grandTotalJpy / cap) * 100));
+    renderSpendMetric();
 
     document.getElementById("exchangeRateInput").value = state.meta.exchangeRate;
     document.getElementById("budgetTotalJpy").textContent = formatJpy(grandTotalJpy);
@@ -3451,13 +3785,22 @@
     if (!el) return;
     const spent = computeMySpending();
     const cap = Number(state.meta.budgetCapJpy) || 230000;
-    const left = cap - spent;
+    // Same total as the 預算總覽 sheet (fixed costs + per-stop estimates), so
+    // the two places no longer show different numbers for "the budget".
+    const planned = getFixedExpensesJpy() + getItineraryTotalJpy();
     const ratio = cap > 0 ? Math.min(100, (spent / cap) * 100) : 0;
+    const plannedPct = cap > 0 ? Math.round((planned / cap) * 100) : 0;
+    const sub =
+      spent > cap
+        ? `已記帳超出上限 ${formatJpy(spent - cap)}`
+        : planned > cap
+          ? `預估 ${formatJpy(planned)}，超出上限`
+          : `預估 ${formatJpy(planned)}（${plannedPct}%）`;
     el.innerHTML =
       `${formatJpy(spent)}<span class="metric-denom"> / ${formatJpy(cap)}</span>` +
       `<span class="metric-bar${spent > cap ? " is-over" : ""}" aria-hidden="true"><span style="width:${ratio.toFixed(1)}%"></span></span>` +
-      `<span class="metric-sub">${left >= 0 ? `預算剩 ${formatJpy(left)}` : `超出預算 ${formatJpy(-left)}`}</span>`;
-    el.setAttribute("aria-label", `已支出 ${formatJpy(spent)}，預算 ${formatJpy(cap)}`);
+      `<span class="metric-sub">${sub}</span>`;
+    el.setAttribute("aria-label", `已記帳支出 ${formatJpy(spent)}，預算上限 ${formatJpy(cap)}，預估總花費 ${formatJpy(planned)}`);
   }
 
   function renderLedger() {
@@ -6914,6 +7257,7 @@
   const READONLY_BLOCKED_MODALS = new Set([
     "stopModal",
     "dayModal",
+    "photoActionModal",
     "blankTripModal",
     "logisticsModal",
     "ledgerSheet",
@@ -6923,6 +7267,15 @@
     "titleModal",
     "cloudModal"
   ]);
+
+  let photoActionDayId = null;
+
+  function openPhotoActionModal(dayId) {
+    photoActionDayId = dayId;
+    const titleEl = document.getElementById("photoActionModalTitle");
+    if (titleEl) titleEl.textContent = `Day ${dayId} 封面照片`;
+    openModal("photoActionModal");
+  }
 
   function openModal(id) {
     if (shareView.active && READONLY_BLOCKED_MODALS.has(id)) {
@@ -7011,12 +7364,35 @@
       .join("");
   }
 
+  function updateStopLocationHint(existingStop) {
+    const input = document.getElementById("stopLocationInput");
+    const hint = document.getElementById("stopLocationHint");
+    if (!input || !hint) return;
+    const raw = input.value.trim();
+    const parsed = parseCoordsFromInput(raw);
+    if (parsed) {
+      hint.textContent = `已解析座標 ${parsed.lat.toFixed(4)}, ${parsed.lng.toFixed(4)}`;
+      return;
+    }
+    if (raw) {
+      hint.textContent = "儲存後自動定位";
+      return;
+    }
+    if (existingStop && typeof existingStop.lat === "number" && typeof existingStop.lng === "number") {
+      hint.textContent = "已定位";
+      return;
+    }
+    hint.textContent = "儲存後自動定位";
+  }
+
   function openAddStopModal() {
     document.getElementById("stopModalTitle").textContent = "新增行程景點";
     document.getElementById("stopEditId").value = "";
     populateDaySelect(activeDayId);
     document.getElementById("stopTimeInput").value = "10:00";
     document.getElementById("stopTitleInput").value = "";
+    document.getElementById("stopLocationInput").value = "";
+    updateStopLocationHint(null);
     document.getElementById("stopCategorySelect").value = "sight";
     document.getElementById("stopCostInput").value = "0";
     updateStopCostHint();
@@ -7040,6 +7416,10 @@
     populateDaySelect(day.id);
     document.getElementById("stopTimeInput").value = stop.time || "10:00";
     document.getElementById("stopTitleInput").value = stop.title || "";
+    const autoDefaultQuery = `${String(stop.title || "").trim()} Tokyo`;
+    const customLoc = stop.mapQuery && stop.mapQuery !== autoDefaultQuery ? stop.mapQuery : "";
+    document.getElementById("stopLocationInput").value = customLoc;
+    updateStopLocationHint(stop);
     document.getElementById("stopCategorySelect").value = stop.category || "sight";
     document.getElementById("stopCostInput").value = stop.cost || 0;
     updateStopCostHint();
@@ -7169,6 +7549,10 @@
         <div class="form-group">
           <label class="form-label" for="metaHotelNote${i}">備註</label>
           <input id="metaHotelNote${i}" class="input-field" type="text" data-hotel-field="note" value="${escapeHtml(h.note || "")}" placeholder="選填" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="metaHotelPhone${i}">電話</label>
+          <input id="metaHotelPhone${i}" class="input-field" type="tel" inputmode="tel" data-hotel-field="phone" value="${escapeHtml(h.phone || "")}" placeholder="選填，例如 03-1234-5678" />
         </div>
       </fieldset>`;
   }
@@ -7794,47 +8178,105 @@
     });
 
     document.getElementById("stopCostInput").addEventListener("input", updateStopCostHint);
+    document.getElementById("stopLocationInput").addEventListener("input", () => {
+      const editId = document.getElementById("stopEditId").value;
+      const live = editId ? findStopAndDayById(editId) : null;
+      updateStopLocationHint(live ? live.stop : null);
+    });
+
+    const dayMapFocusEl = document.getElementById("dayMapFocus");
+    if (dayMapFocusEl) {
+      dayMapFocusEl.addEventListener("click", (e) => {
+        const btn = e.target.closest('[data-action="locate-stop"]');
+        if (!btn || shareView.active) return;
+        openEditStopModal(btn.dataset.stopId);
+        const locInput = document.getElementById("stopLocationInput");
+        if (locInput) {
+          locInput.focus({ preventScroll: true });
+          locInput.select();
+        }
+      });
+    }
 
     // Save Stop Form
     document.getElementById("stopForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const editId = document.getElementById("stopEditId").value;
       const targetDayId = Number(document.getElementById("stopDaySelect").value);
+      const title = document.getElementById("stopTitleInput").value.trim();
+      const rawLocation = document.getElementById("stopLocationInput").value.trim();
+      const note = document.getElementById("stopNoteInput").value.trim();
+      if (!title) return;
+
+      const autoDefaultQuery = `${title} Tokyo`;
       const stopData = {
         id: editId || makeId("stop"),
         time: document.getElementById("stopTimeInput").value || "10:00",
-        title: document.getElementById("stopTitleInput").value.trim(),
+        title,
         category: document.getElementById("stopCategorySelect").value,
         cost: Math.max(0, Number(document.getElementById("stopCostInput").value) || 0),
         transit: document.getElementById("stopTransitInput").value.trim(),
-        note: document.getElementById("stopNoteInput").value.trim(),
-        mapQuery: `${document.getElementById("stopTitleInput").value.trim()} Tokyo`,
+        note,
+        mapQuery: autoDefaultQuery,
         done: false
       };
 
-      if (!stopData.title) return;
-
+      let existingStop = null;
       if (editId) {
         state.days.forEach((d) => {
           const existing = d.stops.find((s) => s.id === editId);
           if (existing) {
+            existingStop = existing;
             stopData.done = existing.done;
-            // Keep the map pin and any hand-tuned Google Maps query unless the place itself changed
-            if (existing.title === stopData.title) {
-              if (existing.mapQuery) stopData.mapQuery = existing.mapQuery;
-              if (typeof existing.lat === "number" && typeof existing.lng === "number") {
-                stopData.lat = existing.lat;
-                stopData.lng = existing.lng;
-              }
-            }
             d.stops = d.stops.filter((s) => s.id !== editId);
           }
         });
       }
 
+      const parsedCoords = parseCoordsFromInput(rawLocation) || parseCoordsFromInput(note);
+      if (rawLocation) {
+        const urlPlace = extractPlaceFromGmapsUrl(rawLocation);
+        if (parsedCoords) {
+          stopData.lat = parsedCoords.lat;
+          stopData.lng = parsedCoords.lng;
+          stopData.mapQuery = urlPlace || (parseCoordsFromInput(rawLocation) ? autoDefaultQuery : rawLocation);
+        } else {
+          stopData.mapQuery = urlPlace || rawLocation;
+          // Reuse existing coordinates only if the location query hasn't changed
+          if (
+            existingStop &&
+            existingStop.mapQuery === stopData.mapQuery &&
+            typeof existingStop.lat === "number" &&
+            typeof existingStop.lng === "number"
+          ) {
+            stopData.lat = existingStop.lat;
+            stopData.lng = existingStop.lng;
+          }
+        }
+      } else if (parsedCoords) {
+        stopData.lat = parsedCoords.lat;
+        stopData.lng = parsedCoords.lng;
+      } else if (existingStop && existingStop.title === stopData.title) {
+        const prevAutoQuery = `${String(existingStop.title || "").trim()} Tokyo`;
+        const hadCustomQuery = Boolean(existingStop.mapQuery && existingStop.mapQuery !== prevAutoQuery);
+        if (!hadCustomQuery) {
+          if (existingStop.mapQuery) stopData.mapQuery = existingStop.mapQuery;
+          if (typeof existingStop.lat === "number" && typeof existingStop.lng === "number") {
+            stopData.lat = existingStop.lat;
+            stopData.lng = existingStop.lng;
+          }
+        }
+      }
+
       const targetDay = state.days.find((d) => d.id === targetDayId) || state.days[0];
       targetDay.stops.push(stopData);
       activeDayId = targetDay.id;
+      selectedStopId = stopData.id;
+
+      const needsGeocode = typeof stopData.lat !== "number" || typeof stopData.lng !== "number";
+      if (needsGeocode) {
+        queueStopGeocode(stopData, { force: true, notify: true });
+      }
 
       saveState();
       closeModal("stopModal");
@@ -7915,6 +8357,24 @@
     bindLongPress(document.getElementById("dayBanner"), ".day-banner-title", () =>
       openEditDayModal(getActiveDay().id)
     );
+    bindLongPress(document.getElementById("dayBanner"), ".day-banner-photo", () => {
+      if (!shareView.active) openPhotoActionModal(getActiveDay().id);
+    });
+    document.getElementById("photoReplaceBtn").addEventListener("click", () => {
+      const targetId = photoActionDayId || activeDayId;
+      closeModal("photoActionModal");
+      if (shareView.active) return;
+      const input = document.getElementById("dayPhotoInput");
+      input.dataset.dayId = String(targetId);
+      input.value = "";
+      input.click();
+    });
+    document.getElementById("photoDeleteBtn").addEventListener("click", () => {
+      const targetId = photoActionDayId || activeDayId;
+      closeModal("photoActionModal");
+      if (shareView.active) return;
+      removeDayPhoto(targetId);
+    });
     bindLongPress(document.querySelector(".brand"), ".brand", () => openTitleModal({ kind: "brand" }));
     bindLongPress(
       document.getElementById("flightCard"),
@@ -8184,14 +8644,15 @@
         const name = read("name");
         const address = read("address");
         const note = read("note");
-        if (!name && !address && !when && !note) return;
+        const phone = read("phone");
+        if (!name && !address && !when && !note && !phone) return;
         const id = fs.dataset.hotelId || `h-${Date.now()}-${idx}`;
         const prev = existingById.get(String(id));
         const mapQuery =
           prev && prev.name === name && prev.address === address && prev.mapQuery
             ? prev.mapQuery
             : [name, address].filter(Boolean).join(" ");
-        nextHotels.push({ id, when, nights, name, address, note, mapQuery });
+        nextHotels.push({ id, when, nights, name, address, note, phone, mapQuery });
       });
       state.meta.hotels = nextHotels;
 

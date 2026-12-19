@@ -30,6 +30,7 @@ window.DEFAULT_TRIP_DATA = {
         name: "新宿 CITY HOTEL N.U.T.S",
         address: "東京都新宿区新宿 1-16-5",
         note: "新宿御苑前站 3 號口步行 2–3 分",
+        phone: "03-5379-1041",
         mapQuery: "Shinjuku City Hotel N.U.T.S Tokyo 東京都新宿区新宿1-16-5"
       },
       {
@@ -38,8 +39,9 @@ window.DEFAULT_TRIP_DATA = {
         nights: 1,
         name: "河口湖 HAOSTAY",
         address: "大池公園一帶",
-        note: "分館未確認",
-        mapQuery: "HAOSTAY Kawaguchiko"
+        note: "分館未確認；電話是船津 251-4 本館的",
+        phone: "0555-28-4377",
+        mapQuery: "HAOSTAY 山梨県南都留郡富士河口湖町船津251-4"
       },
       {
         id: "h3",
@@ -48,6 +50,7 @@ window.DEFAULT_TRIP_DATA = {
         name: "淺草 Mi-HOTEL ASAKUSA",
         address: "台東區千束 1-15-5（與 LA・PACE 同棟）",
         note: "已確認 NT$9,735 · 入住 16:00–00:00／退房 11:00 · 自助入住、無電梯",
+        phone: "",
         mapQuery: "Mi-HOTEL ASAKUSA 東京都台東区千束1-15-5"
       }
     ]
@@ -274,7 +277,7 @@ window.DEFAULT_TRIP_DATA = {
           note: "分館尚未確認（大池公園周邊常見為船津 251-4 本館或河口 2793 美術館前館，請核對訂房信）\n早點休息，準備隔日 6:25 出門拍日出（1/9 日出 06:55）",
           transit: "大池公園周邊",
           cost: 0,
-          mapQuery: "Oike Park Kawaguchiko",
+          mapQuery: "HAOSTAY 山梨県南都留郡富士河口湖町船津251-4",
           lat: 35.5112,
           lng: 138.7545,
           done: false
@@ -302,14 +305,14 @@ window.DEFAULT_TRIP_DATA = {
           note: "天未亮先出門拍日出，相機與備用電池放外套內袋保暖\n行李先留在房內，08:00 回飯店早餐・退房",
           transit: "步行至大池公園約 5 分",
           cost: 0,
-          mapQuery: "Oike Park Kawaguchiko",
+          mapQuery: "HAOSTAY 山梨県南都留郡富士河口湖町船津251-4",
           lat: 35.5112,
           lng: 138.7545,
           done: false
         },
         {
           id: "d4-1",
-          time: "06:25",
+          time: "06:30",
           title: "大池公園拍富士山日出",
           category: "sight",
           note: "6:25 出門步行約 5 分（1/9 日出 06:55，先拍晨曦藍調）；75mm 端拍攝、備用電池放內袋\n未定案：是否改走長崎公園日出（步行約 20–30 分估計）",
@@ -328,7 +331,7 @@ window.DEFAULT_TRIP_DATA = {
           note: "返回 HAOSTAY 吃早餐暖身、退房並寄放行李",
           transit: "步行返回 HAOSTAY",
           cost: 0,
-          mapQuery: "Oike Park Kawaguchiko",
+          mapQuery: "HAOSTAY 山梨県南都留郡富士河口湖町船津251-4",
           lat: 35.5112,
           lng: 138.7545,
           done: false
