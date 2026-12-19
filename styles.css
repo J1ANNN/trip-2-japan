@@ -8544,7 +8544,6 @@ body:not([data-view="itinerary"]) #openAddStopNavBtn {
 /* Read-only share mode: hide edit/create/delete UI cleanly */
 body.is-share-view #openAddStopNavBtn,
 body.is-share-view #cloudBtn,
-body.is-share-view #editLogisticsBtn,
 body.is-share-view [data-action="edit-day"],
 body.is-share-view [data-action="add-day"],
 body.is-share-view [data-action="edit-stop"],
@@ -11055,6 +11054,63 @@ main > section.section .section-title,
     animation: none;
     transition: none;
   }
+}
+
+/* ==========================================================================
+   Overview flight & hotel cards: header icons, long-press to edit,
+   and foldable small print matching itinerary stop notes
+   ========================================================================== */
+
+.logistics-card {
+  justify-content: flex-start;
+}
+
+#flightCard,
+#hotelsCard {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#flightCard.is-pressing,
+#hotelsCard.is-pressing {
+  transform: scale(0.985);
+  opacity: 0.86;
+}
+
+.logistics-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.logistics-kicker-icon {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  opacity: 0.9;
+}
+
+.logistics-notes {
+  margin: 2px 0 0;
+}
+
+.logistics-notes .stop-notes-toggle {
+  min-height: 24px;
+}
+
+.logistics-notes .stop-notes-body > p {
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+}
+
+.logistics-notes.is-open .stop-notes-body > p {
+  margin-top: 2px;
+}
+
+#flightCard.has-notes .flight-main-group,
+.hotel-row.has-notes .hotel-info {
+  cursor: pointer;
 }
 
 
