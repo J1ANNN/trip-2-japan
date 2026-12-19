@@ -3641,19 +3641,19 @@
     const valid = ["all", ...cats, ...(settleCount ? [SETTLE_FILTER] : [])];
     if (!valid.includes(ledgerFilter.category)) ledgerFilter.category = "all";
 
-    const pill = (value, label, count) => `
-      <button type="button" class="filter-pill${ledgerFilter.category === value ? " is-active" : ""}" data-ledger-cat="${escapeHtml(value)}">
-        ${escapeHtml(label)}${count !== undefined ? `<span class="filter-pill-count tabular">${count}</span>` : ""}
+    const pill = (value, label, count, iconHtml = "") => `
+      <button type="button" class="filter-pill${iconHtml ? " is-icon-pill" : ""}${ledgerFilter.category === value ? " is-active" : ""}" data-ledger-cat="${escapeHtml(value)}"${iconHtml ? ` aria-label="${escapeHtml(label)}${count !== undefined ? `（${count} 筆）` : ""}" title="${escapeHtml(label)}"` : ""}>
+        ${iconHtml ? `<span class="filter-pill-icon">${iconHtml}</span>` : escapeHtml(label)}${count !== undefined ? `<span class="filter-pill-count tabular">${count}</span>` : ""}
       </button>`;
     const hasDate = ledgerFilter.date !== "all";
-    const moreDotsIcon = `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle></svg>`;
+    const calendarIcon = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>`;
     const dateFilterPill = `
-      <button type="button" class="filter-pill ledger-more-filter-pill${hasDate ? " is-active" : ""}" data-action="open-date-filter" aria-label="${hasDate ? `已依日期 ${escapeHtml(ledgerFilter.date)} 篩選，點此變更` : "更多篩選（依日期篩選）"}" title="${hasDate ? `篩選日期：${escapeHtml(ledgerFilter.date)}` : "依日期篩選"}">
-        ${hasDate ? `<span class="ledger-more-date-label tabular">${escapeHtml(formatShortFilterDate(ledgerFilter.date))}</span>` : ""}${moreDotsIcon}
+      <button type="button" class="filter-pill ledger-more-filter-pill${hasDate ? " is-active" : ""}" data-action="open-date-filter" aria-label="${hasDate ? `已依日期 ${escapeHtml(ledgerFilter.date)} 篩選，點此變更` : "依日期篩選"}" title="${hasDate ? `篩選日期：${escapeHtml(ledgerFilter.date)}` : "依日期篩選"}">
+        ${calendarIcon}${hasDate ? `<span class="ledger-more-date-label tabular">${escapeHtml(formatShortFilterDate(ledgerFilter.date))}</span>` : ""}
       </button>`;
     document.getElementById("ledgerCategoryFilter").innerHTML = [
-      pill("all", "全部"),
-      ...cats.map((c) => pill(c, c, counts.get(c))),
+      pill("all", "all"),
+      ...cats.map((c) => pill(c, c, counts.get(c), ICON_PATHS[c] ? categoryIconSvg(c, 16) : "")),
       ...(settleCount ? [pill(SETTLE_FILTER, "還款", settleCount)] : []),
       dateFilterPill
     ].join("");

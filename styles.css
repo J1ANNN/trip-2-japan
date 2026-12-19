@@ -11390,7 +11390,16 @@ body.is-share-view .day-banner-photo {
   justify-content: center;
 }
 
-/* Ledger member filter: minimalist friends icon by default, expands with name when filtered */
+/* Ledger toolbar alignment & member filter: minimalist friends icon matching search height */
+.ledger-toolbar {
+  align-items: center;
+}
+
+.ledger-search {
+  display: flex;
+  align-items: center;
+}
+
 .ledger-member-wrap {
   position: relative;
   flex: 0 0 auto;
@@ -11430,6 +11439,23 @@ body.is-share-view .day-banner-photo {
   pointer-events: none;
 }
 
+@media (max-width: 768px) {
+  .ledger-member-wrap {
+    min-width: 44px;
+    height: 44px;
+    padding: 0 11px;
+  }
+
+  .ledger-member-wrap.is-active {
+    padding: 0 14px 0 12px;
+  }
+
+  .ledger-member-icon {
+    width: 18px;
+    height: 18px;
+  }
+}
+
 .ledger-member-label {
   font-size: 13px;
   font-weight: 500;
@@ -11453,7 +11479,29 @@ body.is-share-view .day-banner-photo {
   font-size: 16px;
 }
 
-/* Three-dots date filter pill in ledger category filter bar */
+/* Ledger filter pills: uniform alignment for text, category icons, and calendar date icon */
+.ledger-cat-filter .filter-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ledger-cat-filter .filter-pill.is-icon-pill {
+  padding: 6px 11px;
+}
+
+.filter-pill-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.filter-pill.is-icon-pill .filter-pill-count {
+  margin-left: 4px;
+}
+
+/* Calendar date filter pill in ledger category filter bar */
 .ledger-more-filter-pill {
   display: inline-flex;
   align-items: center;
