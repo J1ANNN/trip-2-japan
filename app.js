@@ -3254,8 +3254,8 @@
   }
 
   // ---------- 發票辨識 (Beta): photo of a receipt → Google Gemini → fills the sheet ----------
-  // The API key lives only in this browser's localStorage: never in the trip data,
-  // the cloud copy or exported backups.
+  // The API key is kept in localStorage and, when signed in, in the user's own
+  // users/{uid}/private/settings document: never in the trip data, share links or backups.
   const GEMINI_KEY_STORAGE = "trip2japan_gemini_key_v1";
   // Tried in order; a model Google has retired (404) falls through to the next one
   const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"];
@@ -3269,13 +3269,19 @@
     }
   }
 
-  function setGeminiKey(key) {
+  function isKeySynced() {
+    return Boolean(window.TripCloud && window.TripCloud.isSettingsSynced && window.TripCloud.isSettingsSynced());
+  }
+
+  // fromCloud: the key arrived from another device, so don't send it back up
+  function setGeminiKey(key, { fromCloud = false } = {}) {
     try {
       if (key) localStorage.setItem(GEMINI_KEY_STORAGE, key);
       else localStorage.removeItem(GEMINI_KEY_STORAGE);
     } catch {
       /* ignore */
     }
+    if (!fromCloud && isKeySynced()) window.TripCloud.saveGeminiKey(key);
     renderScanKeyStatus();
   }
 
@@ -3283,7 +3289,9 @@
     const form = document.getElementById("ledgerForm");
     if (!form) return;
     const key = getGeminiKey();
-    form.querySelector("[data-scan-key-status]").textContent = key ? `已設定（…${key.slice(-4)}）` : "尚未設定";
+    form.querySelector("[data-scan-key-status]").textContent = key
+      ? `已設定（…${key.slice(-4)}）${isKeySynced() ? "・已同步到你的雲端" : ""}`
+      : "尚未設定";
     form.querySelector("[data-scan-key-edit]").textContent = key ? "更換" : "設定 API key";
     form.querySelector("[data-scan-key-remove]").hidden = !key;
   }
@@ -3292,7 +3300,7 @@
     const key = prompt(
       "發票辨識（Beta）需要 Google Gemini API key（有免費額度）。\n" +
         "到 aistudio.google.com/apikey 用 Google 帳號免費建立，再貼到下面。\n\n" +
-        "key 只存在這台裝置，不會同步到雲端或分享出去。",
+        "登入 Google 雲端同步時，key 會存在你自己的帳號裡，其他裝置自動帶入；不會出現在分享連結或備份檔。",
       getGeminiKey()
     );
     if (key === null) return false;
@@ -3466,7 +3474,7 @@
     });
     form.querySelector("[data-scan-key-edit]").addEventListener("click", askGeminiKey);
     form.querySelector("[data-scan-key-remove]").addEventListener("click", () => {
-      if (!confirm("移除這台裝置上的 API key？")) return;
+      if (!confirm(isKeySynced() ? "移除 API key？已同步的其他裝置也會一起移除。" : "移除這台裝置上的 API key？")) return;
       setGeminiKey("");
       showToast("已移除 API key");
     });
@@ -7603,6 +7611,11 @@
       }
     },
     // Replace the whole state with one that came from the cloud.
+    getGeminiKey,
+    applyRemoteGeminiKey(key) {
+      if ((key || "") !== getGeminiKey()) setGeminiKey(key || "", { fromCloud: true });
+      else renderScanKeyStatus();
+    },
     saveBackup(stateJson, reason) {
       pushBackup(stateJson, reason);
     },
