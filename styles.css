@@ -10687,3 +10687,40 @@ main > section.section .section-title,
   max-height: 240px;
   text-align: left;
 }
+
+/* Review: store name with a small edit button */
+.rr-store-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rr-edit-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.rr-edit-btn:hover,
+.rr-edit-btn:focus-visible {
+  color: var(--text-primary);
+  background: var(--bg-subtle);
+}
+
+.rr-store-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  font-size: 16px;
+  font-weight: 600;
+}

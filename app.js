@@ -3670,7 +3670,36 @@
       : `<li class="rr-empty">沒有讀到品項</li>`;
   }
 
+  // Inline edit of the store name: saves into the field shown for the current language
+  function startReceiptTitleEdit() {
+    const modal = document.getElementById("receiptReviewModal");
+    const input = modal.querySelector("[data-rr-store-input]");
+    const label = modal.querySelector("[data-rr-store-zh]");
+    input.value = label.textContent === "（讀不到店名）" ? "" : label.textContent;
+    label.hidden = true;
+    modal.querySelector("[data-rr-edit-title]").hidden = true;
+    input.hidden = false;
+    input.focus();
+    input.select();
+  }
+
+  function finishReceiptTitleEdit(save) {
+    const modal = document.getElementById("receiptReviewModal");
+    const input = modal.querySelector("[data-rr-store-input]");
+    if (input.hidden) return;
+    if (save && pendingReceipt) {
+      const value = input.value.trim().slice(0, 60);
+      if (receiptLang === "orig") pendingReceipt.title = value;
+      else pendingReceipt.title_zh = value;
+    }
+    input.hidden = true;
+    modal.querySelector("[data-rr-store-zh]").hidden = false;
+    modal.querySelector("[data-rr-edit-title]").hidden = false;
+    renderReceiptReview();
+  }
+
   function openReceiptReview(r) {
+    finishReceiptTitleEdit(false);
     pendingReceipt = r;
     renderReceiptReview();
     openModal("receiptReviewModal");
@@ -3818,14 +3847,32 @@
       askGeminiKey();
     });
     const review = document.getElementById("receiptReviewModal");
+    const titleInput = review.querySelector("[data-rr-store-input]");
+    titleInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        finishReceiptTitleEdit(true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        finishReceiptTitleEdit(false);
+      }
+    });
+    titleInput.addEventListener("blur", () => finishReceiptTitleEdit(true));
     review.addEventListener("click", (e) => {
+      if (e.target.closest("[data-rr-edit-title]")) {
+        startReceiptTitleEdit();
+        return;
+      }
       const lang = e.target.closest("[data-rr-lang]");
       if (lang) {
+        finishReceiptTitleEdit(true);
         receiptLang = lang.dataset.rrLang;
         renderReceiptReview();
         return;
       }
       if (e.target.closest("[data-rr-import]") && pendingReceipt) {
+        finishReceiptTitleEdit(true);
         applyReceiptToSheet(pendingReceipt, receiptLang);
         pendingReceipt = null;
         closeModal("receiptReviewModal");
