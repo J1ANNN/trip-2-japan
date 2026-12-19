@@ -588,14 +588,14 @@
     showToast("已移除照片");
   }
 
-  function showToast(message) {
+  function showToast(message, duration = 2200) {
     const toast = document.getElementById("toast");
     toast.textContent = message;
     toast.classList.add("is-visible");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toast.classList.remove("is-visible");
-    }, 2200);
+    }, duration);
   }
 
   function makeId(prefix) {
@@ -3311,6 +3311,7 @@
     }
     setGeminiKey(trimmed);
     if (trimmed) showToast("已儲存 API key");
+    else showToast("沒有輸入 API key");
     return Boolean(trimmed);
   }
 
@@ -3442,7 +3443,7 @@
     scanBusy = true;
     btn.classList.add("is-busy");
     btn.disabled = true;
-    showToast("辨識中…");
+    showToast("辨識中…（約 5–15 秒）", 60000); // replaced by the result message
     try {
       const base64 = await receiptToJpegBase64(file);
       const result = await readReceiptWithGemini(getGeminiKey(), base64);
@@ -3466,7 +3467,12 @@
         showToast("離線中，無法辨識發票");
         return;
       }
-      if (!getGeminiKey() && !askGeminiKey()) return;
+      if (!getGeminiKey()) {
+        // Browsers only open the file picker straight from a tap, not after a dialog,
+        // so the first time we save the key and ask for one more tap.
+        if (askGeminiKey()) showToast("已儲存 API key，再點一次掃描按鈕選照片");
+        return;
+      }
       input.click();
     });
     input.addEventListener("change", () => {
