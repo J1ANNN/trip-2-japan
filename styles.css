@@ -8522,6 +8522,7 @@ body.is-share-view #editLogisticsBtn,
 body.is-share-view [data-action="edit-day"],
 body.is-share-view [data-action="add-day"],
 body.is-share-view [data-action="edit-stop"],
+body.is-share-view [data-action="locate-stop"],
 body.is-share-view [data-action="add-stop"],
 body.is-share-view [data-action="pick-photo"],
 body.is-share-view [data-action="remove-photo"],
@@ -10462,5 +10463,28 @@ main > section.section .section-title,
   width: 100%;
   margin-top: 4px;
 }
+
+.day-map-locate-btn {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 3px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .day-map-locate-btn:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
 
 
