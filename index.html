@@ -193,21 +193,39 @@
 
         <!-- Clean Flight & Accommodation Summary -->
         <div class="logistics-grid">
-          <article class="logistics-card">
+          <article id="flightCard" class="logistics-card" title="長按編輯航班與旅程">
             <div class="logistics-top">
-              <span class="logistics-kicker">航班資訊</span>
-              <button id="editLogisticsBtn" class="btn btn-ghost" type="button">編輯旅程</button>
+              <span class="logistics-kicker">
+                <svg class="logistics-kicker-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"></path>
+                </svg>
+                <span>航班資訊</span>
+              </span>
             </div>
-            <div>
+            <div class="flight-main-group">
               <p class="logistics-main tabular" id="flightOutbound">1/6 JX804 · TPE T1 15:00 → NRT T2 19:00</p>
               <p class="logistics-main logistics-main-sub tabular" id="flightInbound">1/13 JX801 · NRT T2 13:45 → TPE T1 16:50</p>
             </div>
-            <p class="logistics-detail" id="flightNote">星宇航空經濟艙（已確認機位）· 去程約 3h / 回程約 4h5m · 全程大眾運輸＋巴士</p>
+            <div id="flightNoteWrap" class="stop-notes logistics-notes">
+              <button id="flightNoteToggle" type="button" class="stop-notes-toggle" aria-expanded="false" aria-controls="flightNoteBody" aria-label="展開航班備註">
+                <span class="stop-notes-chevron" aria-hidden="true"></span>
+              </button>
+              <div id="flightNoteBody" class="stop-notes-body">
+                <p class="logistics-detail" id="flightNote">星宇航空經濟艙（已確認機位）· 去程約 3h / 回程約 4h5m · 全程大眾運輸＋巴士</p>
+              </div>
+            </div>
           </article>
 
-          <article class="logistics-card">
+          <article id="hotelsCard" class="logistics-card" title="長按編輯下榻住宿">
             <div class="logistics-top">
-              <span id="hotelKicker" class="logistics-kicker">下榻住宿</span>
+              <span class="logistics-kicker">
+                <svg class="logistics-kicker-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 10.5 12 3l9 7.5"></path>
+                  <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"></path>
+                  <path d="M9.5 21v-6.5h5V21"></path>
+                </svg>
+                <span id="hotelKicker">下榻住宿</span>
+              </span>
             </div>
             <div id="hotelList" class="hotel-list">
             </div>
