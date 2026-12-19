@@ -3278,7 +3278,21 @@
   // users/{uid}/private/settings document: never in the trip data, share links or backups.
   const GEMINI_KEY_STORAGE = "trip2japan_gemini_key_v1";
   // Tried in order; a model Google has retired (404) falls through to the next one
-  const GEMINI_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"];
+  const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash", "gemini-flash-lite-latest"];
+  const GEMINI_LAST_MODEL_KEY = "trip2japan_gemini_model_v1";
+  // A model that has not answered by then is treated as stuck and the next one is tried
+  const GEMINI_TIMEOUT_MS = 20000;
+
+  // Start with the model that last worked on this device
+  function geminiModelOrder() {
+    let last = "";
+    try {
+      last = localStorage.getItem(GEMINI_LAST_MODEL_KEY) || "";
+    } catch {
+      /* ignore */
+    }
+    return GEMINI_MODELS.includes(last) ? [last, ...GEMINI_MODELS.filter((m) => m !== last)] : GEMINI_MODELS;
+  }
   let scanBusy = false;
 
   function getGeminiKey() {
@@ -3410,28 +3424,57 @@
       });
 
     let lastError = null;
-    for (const model of GEMINI_MODELS) {
+    const timedOut = [];
+    for (const model of geminiModelOrder()) {
       let noThinking = !noThinkingRefused.has(model);
+      let movedOn = false;
       for (;;) {
+        if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
+        // Per-attempt controller: aborted by 取消 or by the timeout
+        const attempt = new AbortController();
+        const onCancel = () => attempt.abort();
+        if (signal) signal.addEventListener("abort", onCancel, { once: true });
+        let timeout = false;
+        const timer = setTimeout(() => {
+          timeout = true;
+          attempt.abort();
+        }, window.__TRIP_GEMINI_TIMEOUT_MS || GEMINI_TIMEOUT_MS); // override is for tests only
         let res;
+        let data;
         try {
           res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-goog-api-key": key },
             body: makeBody(noThinking),
-            signal
+            signal: attempt.signal
           });
+          data = await res.json().catch(() => ({}));
         } catch (err) {
-          if (err && err.name === "AbortError") throw err;
-          const netErr = new Error("連不上 Google，請檢查網路");
-          netErr.detail = `${model} · ${(err && err.message) || "network error"}`;
-          throw netErr;
+          if (timeout) {
+            timedOut.push(model);
+            movedOn = true;
+          } else if (err && err.name === "AbortError") {
+            throw err;
+          } else {
+            const netErr = new Error("連不上 Google，請檢查網路");
+            netErr.detail = `${model} · ${(err && err.message) || "network error"}`;
+            throw netErr;
+          }
+        } finally {
+          clearTimeout(timer);
+          if (signal) signal.removeEventListener("abort", onCancel);
         }
+        if (movedOn) break; // stuck: try the next model
         if (res.status === 404) {
           lastError = new Error("找不到可用的 Gemini 模型");
           break; // next model
         }
-        const data = await res.json().catch(() => ({}));
+        // Overloaded right now: the next model may have room
+        if (res.status === 503 || res.status === 500) {
+          lastError = new Error("Google 忙線中，請稍後再試");
+          lastError.detail = `${model} · HTTP ${res.status}\n${(data.error && data.error.message) || ""}`;
+          break;
+        }
         if (!res.ok) {
           const msg = (data.error && data.error.message) || "";
           // This model doesn't accept "no thinking": send the same request without it
@@ -3461,7 +3504,13 @@
         const text = cand?.content?.parts?.map((p) => (p.thought ? "" : p.text || "")).join("") || "";
         try {
           // Some replies wrap the JSON in ```json fences
-          return JSON.parse(text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ""));
+          const parsed = JSON.parse(text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ""));
+          try {
+            localStorage.setItem(GEMINI_LAST_MODEL_KEY, model);
+          } catch {
+            /* ignore */
+          }
+          return parsed;
         } catch {
           const err = new Error(
             data.promptFeedback?.blockReason
@@ -3474,6 +3523,11 @@
           throw err;
         }
       }
+    }
+    if (timedOut.length && (!lastError || timedOut.length === geminiModelOrder().length)) {
+      const err = new Error("Google 太久沒回應，請稍後再試");
+      err.detail = `等了 ${GEMINI_TIMEOUT_MS / 1000} 秒沒回應：${timedOut.join("、")}`;
+      throw err;
     }
     throw lastError || new Error("辨識失敗");
   }
