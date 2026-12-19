@@ -686,8 +686,7 @@
     const untilStart = Math.round((range.first - today) / DAY_MS);
     const totalDays = Math.round((range.last - range.first) / DAY_MS) + 1;
     let text;
-    if (untilStart > 1) text = `還有 ${untilStart} 天出發`;
-    else if (untilStart === 1) text = "明天出發";
+    if (untilStart >= 1) text = `倒數 ${untilStart} 天`;
     else if (-untilStart < totalDays) text = `旅程第 ${1 - untilStart} 天`;
     else text = "旅程已結束";
     el.textContent = text;
@@ -1808,9 +1807,10 @@
     go.href = to ? directionsUrl(from, to, routeMode) : "#";
     go.classList.toggle("is-disabled", Boolean(same) || !to);
     go.setAttribute("aria-disabled", String(Boolean(same) || !to));
-    document.getElementById("routeGoText").textContent = same
-      ? "起點和終點相同"
-      : `導航 ${routeFrom === "here" ? "目前位置" : routeFrom} → ${routeTo}`;
+    const legSummary = `${routeFrom === "here" ? "目前位置" : routeFrom} → ${routeTo}`;
+    document.getElementById("routeGoText").textContent = same ? "起點和終點相同" : `導航 ${legSummary}`;
+    const peekEl = document.getElementById("routePlannerPeek");
+    if (peekEl) peekEl.textContent = same ? "" : legSummary;
     if (to) {
       go.setAttribute(
         "aria-label",
@@ -7175,6 +7175,10 @@
     });
 
     // Point-to-point directions
+    const routePlannerEl = document.getElementById("routePlanner");
+    if (routePlannerEl) {
+      routePlannerEl.addEventListener("toggle", () => syncItinOffsets());
+    }
     document.getElementById("routeFrom").addEventListener("change", (e) => {
       routeFrom = e.target.value;
       updateRouteLink();
