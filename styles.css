@@ -10140,3 +10140,88 @@ body[data-view="budget"] .navbar.is-scrolled {
 .backup-restore-btn {
   flex-shrink: 0;
 }
+
+/* ==========================================================================
+   Real rail line colours on the transit animation + line symbol badges
+   ========================================================================== */
+
+/* Line colour band along the cars (thicker than the default accent hairline) */
+.transit-vehicle[data-line] .v-stripe {
+  stroke: var(--line);
+  stroke-width: 2.6;
+}
+
+/* Lines whose trains are painted in the line colour (銀座線 orange, 丸之內線 red)
+   or have a white body (N'EX, 新幹線) */
+.transit-vehicle[data-line-body] .v-body {
+  fill: var(--line-body);
+}
+
+.transit-vehicle[data-line] .v-ink {
+  fill: var(--line-ink, currentColor);
+}
+
+/* On an orange / red body the band would vanish: draw it white */
+.transit-vehicle[data-line="G"] .v-stripe,
+.transit-vehicle[data-line="M"] .v-stripe {
+  stroke: #ffffff;
+  stroke-width: 1.6;
+}
+
+.transit-vehicle[data-line="G"] .v-windows,
+.transit-vehicle[data-line="M"] .v-windows {
+  stroke: #1b1a17;
+}
+
+/* Line symbol badges next to the transit note: ring = subway, square = JR / private */
+.line-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 6px;
+  vertical-align: -0.15em;
+}
+
+.line-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 3px;
+  font-family: var(--font-sans);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border: 2.5px solid var(--line);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.line-badge.is-ring {
+  width: 18px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.line-badge.is-square {
+  border-radius: 4px;
+  border-width: 0;
+  color: #ffffff;
+  background: var(--line);
+}
+
+/* Yellow-ish line colours need dark text to stay readable */
+.line-badge.is-square[style*="#9ACD32"],
+.line-badge.is-square[style*="#FFD400"],
+.line-badge.is-square[style*="#D7C447"] {
+  color: #1b1a17;
+}
+
+.day-preview-modes .line-badge {
+  margin: 0 4px 0 2px;
+  vertical-align: -0.2em;
+}
