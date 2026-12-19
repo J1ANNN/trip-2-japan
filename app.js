@@ -3305,7 +3305,7 @@
     );
     if (key === null) return false;
     const trimmed = key.trim();
-    if (trimmed && !/^[\w-]{20,}$/.test(trimmed)) {
+    if (trimmed && !/^[\x21-\x7e]{20,}$/.test(trimmed)) {
       showToast("API key 格式看起來不對");
       return false;
     }
@@ -3393,6 +3393,8 @@
               ? "API key 無效或沒有權限"
               : `辨識失敗（${res.status}）`
         );
+        // Beta: keep Google's own words so a problem can be diagnosed from a screenshot
+        if (msg && res.status !== 429) err.message += `：${msg.slice(0, 120).replace(/[.。]\s*$/, "")}`;
         err.badKey = /API key|API_KEY/i.test(msg) || res.status === 401;
         throw err;
       }
