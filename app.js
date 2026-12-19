@@ -1446,9 +1446,11 @@
   function transitVehicle(text) {
     const t = String(text || "");
     if (/航空|航班|JX\s?\d|飛機|班機/.test(t)) return "plane";
-    if (/巴士|公車|客運|接駁車|ふじっ湖|[Bb]us/.test(t)) return "bus";
+    if (/巴士|公車|客運|接駁車|ふじっ湖|[Bb]us(?!ta)/.test(t)) return "bus";
     if (/^(?:.*?)?(?:步行|走路|徒步)(?:至|前往|到|回)/.test(t)) return "walk";
     if (/Busta/.test(t)) return "bus";
+    // "TX 淺草站步行約 5 分": walking from a station, not riding (no →, 搭, 轉, 直達)
+    if (/步行|走路|徒步/.test(t) && !/→|搭|轉|直達/.test(t)) return "walk";
     if (/新幹線|特快|特急|N'?EX|Skyliner|快速/.test(t)) return "express";
     if (/線|JR|TX|電車|地鐵|地下鐵|轉車|小田急|京急|京成|搭/.test(t)) return "train";
     if (/步行|走路|徒步/.test(t)) return "walk";
@@ -1456,6 +1458,54 @@
   }
 
   const VEHICLE_LABELS = { express: "快速列車", train: "電車", bus: "公車／巴士", plane: "飛機", walk: "步行" };
+
+  // Real line colours (official line / livery colours) so each train animation
+  // and its badge read like the station signs. shape: "ring" = subway-style
+  // circle symbol, "square" = JR / private railway symbol. body: lines whose
+  // trains are painted all over in the line colour (Ginza orange, Marunouchi red).
+  const RAIL_LINES = [
+    { id: "JY", code: "JY", name: "JR 山手線", re: /山手線/, color: "#9ACD32", shape: "square" },
+    { id: "JC", code: "JC", name: "JR 中央線快速", re: /中央線/, color: "#F15A22", shape: "square" },
+    { id: "JB", code: "JB", name: "JR 總武線", re: /總武線|総武線/, color: "#FFD400", shape: "square" },
+    { id: "NEX", code: "N'EX", name: "成田特快 N'EX", re: /N'?EX|成田特快|成田エクスプレス/, color: "#C8102E", shape: "square", body: "#FFFFFF", ink: "#16120d" },
+    { id: "SK", code: "新", name: "新幹線", re: /新幹線/, color: "#1F4FA2", shape: "square", body: "#FFFFFF" },
+    { id: "G", code: "G", name: "東京Metro 銀座線", re: /銀座線/, color: "#F39700", shape: "ring", body: "#F39700" },
+    { id: "M", code: "M", name: "東京Metro 丸之內線", re: /丸之內線|丸ノ内線|丸の内線/, color: "#E60012", shape: "ring", body: "#E60012" },
+    { id: "H", code: "H", name: "東京Metro 日比谷線", re: /日比谷線/, color: "#9CAEB7", shape: "ring" },
+    { id: "T", code: "T", name: "東京Metro 東西線", re: /東西線/, color: "#00A7DB", shape: "ring" },
+    { id: "C", code: "C", name: "東京Metro 千代田線", re: /千代田線/, color: "#009944", shape: "ring" },
+    { id: "Y", code: "Y", name: "東京Metro 有樂町線", re: /有樂町線|有楽町線/, color: "#D7C447", shape: "ring" },
+    { id: "Z", code: "Z", name: "東京Metro 半藏門線", re: /半藏門線|半蔵門線/, color: "#9B7CB6", shape: "ring" },
+    { id: "N", code: "N", name: "東京Metro 南北線", re: /南北線/, color: "#00ADA9", shape: "ring" },
+    { id: "F", code: "F", name: "東京Metro 副都心線", re: /副都心線/, color: "#BB641D", shape: "ring" },
+    { id: "A", code: "A", name: "都營淺草線", re: /淺草線|浅草線/, color: "#E85298", shape: "ring" },
+    { id: "E", code: "E", name: "都營大江戶線", re: /大江戶線|大江戸線/, color: "#B6007A", shape: "ring" },
+    { id: "TX", code: "TX", name: "筑波快線 TX", re: /TX|筑波快線|つくばエクスプレス/, color: "#1F4E9A", shape: "square" },
+    { id: "OH", code: "OH", name: "小田急線", re: /小田急|片瀨江之島|片瀬江ノ島/, color: "#2288CC", shape: "square" },
+    { id: "KS", code: "KS", name: "京成線／Skyliner", re: /京成|Skyliner/, color: "#005AAA", shape: "square" },
+    { id: "KK", code: "KK", name: "京急線", re: /京急/, color: "#E5171F", shape: "square" }
+  ];
+
+  // Rail lines named in a transit note, in the order they appear.
+  function railLinesIn(text) {
+    const t = String(text || "");
+    return RAIL_LINES.map((line) => ({ line, at: t.search(line.re) }))
+      .filter((m) => m.at >= 0)
+      .sort((a, b) => a.at - b.at)
+      .map((m) => m.line);
+  }
+
+  function lineBadgeHtml(line) {
+    return `<span class="line-badge is-${line.shape}" style="--line:${line.color}" title="${escapeHtml(line.name)}" aria-label="${escapeHtml(line.name)}">${escapeHtml(line.code)}</span>`;
+  }
+
+  function lineStyleAttrs(line) {
+    if (!line) return "";
+    const vars = [`--line:${line.color}`];
+    if (line.body) vars.push(`--line-body:${line.body}`);
+    if (line.ink) vars.push(`--line-ink:${line.ink}`);
+    return ` data-line="${line.id}"${line.body ? " data-line-body" : ""} style="${vars.join(";")};`;
+  }
 
   // Original line drawings (ink outline, paper fill, a vermilion accent), facing right.
   const VEHICLE_SVGS = {
@@ -1477,17 +1527,22 @@
   }
 
   // vehicles: one or more in travel order (the day preview chains them).
-  function transitLaneHtml(vehicles, key, extraClass = "") {
-    const list = (Array.isArray(vehicles) ? vehicles : [vehicles]).filter(Boolean);
+  // lines: the rail line for each vehicle (same order), so trains wear real colours.
+  function transitLaneHtml(vehicles, key, extraClass = "", lines = []) {
+    const raw = Array.isArray(vehicles) ? vehicles : [vehicles];
+    const lineList = Array.isArray(lines) ? lines : [lines];
+    const list = raw.map((v, i) => ({ v, line: lineList[i] || null })).filter((x) => x.v);
     if (!list.length) return "";
     const inner = list
-      .map((v, i) =>
+      .map(({ v, line }, i) =>
         v === "walk"
           ? `<span class="transit-feet" style="--seq:${i}">${footprintsHtml()}</span>`
-          : `<span class="transit-vehicle" data-v="${v}" style="--seq:${i}">${VEHICLE_SVGS[v]}</span>`
+          : line
+            ? `<span class="transit-vehicle" data-v="${v}"${lineStyleAttrs(line)}--seq:${i}">${VEHICLE_SVGS[v]}</span>`
+            : `<span class="transit-vehicle" data-v="${v}" style="--seq:${i}">${VEHICLE_SVGS[v]}</span>`
       )
       .join("");
-    const label = list.map((v) => VEHICLE_LABELS[v]).join(" → ");
+    const label = list.map(({ v, line }) => (line ? line.name : VEHICLE_LABELS[v])).join(" → ");
     return `<span class="transit-lane ${extraClass}" data-lane-key="${escapeHtml(key)}" data-count="${list.length}" title="${escapeHtml(label)}（點一下再看一次）"><span class="transit-track"></span>${inner}</span>`;
   }
 
@@ -1599,7 +1654,9 @@
                         const v =
                           transitVehicle(stop.transit) ||
                           (stop.category === "transit" ? transitVehicle(stop.title) : null);
-                        return `<p class="stop-transit"${v ? ` data-action="play-transit" role="button" tabindex="0"` : ""}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 10 20 15 15 20"></polyline><path d="M4 4v7a4 4 0 0 0 4 4h12"></path></svg><span>${escapeHtml(stop.transit)}</span></p>${transitLaneHtml(v, `${activeDayId}:${stop.id}`)}`;
+                        const rails = v === "train" || v === "express" ? railLinesIn(stop.transit) : [];
+                        const badges = rails.length ? `<span class="line-badges">${rails.map(lineBadgeHtml).join("")}</span>` : "";
+                        return `<p class="stop-transit"${v ? ` data-action="play-transit" role="button" tabindex="0"` : ""}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 10 20 15 15 20"></polyline><path d="M4 4v7a4 4 0 0 0 4 4h12"></path></svg>${badges}<span>${escapeHtml(stop.transit)}</span></p>${transitLaneHtml(v, `${activeDayId}:${stop.id}`, "", rails.slice(0, 1))}`;
                       })()
                     : ""
                 }
@@ -6097,13 +6154,21 @@
 
     // The day's ways of getting around, in order (repeats of the same vehicle merged)
     const vehicles = [];
+    const lines = [];
     stops.forEach((st) => {
       const v = transitVehicle(st.transit);
-      if (v && vehicles[vehicles.length - 1] !== v) vehicles.push(v);
+      if (!v) return;
+      const line = v === "train" || v === "express" ? railLinesIn(st.transit)[0] || null : null;
+      const last = vehicles.length - 1;
+      if (vehicles[last] === v && (lines[last] ? lines[last].id : null) === (line ? line.id : null)) return;
+      vehicles.push(v);
+      lines.push(line);
     });
     const laneWrap = document.getElementById("dayPreviewLane");
     laneWrap.innerHTML = vehicles.length
-      ? `${transitLaneHtml(vehicles, `preview:${day.id}`, "is-wide")}<p class="day-preview-modes">交通：${vehicles.map((v) => VEHICLE_LABELS[v]).join(" → ")}</p>`
+      ? `${transitLaneHtml(vehicles, `preview:${day.id}`, "is-wide", lines)}<p class="day-preview-modes">交通：${vehicles
+          .map((v, i) => (lines[i] ? `${lineBadgeHtml(lines[i])}${escapeHtml(lines[i].name)}` : VEHICLE_LABELS[v]))
+          .join(" → ")}</p>`
       : "";
     laneWrap.hidden = !vehicles.length;
 
