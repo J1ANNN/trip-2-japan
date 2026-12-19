@@ -3103,6 +3103,7 @@ body {
 #heroTitle,
 .hero-eyebrow,
 .hero-landmark-group,
+#metricDaysItem,
 #dayBanner .day-banner-title,
 .brand {
   -webkit-user-select: none;
@@ -3115,6 +3116,7 @@ body {
 #heroTitle.is-pressing,
 .hero-eyebrow.is-pressing,
 .hero-landmark-group.is-pressing,
+#metricDaysItem.is-pressing,
 #dayBanner .day-banner-title.is-pressing,
 .brand.is-pressing {
   opacity: 0.6;

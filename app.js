@@ -1172,7 +1172,12 @@
     renderHeroTitle(document.getElementById("heroTitle"), meta.title);
     document.getElementById("brandText").textContent = meta.brand || DEFAULT_BRAND;
     document.getElementById("heroSubtitle").textContent = meta.subtitle;
-    document.getElementById("heroTravelers").textContent = meta.travelers;
+    const travelersEl = document.getElementById("heroTravelers");
+    if (travelersEl) {
+      const travelersText = String(meta.travelers || "").trim();
+      travelersEl.textContent = travelersText;
+      travelersEl.hidden = !travelersText;
+    }
 
     const dayCount = state.days.length;
     const heroTripDaysEl = document.getElementById("heroTripDays");
@@ -5212,14 +5217,16 @@
     const shortInput = document.getElementById("metaShortTitle");
     const isTrip = target.kind === "trip";
     const copy = {
-      trip: { heading: "編輯主題", label: "主題字", placeholder: "例如：京都五日、首爾漫遊", max: 20, value: state.meta.title },
-      brand: { heading: "編輯 Logo", label: "Logo 文字", placeholder: "旅程名稱", max: 16, value: state.meta.brand || DEFAULT_BRAND },
-      day: day && { heading: `編輯 Day ${day.id} 標題`, label: "當天標題", placeholder: day.shortTitle || "", max: 40, value: day.title }
+      trip: { heading: "編輯主題", label: "主題字", placeholder: "例如：京都五日、首爾漫遊", max: 20, value: state.meta.title, required: true },
+      brand: { heading: "編輯 Logo", label: "Logo 文字", placeholder: "旅程名稱", max: 16, value: state.meta.brand || DEFAULT_BRAND, required: true },
+      travelers: { heading: "編輯同行／備註小字", label: "小字內容（留白即不顯示）", placeholder: "例如：2 人自由行、獨旅", max: 40, value: state.meta.travelers || "", required: false },
+      day: day && { heading: `編輯 Day ${day.id} 標題`, label: "當天標題", placeholder: day.shortTitle || "", max: 40, value: day.title, required: true }
     }[target.kind];
     document.getElementById("titleModalTitle").textContent = copy.heading;
     document.querySelector('#titleModal label[for="metaTitle"]').textContent = copy.label;
     input.placeholder = copy.placeholder;
     input.maxLength = copy.max;
+    input.required = copy.required !== false;
     input.value = copy.value || "";
     if (dateGroup && dateInput && hideDateCheck) {
       dateGroup.hidden = !isTrip;
@@ -8480,6 +8487,9 @@
     bindLongPress(heroTitle && heroTitle.parentElement, ".hero-landmark-group", () => {
       if (!shareView.active) openCountdownModal();
     });
+    bindLongPress(heroHeader, "#metricDaysItem", () => {
+      if (!shareView.active) openTitleModal({ kind: "travelers" });
+    });
     bindLongPress(document.getElementById("dayBanner"), ".day-banner-title", () => {
       if (!shareView.active) openEditDayModal(getActiveDay().id);
     });
@@ -8559,8 +8569,16 @@
     document.getElementById("titleForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const title = document.getElementById("metaTitle").value.trim();
-      if (!title) return;
       const target = titleEditTarget;
+      if (target.kind === "travelers") {
+        state.meta.travelers = title;
+        saveState();
+        closeModal("titleModal");
+        renderOverview();
+        showToast(title ? "已更新小字說明" : "已隱藏小字說明");
+        return;
+      }
+      if (!title) return;
       if (target.kind === "day") {
         const day = state.days.find((d) => d.id === target.dayId);
         const shortTitle = document.getElementById("metaShortTitle").value.trim();
