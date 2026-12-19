@@ -3341,11 +3341,12 @@
   const RECEIPT_PROMPT =
     "這是一張收據或發票的照片，多半來自日本，也可能是台灣。請讀出：\n" +
     "- title：店名，簡短即可，保留原文（例如「一蘭 新宿店」「ローソン」）\n" +
+    "- title_zh：店名的繁體中文（台灣用語）說法，有常見中文名就用常見名（ローソン → LAWSON 羅森、ドン・キホーテ → 唐吉訶德）；本來就是中文就照抄\n" +
     "- total：實際支付的總金額（含稅合計）。日本收據看「合計」「お買上計」「税込」，不要用小計、「お預り」（付了多少）或「お釣り」（找零）\n" +
     "- currency：JPY 或 TWD\n" +
     "- date：YYYY-MM-DD 的西元日期，讀不到就給空字串。台灣發票常用民國年（例如「115年12月19日」「115/12/19」），民國年加 1911 就是西元年（115 → 2026）；發票上方的「115年11-12月」是開立期別，不是消費日期，要用實際的開立日期\n" +
     `- category：從 ${LEDGER_CATEGORIES.join("、")} 選最符合的一個（便利商店、超市買吃的算餐飲；藥妝、伴手禮算購物）\n` +
-    "- items：最多 5 個主要品項名稱\n" +
+    "- items：收據上每一個品項（最多 30 項，折扣、稅金、小計不算品項）：name 是收據上的原文；zh 是翻成台灣人看得懂的繁體中文（例如 おにぎり 鮭 → 鮭魚飯糰、ポカリスエット → 寶礦力水得），看不出是什麼就依字面翻譯；price 是這一行印的金額（數字，讀不到就 0）；qty 是數量（沒寫就 1）\n" +
     "如果照片不是收據，total 給 0。";
 
   // Models that refused "no thinking" this session: skip that setting for them next time
@@ -3359,11 +3360,24 @@
         type: "OBJECT",
         properties: {
           title: { type: "STRING" },
+          title_zh: { type: "STRING" },
           total: { type: "NUMBER" },
           currency: { type: "STRING", enum: ["JPY", "TWD"] },
           date: { type: "STRING" },
           category: { type: "STRING", enum: LEDGER_CATEGORIES },
-          items: { type: "ARRAY", items: { type: "STRING" } }
+          items: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                name: { type: "STRING" },
+                zh: { type: "STRING" },
+                price: { type: "NUMBER" },
+                qty: { type: "NUMBER" }
+              },
+              required: ["name"]
+            }
+          }
         },
         required: ["total"]
       }
@@ -3428,39 +3442,136 @@
   }
 
 
-  function applyReceiptToSheet(r) {
+  // Item lines as {orig, zh, price, qty}; older replies used plain strings
+  function receiptItems(r) {
+    return (Array.isArray(r.items) ? r.items : [])
+      .map((x) => {
+        if (typeof x === "string") return { orig: x.trim(), zh: "", price: 0, qty: 1 };
+        if (!x || typeof x !== "object") return null;
+        return {
+          orig: String(x.name || "").trim(),
+          zh: String(x.zh || "").trim(),
+          price: Math.round(Number(x.price) || 0),
+          qty: Math.max(1, Math.round(Number(x.qty) || 1))
+        };
+      })
+      .filter((x) => x && (x.orig || x.zh))
+      .slice(0, 30);
+  }
+
+  // lang: "zh" (Chinese only), "both" (Chinese + original) or "orig"
+  function receiptItemLabel(item, lang) {
+    const zh = item.zh && item.zh !== item.orig ? item.zh : "";
+    if (lang === "orig" || !zh) return item.orig || item.zh;
+    if (lang === "both") return `${zh}（${item.orig}）`;
+    return zh;
+  }
+
+  function normalizeReceiptDate(raw) {
+    let date = String(raw || "").trim();
+    // Safety net for a 民國 year the model left unconverted (e.g. "115-12-19")
+    const roc = /^(\d{2,3})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(date);
+    if (roc && Number(roc[1]) < 200) {
+      date = `${Number(roc[1]) + 1911}-${roc[2].padStart(2, "0")}-${roc[3].padStart(2, "0")}`;
+    }
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) ? date : "";
+  }
+
+  function applyReceiptToSheet(r, lang = "zh") {
     const form = document.getElementById("ledgerForm");
     const total = Math.round(Number(r.total) || 0);
     if (total <= 0) {
       showToast("看不出這是收據，請拍清楚一點再試");
       return;
     }
-    form.elements.currency.value = r.currency === "TWD" ? "TWD" : "JPY";
+    const currency = r.currency === "TWD" ? "TWD" : "JPY";
+    form.elements.currency.value = currency;
     keypadExpr = String(total);
     commitKeypad();
     renderSheetAmount();
-    const title = String(r.title || "").trim().slice(0, 60);
+    const orig = String(r.title || "").trim();
+    const zh = String(r.title_zh || "").trim();
+    const title = (lang === "orig" ? orig || zh : zh || orig).slice(0, 60);
     if (title) form.elements.title.value = title;
     if (LEDGER_CATEGORIES.includes(r.category)) {
       form.elements.category.value = r.category;
       renderSheetCats();
     }
-    // Safety net for a 民國 year the model left unconverted (e.g. "115-12-19")
-    const roc = /^(\d{2,3})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(String(r.date || "").trim());
-    if (roc && Number(roc[1]) < 200) {
-      r.date = `${Number(roc[1]) + 1911}-${roc[2].padStart(2, "0")}-${roc[3].padStart(2, "0")}`;
-    }
-    if (/^\d{4}-\d{2}-\d{2}$/.test(r.date || "") && !Number.isNaN(Date.parse(r.date))) {
-      form.elements.date.value = r.date;
+    const date = normalizeReceiptDate(r.date);
+    if (date) {
+      form.elements.date.value = date;
       renderSheetDate();
     }
-    const items = (Array.isArray(r.items) ? r.items : []).map((x) => String(x).trim()).filter(Boolean).slice(0, 5);
-    if (items.length && !form.elements.note.value.trim()) {
-      form.elements.note.value = `品項：${items.join("、")}`.slice(0, 200);
+    const sym = currency === "TWD" ? "NT$" : "¥";
+    const lines = [];
+    if (lang !== "orig" && orig && zh && orig !== zh) lines.push(`店名原文：${orig}`);
+    receiptItems(r).forEach((item) => {
+      const qty = item.qty > 1 ? ` ×${item.qty}` : "";
+      const price = item.price > 0 ? ` ${sym}${item.price.toLocaleString("en-US")}` : "";
+      lines.push(`${receiptItemLabel(item, lang)}${qty}${price}`);
+    });
+    if (lines.length && !form.elements.note.value.trim()) {
+      form.elements.note.value = lines.join("\n").slice(0, 600);
     }
     updateDetailsSummary();
-    showToast("已讀取發票，請確認金額後按 OK");
+    showToast("已匯入發票，請確認金額後按 OK");
   }
+
+  // ---------- Review sheet: what was read, with Chinese names, before importing ----------
+  let pendingReceipt = null;
+  let receiptLang = "zh";
+
+  function renderReceiptReview() {
+    const modal = document.getElementById("receiptReviewModal");
+    const r = pendingReceipt;
+    if (!r) return;
+    const currency = r.currency === "TWD" ? "TWD" : "JPY";
+    const sym = currency === "TWD" ? "NT$" : "¥";
+    const orig = String(r.title || "").trim();
+    const zh = String(r.title_zh || "").trim();
+    modal.querySelector("[data-rr-store-zh]").textContent = (receiptLang === "orig" ? orig || zh : zh || orig) || "（讀不到店名）";
+    modal.querySelector("[data-rr-store-orig]").textContent =
+      receiptLang !== "orig" && orig && zh && orig !== zh ? orig : "";
+    const total = Math.round(Number(r.total) || 0);
+    modal.querySelector("[data-rr-total]").innerHTML =
+      `${sym}${total.toLocaleString("en-US")}` +
+      (currency === "JPY" ? `<span class="rr-total-sub">約 ${escapeHtml(formatTwd(total))}</span>` : "");
+    const date = normalizeReceiptDate(r.date);
+    modal.querySelector("[data-rr-meta]").textContent = [
+      date ? date.replace(/-/g, "/") : "讀不到日期",
+      LEDGER_CATEGORIES.includes(r.category) ? r.category : ""
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    modal.querySelectorAll("[data-rr-lang]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.rrLang === receiptLang);
+    });
+    const items = receiptItems(r);
+    modal.querySelector("[data-rr-items]").innerHTML = items.length
+      ? items
+          .map((item) => {
+            const zhName = item.zh && item.zh !== item.orig ? item.zh : "";
+            const main = receiptLang === "orig" ? item.orig || item.zh : zhName || item.orig;
+            const sub = receiptLang === "both" && zhName ? item.orig : "";
+            return `
+              <li class="rr-item">
+                <div class="rr-item-name">
+                  <span class="rr-item-main">${escapeHtml(main)}${item.qty > 1 ? `<span class="rr-item-qty"> ×${item.qty}</span>` : ""}</span>
+                  ${sub ? `<span class="rr-item-orig">${escapeHtml(sub)}</span>` : ""}
+                </div>
+                <span class="rr-item-price tabular">${item.price > 0 ? `${sym}${item.price.toLocaleString("en-US")}` : ""}</span>
+              </li>`;
+          })
+          .join("")
+      : `<li class="rr-empty">沒有讀到品項</li>`;
+  }
+
+  function openReceiptReview(r) {
+    pendingReceipt = r;
+    renderReceiptReview();
+    openModal("receiptReviewModal");
+  }
+
 
   // 辨識中 overlay: the photo with a sweeping scan line, rotating step text and a cancel button
   const SCAN_STEPS = ["找店名…", "找合計金額…", "看日期…", "判斷分類…", "整理品項…"];
@@ -3522,7 +3633,12 @@
       showScanOverlay(base64);
       const result = await readReceiptWithGemini(getGeminiKey(), base64, scanAbort.signal);
       done = Number(result && result.total) > 0;
-      applyReceiptToSheet(result || {});
+      if (done) {
+        // Let the check mark show, then hand over to the review sheet
+        setTimeout(() => openReceiptReview(result), 700);
+      } else {
+        showToast("看不出這是收據，請拍清楚一點再試", 4000);
+      }
     } catch (err) {
       if (err && err.name === "AbortError") {
         showToast("已取消辨識");
@@ -3567,6 +3683,20 @@
       if (file) scanReceipt(file);
     });
     form.querySelector("[data-scan-cancel]").addEventListener("click", cancelScan);
+    const review = document.getElementById("receiptReviewModal");
+    review.addEventListener("click", (e) => {
+      const lang = e.target.closest("[data-rr-lang]");
+      if (lang) {
+        receiptLang = lang.dataset.rrLang;
+        renderReceiptReview();
+        return;
+      }
+      if (e.target.closest("[data-rr-import]") && pendingReceipt) {
+        applyReceiptToSheet(pendingReceipt, receiptLang);
+        pendingReceipt = null;
+        closeModal("receiptReviewModal");
+      }
+    });
     form.querySelector("[data-scan-key-edit]").addEventListener("click", askGeminiKey);
     form.querySelector("[data-scan-key-remove]").addEventListener("click", () => {
       if (!confirm(isKeySynced() ? "移除 API key？已同步的其他裝置也會一起移除。" : "移除這台裝置上的 API key？")) return;

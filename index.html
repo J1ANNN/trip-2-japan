@@ -1109,7 +1109,7 @@
             </div>
             <div class="form-group sheet-span-2">
               <label class="form-label" for="ledgerNoteInput">備註<span class="form-label-optional">選填</span></label>
-              <textarea id="ledgerNoteInput" name="note" class="input-field" maxlength="200" rows="2" placeholder="店名、品項、退稅單號…"></textarea>
+              <textarea id="ledgerNoteInput" name="note" class="input-field" maxlength="600" rows="2" placeholder="店名、品項、退稅單號…"></textarea>
             </div>
             <div class="sheet-span-2" data-expense-only>
               <div class="tag-field" data-tag-field>
@@ -1189,6 +1189,42 @@
         </div>
       </div>
     </form>
+  </div>
+
+  <!-- 發票辨識: review what was read (with Chinese translations) before importing -->
+  <div id="receiptReviewModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="receiptReviewTitle">
+    <div class="modal-sheet receipt-review">
+      <div class="modal-header">
+        <h3 id="receiptReviewTitle" class="modal-title">確認發票內容</h3>
+        <button class="icon-btn" type="button" data-close-modal="receiptReviewModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="rr-head">
+          <div class="rr-store">
+            <span class="rr-store-zh" data-rr-store-zh></span>
+            <span class="rr-store-orig" data-rr-store-orig></span>
+          </div>
+          <div class="rr-total tabular" data-rr-total></div>
+        </div>
+        <p class="rr-meta tabular" data-rr-meta></p>
+        <div class="rr-lang segmented" role="group" aria-label="品名語言">
+          <button type="button" class="segmented-btn is-active" data-rr-lang="zh">中文</button>
+          <button type="button" class="segmented-btn" data-rr-lang="both">中文＋原文</button>
+          <button type="button" class="segmented-btn" data-rr-lang="orig">原文</button>
+        </div>
+        <ul class="rr-items" data-rr-items></ul>
+        <p class="rr-hint">翻譯由 AI 產生，僅供參考。匯入後還可以在記帳畫面修改。</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" type="button" data-close-modal="receiptReviewModal">取消</button>
+        <button class="btn btn-primary" type="button" data-rr-import>匯入</button>
+      </div>
+    </div>
   </div>
 
   <button id="ledgerFab" class="lt-fab" type="button" aria-label="記一筆" hidden>
