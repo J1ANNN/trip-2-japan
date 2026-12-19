@@ -3381,54 +3381,61 @@
     "- date：YYYY-MM-DD 的西元日期，讀不到就給空字串。台灣發票常用民國年（例如「115年12月19日」「115/12/19」），民國年加 1911 就是西元年（115 → 2026）；發票上方的「115年11-12月」是開立期別，不是消費日期，要用實際的開立日期\n" +
     `- category：從 ${LEDGER_CATEGORIES.join("、")} 選最符合的一個（便利商店、超市買吃的算餐飲；藥妝、伴手禮算購物）\n` +
     "- items：收據上每一個品項（最多 30 項，折扣、稅金、小計不算品項）：name 是收據上的原文；zh 是翻成台灣人看得懂的繁體中文（例如 おにぎり 鮭 → 鮭魚飯糰、ポカリスエット → 寶礦力水得），看不出是什麼就依字面翻譯；price 是這一行印的金額（數字，讀不到就 0）；qty 是數量（沒寫就 1）\n" +
-    "如果照片不是收據，total 給 0。";
+    "如果照片不是收據，total 給 0。\n" +
+    '只回傳一個 JSON 物件，不要其他文字：{"title":"","title_zh":"","total":0,"currency":"JPY","date":"","category":"","items":[{"name":"","zh":"","price":0,"qty":1}]}';
 
-  // Models that refused "no thinking" this session: skip that setting for them next time
-  const noThinkingRefused = new Set();
+  // Request settings, from fastest to plainest. A model that answers "invalid argument"
+  // to one is asked again with the next; what worked is remembered for this session.
+  const GEMINI_VARIANTS = [
+    { id: "fast", label: "無思考＋固定格式", noThinking: true, schema: true },
+    { id: "schema", label: "固定格式", noThinking: false, schema: true },
+    { id: "plain", label: "純 JSON", noThinking: false, schema: false }
+  ];
+  const geminiVariantFor = new Map(); // model → index of the first variant to try
 
   async function readReceiptWithGemini(key, base64, signal) {
-    const baseConfig = {
-      temperature: 0,
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: "OBJECT",
-        properties: {
-          title: { type: "STRING" },
-          title_zh: { type: "STRING" },
-          total: { type: "NUMBER" },
-          currency: { type: "STRING", enum: ["JPY", "TWD"] },
-          date: { type: "STRING" },
-          category: { type: "STRING", enum: LEDGER_CATEGORIES },
+    const schema = {
+      type: "OBJECT",
+      properties: {
+        title: { type: "STRING" },
+        title_zh: { type: "STRING" },
+        total: { type: "NUMBER" },
+        currency: { type: "STRING", enum: ["JPY", "TWD"] },
+        date: { type: "STRING" },
+        category: { type: "STRING", enum: LEDGER_CATEGORIES },
+        items: {
+          type: "ARRAY",
           items: {
-            type: "ARRAY",
-            items: {
-              type: "OBJECT",
-              properties: {
-                name: { type: "STRING" },
-                zh: { type: "STRING" },
-                price: { type: "NUMBER" },
-                qty: { type: "NUMBER" }
-              },
-              required: ["name"]
-            }
+            type: "OBJECT",
+            properties: {
+              name: { type: "STRING" },
+              zh: { type: "STRING" },
+              price: { type: "NUMBER" },
+              qty: { type: "NUMBER" }
+            },
+            required: ["name"]
           }
-        },
-        required: ["total"]
-      }
+        }
+      },
+      required: ["total"]
     };
-    const makeBody = (noThinking) =>
-      JSON.stringify({
+    const makeBody = (v) => {
+      const generationConfig = { temperature: 0, responseMimeType: "application/json" };
+      if (v.schema) generationConfig.responseSchema = schema;
+      // Reading a receipt needs no step-by-step reasoning; skipping it saves several seconds
+      if (v.noThinking) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      return JSON.stringify({
         contents: [{ parts: [{ inlineData: { mimeType: "image/jpeg", data: base64 } }, { text: RECEIPT_PROMPT }] }],
-        // Reading a receipt needs no step-by-step reasoning; skipping it saves several seconds
-        generationConfig: noThinking ? { ...baseConfig, thinkingConfig: { thinkingBudget: 0 } } : baseConfig
+        generationConfig
       });
-
+    };
+    const timeoutMs = window.__TRIP_GEMINI_TIMEOUT_MS || GEMINI_TIMEOUT_MS; // override is for tests only
+    const report = []; // one line per model, shown if everything fails
     let lastError = null;
-    const timedOut = [];
+
     for (const model of geminiModelOrder()) {
-      let noThinking = !noThinkingRefused.has(model);
-      let movedOn = false;
-      for (;;) {
+      for (let vi = geminiVariantFor.get(model) || 0; vi < GEMINI_VARIANTS.length; vi += 1) {
+        const v = GEMINI_VARIANTS[vi];
         if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
         // Per-attempt controller: aborted by 取消 or by the timeout
         const attempt = new AbortController();
@@ -3438,24 +3445,20 @@
         const timer = setTimeout(() => {
           timeout = true;
           attempt.abort();
-        }, window.__TRIP_GEMINI_TIMEOUT_MS || GEMINI_TIMEOUT_MS); // override is for tests only
+        }, timeoutMs);
         let res;
         let data;
         try {
           res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-            body: makeBody(noThinking),
+            body: makeBody(v),
             signal: attempt.signal
           });
           data = await res.json().catch(() => ({}));
         } catch (err) {
-          if (timeout) {
-            timedOut.push(model);
-            movedOn = true;
-          } else if (err && err.name === "AbortError") {
-            throw err;
-          } else {
+          if (!timeout && err && err.name === "AbortError") throw err;
+          if (!timeout) {
             const netErr = new Error("連不上 Google，請檢查網路");
             netErr.detail = `${model} · ${(err && err.message) || "network error"}`;
             throw netErr;
@@ -3464,25 +3467,30 @@
           clearTimeout(timer);
           if (signal) signal.removeEventListener("abort", onCancel);
         }
-        if (movedOn) break; // stuck: try the next model
-        if (res.status === 404) {
-          lastError = new Error("找不到可用的 Gemini 模型");
+        if (timeout) {
+          report.push(`${model}：${Math.round(timeoutMs / 1000)} 秒沒回應`);
+          lastError = new Error("Google 太久沒回應，請稍後再試");
           break; // next model
+        }
+        const msg = (data.error && data.error.message) || "";
+        if (res.status === 404) {
+          report.push(`${model}：找不到這個模型`);
+          lastError = lastError || new Error("找不到可用的 Gemini 模型");
+          break;
         }
         // Overloaded right now: the next model may have room
         if (res.status === 503 || res.status === 500) {
+          report.push(`${model}：HTTP ${res.status} 忙線`);
           lastError = new Error("Google 忙線中，請稍後再試");
-          lastError.detail = `${model} · HTTP ${res.status}\n${(data.error && data.error.message) || ""}`;
           break;
         }
+        const keyProblem = res.status === 401 || res.status === 403 || /API key|API_KEY/i.test(msg);
+        // A setting this model doesn't take: same model, plainer request
+        if (res.status === 400 && !keyProblem && vi < GEMINI_VARIANTS.length - 1) {
+          report.push(`${model}（${v.label}）：400 ${msg.slice(0, 60)}`);
+          continue;
+        }
         if (!res.ok) {
-          const msg = (data.error && data.error.message) || "";
-          // This model doesn't accept "no thinking": send the same request without it
-          if (noThinking && res.status === 400 && /think|unknown name/i.test(msg)) {
-            noThinkingRefused.add(model);
-            noThinking = false;
-            continue;
-          }
           const err = new Error(
             res.status === 429
               ? "免費額度暫時用完了，請稍後再試"
@@ -3492,19 +3500,24 @@
                   ? "這把 key 的專案還沒啟用 Gemini API"
                   : /location|region|country/i.test(msg)
                     ? "Gemini API 不支援目前所在的地區"
-                    : /API key|API_KEY/i.test(msg) || res.status === 401 || res.status === 403
+                    : keyProblem
                       ? "API key 無效或沒有權限"
                       : `辨識失敗（${res.status}）`
           );
           err.badKey = (/API key|API_KEY/i.test(msg) && !/referer|referrer/i.test(msg)) || res.status === 401;
-          err.detail = `${model} · HTTP ${res.status}${noThinking ? " · 無思考模式" : ""}\n${msg || JSON.stringify(data).slice(0, 300)}`;
-          throw err;
+          report.push(`${model}（${v.label}）：HTTP ${res.status} ${msg.slice(0, 160) || JSON.stringify(data).slice(0, 160)}`);
+          err.detail = report.join("\n");
+          // These are about the key or account, not the model: no point trying others
+          if (res.status === 429 || keyProblem || /referer|referrer|not been used|disabled|location|region/i.test(msg)) throw err;
+          lastError = err;
+          break; // next model
         }
         const cand = data.candidates?.[0];
         const text = cand?.content?.parts?.map((p) => (p.thought ? "" : p.text || "")).join("") || "";
         try {
           // Some replies wrap the JSON in ```json fences
           const parsed = JSON.parse(text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ""));
+          geminiVariantFor.set(model, vi);
           try {
             localStorage.setItem(GEMINI_LAST_MODEL_KEY, model);
           } catch {
@@ -3519,18 +3532,18 @@
                 ? "收據太長，回答被截斷了"
                 : "看不懂辨識結果，請再拍一次"
           );
-          err.detail = `${model} · finish ${cand?.finishReason || "—"}${data.promptFeedback?.blockReason ? ` · block ${data.promptFeedback.blockReason}` : ""}\n${text.slice(0, 200) || JSON.stringify(data).slice(0, 300)}`;
-          throw err;
+          report.push(`${model}（${v.label}）：finish ${cand?.finishReason || "—"} ${text.slice(0, 80)}`);
+          err.detail = report.join("\n");
+          lastError = err;
+          break; // next model
         }
       }
     }
-    if (timedOut.length && (!lastError || timedOut.length === geminiModelOrder().length)) {
-      const err = new Error("Google 太久沒回應，請稍後再試");
-      err.detail = `等了 ${GEMINI_TIMEOUT_MS / 1000} 秒沒回應：${timedOut.join("、")}`;
-      throw err;
-    }
-    throw lastError || new Error("辨識失敗");
+    const err = lastError || new Error("辨識失敗");
+    err.detail = report.join("\n");
+    throw err;
   }
+
 
 
   // Item lines as {orig, zh, price, qty}; older replies used plain strings

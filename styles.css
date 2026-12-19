@@ -10675,3 +10675,15 @@ main > section.section .section-title,
   user-select: text;
   -webkit-user-select: text;
 }
+
+.lt-scan-overlay.is-error .lt-scan-frame {
+  width: 72px;
+  height: 96px;
+  margin-bottom: 4px;
+}
+
+.lt-scan-overlay.is-error .lt-scan-time {
+  max-width: 340px;
+  max-height: 240px;
+  text-align: left;
+}
