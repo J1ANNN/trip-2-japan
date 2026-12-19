@@ -349,7 +349,34 @@
       parsed.meta.hotels = JSON.parse(JSON.stringify(defaults));
     }
     parsed.meta.hotels = parsed.meta.hotels.filter((h) => h && typeof h === "object");
+    // Phone numbers came later: fill them into saved hotels that never had one
+    parsed.meta.hotels.forEach((h) => {
+      if (typeof h.phone === "string") return;
+      const fresh = defaults.find((d) => d.id === h.id);
+      h.phone = fresh && fresh.phone ? fresh.phone : "";
+      // The HAOSTAY number belongs to the main building; say so while the branch is unconfirmed
+      if (h.id === "h2" && h.note === "分館未確認" && fresh) h.note = fresh.note;
+      if (h.id === "h2" && h.mapQuery === "HAOSTAY Kawaguchiko" && fresh) h.mapQuery = fresh.mapQuery;
+    });
     return parsed;
+  }
+
+  // The HAOSTAY stops (1/8 check-in, 1/9 departure and the 08:00 return) used
+  // to navigate to Oike Park, so "back to the hotel" led to the park. Point
+  // them at the hotel, but only where the user hasn't changed the map target.
+  // Also stagger 1/9's first two stops, which both said 06:25.
+  function migrateHaostayStops(parsed) {
+    const OLD_QUERY = "Oike Park Kawaguchiko";
+    const freshStops = new Map();
+    (window.DEFAULT_TRIP_DATA.days || []).forEach((d) => (d.stops || []).forEach((s) => freshStops.set(s.id, s)));
+    (parsed.days || []).forEach((d) => {
+      (d.stops || []).forEach((s) => {
+        const fresh = freshStops.get(s.id);
+        if (!fresh) return;
+        if (["d3-4", "d4-0", "d4-2"].includes(s.id) && s.mapQuery === OLD_QUERY) s.mapQuery = fresh.mapQuery;
+        if (s.id === "d4-1" && s.time === "06:25") s.time = fresh.time;
+      });
+    });
   }
 
   // Shared by local load, JSON import and Firebase sync so every source of
@@ -370,6 +397,7 @@
     migrateHotelDepartures(parsed);
     ensureLedger(parsed);
     ensureHotels(parsed);
+    migrateHaostayStops(parsed);
     return hydrateCoordinates(parsed);
   }
 
@@ -747,6 +775,8 @@
             const sub = [h.address, h.note].filter(Boolean).join(" · ");
             const query = h.mapQuery || [h.name, h.address].filter(Boolean).join(" ");
             const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(query)}`;
+            const phone = (h.phone || "").trim();
+            const tel = phone.replace(/[^\d+]/g, "");
             const open = expandedHotels.has(idx);
             return `
               <div class="hotel-row${sub ? " has-notes" : ""}" data-hotel-idx="${idx}">
@@ -765,6 +795,7 @@
                         </div>`
                       : ""
                   }
+                  ${tel ? `<a class="hotel-phone tabular" href="tel:${tel.startsWith("+") ? tel : `+81${tel.replace(/^0/, "")}`}" aria-label="打電話給 ${escapeHtml(h.name || "住宿")}">☎ ${escapeHtml(phone)}</a>` : ""}
                 </div>
                 <a class="stop-map-link hotel-nav" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="導航到 ${escapeHtml(h.name || "住宿")}">${PLANE_SVG}</a>
               </div>`;
@@ -2374,6 +2405,7 @@
     const grandTotalJpy = fixedJpy + itineraryJpy;
     const cap = Number(state.meta.budgetCapJpy) || 230000;
     const ratio = Math.min(100, Math.round((grandTotalJpy / cap) * 100));
+    renderSpendMetric();
 
     document.getElementById("exchangeRateInput").value = state.meta.exchangeRate;
     document.getElementById("budgetTotalJpy").textContent = formatJpy(grandTotalJpy);
@@ -3244,13 +3276,22 @@
     if (!el) return;
     const spent = computeMySpending();
     const cap = Number(state.meta.budgetCapJpy) || 230000;
-    const left = cap - spent;
+    // Same total as the 預算總覽 sheet (fixed costs + per-stop estimates), so
+    // the two places no longer show different numbers for "the budget".
+    const planned = getFixedExpensesJpy() + getItineraryTotalJpy();
     const ratio = cap > 0 ? Math.min(100, (spent / cap) * 100) : 0;
+    const plannedPct = cap > 0 ? Math.round((planned / cap) * 100) : 0;
+    const sub =
+      spent > cap
+        ? `已記帳超出上限 ${formatJpy(spent - cap)}`
+        : planned > cap
+          ? `預估 ${formatJpy(planned)}，超出上限`
+          : `預估 ${formatJpy(planned)}（${plannedPct}%）`;
     el.innerHTML =
       `${formatJpy(spent)}<span class="metric-denom"> / ${formatJpy(cap)}</span>` +
       `<span class="metric-bar${spent > cap ? " is-over" : ""}" aria-hidden="true"><span style="width:${ratio.toFixed(1)}%"></span></span>` +
-      `<span class="metric-sub">${left >= 0 ? `預算剩 ${formatJpy(left)}` : `超出預算 ${formatJpy(-left)}`}</span>`;
-    el.setAttribute("aria-label", `已支出 ${formatJpy(spent)}，預算 ${formatJpy(cap)}`);
+      `<span class="metric-sub">${sub}</span>`;
+    el.setAttribute("aria-label", `已記帳支出 ${formatJpy(spent)}，預算上限 ${formatJpy(cap)}，預估總花費 ${formatJpy(planned)}`);
   }
 
   function renderLedger() {
@@ -6708,6 +6749,10 @@
           <label class="form-label" for="metaHotelNote${i}">備註</label>
           <input id="metaHotelNote${i}" class="input-field" type="text" data-hotel-field="note" value="${escapeHtml(h.note || "")}" placeholder="選填" />
         </div>
+        <div class="form-group">
+          <label class="form-label" for="metaHotelPhone${i}">電話</label>
+          <input id="metaHotelPhone${i}" class="input-field" type="tel" inputmode="tel" data-hotel-field="phone" value="${escapeHtml(h.phone || "")}" placeholder="選填，例如 03-1234-5678" />
+        </div>
       </fieldset>`;
   }
 
@@ -7708,14 +7753,15 @@
         const name = read("name");
         const address = read("address");
         const note = read("note");
-        if (!name && !address && !when && !note) return;
+        const phone = read("phone");
+        if (!name && !address && !when && !note && !phone) return;
         const id = fs.dataset.hotelId || `h-${Date.now()}-${idx}`;
         const prev = existingById.get(String(id));
         const mapQuery =
           prev && prev.name === name && prev.address === address && prev.mapQuery
             ? prev.mapQuery
             : [name, address].filter(Boolean).join(" ");
-        nextHotels.push({ id, when, nights, name, address, note, mapQuery });
+        nextHotels.push({ id, when, nights, name, address, note, phone, mapQuery });
       });
       state.meta.hotels = nextHotels;
 
