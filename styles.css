@@ -10275,15 +10275,6 @@ body.is-follow-view [data-action="toggle-check"] {
   box-shadow: var(--btn-shadow-pressed);
 }
 
-.ring-currency-btn {
-  pointer-events: auto;
-  align-self: center;
-  margin-top: 6px;
-  height: 26px;
-  padding: 0 9px;
-  font-size: 12px;
-}
-
 /* 還原備份 list */
 .backup-list {
   display: flex;

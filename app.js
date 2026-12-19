@@ -5090,8 +5090,6 @@
           </div>`;
       })
       .join("");
-    const currencySym = primaryCurrency === "TWD" ? "NT$" : "¥";
-    const currencyLabel = primaryCurrency === "TWD" ? "改為日幣為主顯示" : "改為台幣為主顯示";
     el.innerHTML = `
       <div class="day-budget-head">
         <span class="day-budget-date">整趟旅程</span>
@@ -5103,10 +5101,6 @@
           <div class="ring-center tabular">
             <span class="ring-center-label">總花費</span>
             <span class="ring-center-value">${formatMain(total)}</span>
-            <button type="button" class="lt-currency-btn ring-currency-btn" data-action="toggle-ledger-currency" aria-label="${currencyLabel}">
-              <span class="lt-currency-sym" aria-hidden="true">${currencySym}</span>
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
-            </button>
           </div>
         </div>
         <div class="day-budget-side">
@@ -9462,7 +9456,7 @@
     refreshRestoreBtn();
     window.addEventListener("trip-backup-saved", refreshRestoreBtn);
 
-    function toggleLedgerCurrency() {
+    document.getElementById("ledgerCurrencyBtn").addEventListener("click", () => {
       primaryCurrency = primaryCurrency === "TWD" ? "JPY" : "TWD";
       try {
         localStorage.setItem(PRIMARY_CURRENCY_KEY, primaryCurrency);
@@ -9470,13 +9464,6 @@
         /* ignore */
       }
       renderLedger();
-    }
-
-    document.getElementById("ledgerCurrencyBtn").addEventListener("click", toggleLedgerCurrency);
-    document.getElementById("ledgerTripRing")?.addEventListener("click", (e) => {
-      if (e.target.closest('[data-action="toggle-ledger-currency"]')) {
-        toggleLedgerCurrency();
-      }
     });
 
     function parseBackup(backup) {
