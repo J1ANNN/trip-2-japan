@@ -3522,7 +3522,7 @@
       </button>`;
   }
 
-  const EMPTY_LEDGER_FILTER = { query: "", category: "all", member: "all", tag: "all" };
+  const EMPTY_LEDGER_FILTER = { query: "", category: "all", member: "all", tag: "all", date: "all" };
   let ledgerFilter = { ...EMPTY_LEDGER_FILTER };
 
   function isLedgerFiltered() {
@@ -3530,11 +3530,13 @@
       Boolean(ledgerFilter.query.trim()) ||
       ledgerFilter.category !== "all" ||
       ledgerFilter.member !== "all" ||
-      ledgerFilter.tag !== "all"
+      ledgerFilter.tag !== "all" ||
+      ledgerFilter.date !== "all"
     );
   }
 
   function entryMatchesFilter(entry) {
+    if (ledgerFilter.date !== "all" && entry.date !== ledgerFilter.date) return false;
     if (ledgerFilter.category === SETTLE_FILTER) {
       if (!isSettle(entry)) return false;
     } else if (ledgerFilter.category !== "all") {
@@ -3561,6 +3563,44 @@
     return true;
   }
 
+  function formatShortFilterDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+    return m ? `${Number(m[2])}/${Number(m[3])}` : String(iso || "");
+  }
+
+  function renderLedgerDateFilterModal() {
+    const listEl = document.getElementById("ledgerDateFilterList");
+    const pickerEl = document.getElementById("ledgerDatePickerInput");
+    if (!listEl) return;
+    if (pickerEl) {
+      pickerEl.value = ledgerFilter.date !== "all" ? ledgerFilter.date : "";
+    }
+    const entries = state.ledger.entries;
+    const dateCounts = new Map();
+    entries.forEach((e) => {
+      if (!e.date) return;
+      dateCounts.set(e.date, (dateCounts.get(e.date) || 0) + 1);
+    });
+    const dates = [...dateCounts.keys()].sort((a, b) => String(b).localeCompare(String(a)));
+    const allActive = ledgerFilter.date === "all";
+    const rows = [
+      `<button type="button" class="ledger-date-option${allActive ? " is-active" : ""}" data-filter-date="all" role="option" aria-selected="${allActive}">
+        <span class="ledger-date-option-main">全部日期</span>
+        <span class="ledger-date-option-count tabular">${entries.length} 筆</span>
+      </button>`,
+      ...dates.map((d) => {
+        const active = ledgerFilter.date === d;
+        const tripDay = getTripDayForDate(d);
+        return `
+          <button type="button" class="ledger-date-option${active ? " is-active" : ""}" data-filter-date="${escapeHtml(d)}" role="option" aria-selected="${active}">
+            <span class="ledger-date-option-main tabular">${escapeHtml(formatCardDate(d))}${tripDay ? `<span class="ledger-day-tag">DAY ${tripDay.id}</span>` : ""}</span>
+            <span class="ledger-date-option-count tabular">${dateCounts.get(d)} 筆</span>
+          </button>`;
+      })
+    ];
+    listEl.innerHTML = rows.join("");
+  }
+
   function renderLedgerFilters() {
     const entries = state.ledger.entries;
     const hasEntries = entries.length > 0;
@@ -3577,6 +3617,16 @@
       `<option value="all">全部成員</option>` +
       members.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name)} 相關</option>`).join("");
     memberSelect.value = ledgerFilter.member;
+    const memberWrap = document.getElementById("ledgerMemberWrap");
+    const memberLabel = document.getElementById("ledgerMemberLabel");
+    if (memberWrap && memberLabel) {
+      const hasMember = ledgerFilter.member !== "all";
+      const memberName = hasMember ? getMemberName(ledgerFilter.member) : "";
+      memberWrap.classList.toggle("is-active", hasMember);
+      memberWrap.title = hasMember ? `${memberName} 相關（點此切換）` : "全部成員（點此依成員篩選）";
+      memberLabel.textContent = memberName;
+      memberLabel.hidden = !hasMember;
+    }
 
     const counts = new Map();
     let settleCount = 0;
@@ -3595,10 +3645,17 @@
       <button type="button" class="filter-pill${ledgerFilter.category === value ? " is-active" : ""}" data-ledger-cat="${escapeHtml(value)}">
         ${escapeHtml(label)}${count !== undefined ? `<span class="filter-pill-count tabular">${count}</span>` : ""}
       </button>`;
+    const hasDate = ledgerFilter.date !== "all";
+    const moreDotsIcon = `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle></svg>`;
+    const dateFilterPill = `
+      <button type="button" class="filter-pill ledger-more-filter-pill${hasDate ? " is-active" : ""}" data-action="open-date-filter" aria-label="${hasDate ? `已依日期 ${escapeHtml(ledgerFilter.date)} 篩選，點此變更` : "更多篩選（依日期篩選）"}" title="${hasDate ? `篩選日期：${escapeHtml(ledgerFilter.date)}` : "依日期篩選"}">
+        ${hasDate ? `<span class="ledger-more-date-label tabular">${escapeHtml(formatShortFilterDate(ledgerFilter.date))}</span>` : ""}${moreDotsIcon}
+      </button>`;
     document.getElementById("ledgerCategoryFilter").innerHTML = [
       pill("all", "全部"),
       ...cats.map((c) => pill(c, c, counts.get(c))),
-      ...(settleCount ? [pill(SETTLE_FILTER, "還款", settleCount)] : [])
+      ...(settleCount ? [pill(SETTLE_FILTER, "還款", settleCount)] : []),
+      dateFilterPill
     ].join("");
 
     const tagCounts = new Map();
@@ -3639,7 +3696,7 @@
     if (isLedgerFiltered()) {
       const spend = entries.filter((e) => !isSettle(e));
       const sum = spend.reduce((s, e) => s + entryJpy(e), 0);
-      let text = `符合 ${entries.length} 筆`;
+      let text = ledgerFilter.date !== "all" ? `${formatCardDate(ledgerFilter.date)} · 符合 ${entries.length} 筆` : `符合 ${entries.length} 筆`;
       if (ledgerFilter.category === SETTLE_FILTER) {
         text += ` · 還款合計 ${formatJpy(entries.reduce((s, e) => s + entryJpy(e), 0))}`;
       } else {
@@ -3859,7 +3916,7 @@
     document.getElementById("ledgerTotalJpy").textContent = mainTotal;
     document.getElementById("ledgerTotalTwd").textContent = subTotal;
     const currencyBtn = document.getElementById("ledgerCurrencyBtn");
-    currencyBtn.querySelector(".lt-currency-sym").textContent = primaryCurrency === "TWD" ? "NT$" : "¥";
+    currencyBtn.querySelector(".lt-currency-sym").textContent = primaryCurrency === "TWD" ? "¥" : "NT$";
     currencyBtn.setAttribute("aria-label", primaryCurrency === "TWD" ? "改為日幣為主顯示" : "改為台幣為主顯示");
     const miniJpy = document.getElementById("budgetMiniJpy");
     if (miniJpy) miniJpy.textContent = mainTotal;
@@ -9360,9 +9417,28 @@
     });
 
     document.getElementById("ledgerCategoryFilter").addEventListener("click", (e) => {
+      if (e.target.closest('[data-action="open-date-filter"]')) {
+        renderLedgerDateFilterModal();
+        openModal("ledgerDateFilterModal");
+        return;
+      }
       const pill = e.target.closest("[data-ledger-cat]");
       if (!pill) return;
       ledgerFilter.category = pill.dataset.ledgerCat;
+      renderLedgerEntries();
+    });
+
+    document.getElementById("ledgerDateFilterList")?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-filter-date]");
+      if (!btn) return;
+      ledgerFilter.date = btn.dataset.filterDate || "all";
+      closeModal("ledgerDateFilterModal");
+      renderLedgerEntries();
+    });
+
+    document.getElementById("ledgerDatePickerInput")?.addEventListener("change", (e) => {
+      ledgerFilter.date = e.target.value || "all";
+      closeModal("ledgerDateFilterModal");
       renderLedgerEntries();
     });
 
