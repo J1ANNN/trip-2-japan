@@ -138,7 +138,7 @@
           <div class="hero-metrics">
             <button type="button" class="metric-item metric-item-btn" data-jump-tab="itinerary" aria-label="前往每日行程">
               <span class="metric-label">旅程天數</span>
-              <span class="metric-value tabular">8 天 7 夜<span class="metric-sub" id="heroTravelers">1/6–9 四人團 · 1/9晚–13 兩人行</span></span>
+              <span class="metric-value tabular"><span id="heroTripDays">8 天 7 夜</span><span class="metric-sub" id="heroTravelers">1/6–9 四人團 · 1/9晚–13 兩人行</span></span>
             </button>
             <button type="button" id="metricProgressItem" class="metric-item metric-item-btn" data-jump-tab="itinerary" aria-label="前往每日行程查看進度">
               <span class="metric-label">行程進度</span>
@@ -158,7 +158,7 @@
           <div class="mobile-quick-actions" aria-label="快捷入口">
             <button class="quick-action-btn" type="button" data-jump-tab="itinerary">
               <span class="quick-action-label">每日行程</span>
-              <span class="quick-action-sub">1/6–1/13 路線</span>
+              <span class="quick-action-sub" id="quickItinSub">1/6–1/13 路線</span>
             </button>
             <button class="quick-action-btn" type="button" data-jump-tab="budget">
               <span class="quick-action-label">記帳・換算</span>
@@ -171,13 +171,13 @@
           </div>
         </div>
 
-        <!-- 8-Day Overview Timeline (connected nodes) -->
+        <!-- Dynamic Overview Timeline (connected nodes) -->
         <div class="overview-days-card">
           <div class="logistics-top">
-            <span class="logistics-kicker">八日行程<span class="overview-days-hint">長按可預覽</span></span>
+            <span class="logistics-kicker"><span id="overviewDaysKicker">8 日行程</span><span class="overview-days-hint">長按可預覽</span></span>
             <button type="button" class="btn btn-ghost" data-jump-tab="itinerary">每日行程 →</button>
           </div>
-          <ol id="overviewDaysList" class="overview-timeline" aria-label="八日行程時間軸"></ol>
+          <ol id="overviewDaysList" class="overview-timeline" aria-label="行程時間軸"></ol>
         </div>
 
         <figure class="hero-media">
@@ -193,7 +193,7 @@
         <div class="logistics-grid">
           <article class="logistics-card">
             <div class="logistics-top">
-              <span class="logistics-kicker">航班資訊（星宇航空・已確認）</span>
+              <span class="logistics-kicker">航班資訊</span>
               <button id="editLogisticsBtn" class="btn btn-ghost" type="button">編輯旅程</button>
             </div>
             <div>
@@ -787,6 +787,7 @@
         <button id="exportJsonBtn" class="footer-link" type="button">匯出備份 JSON</button>
         <button id="importJsonBtn" class="footer-link" type="button">匯入備份</button>
         <button id="restoreBackupBtn" class="footer-link" type="button" hidden>還原備份</button>
+        <button id="blankTripBtn" class="footer-link" type="button">建立空白行程</button>
         <button id="resetDataBtn" class="footer-link" type="button">重設為預設行程</button>
         <input id="importFileInput" type="file" accept="application/json" hidden />
         <input id="dayPhotoInput" type="file" accept="image/*" hidden />
@@ -914,7 +915,7 @@
                 <button id="editBudgetCapBtn" class="btn btn-ghost" type="button">調整上限</button>
               </span>
             </div>
-            <p class="card-subtitle tabular" id="budgetTotalTwd" style="margin-bottom: 12px;">約 NT$0</p>
+            <p class="card-subtitle tabular" id="budgetTotalTwd" style="margin-bottom: 12px;">NT$0</p>
 
             <div class="progress-track">
               <div id="budgetProgressBar" class="progress-fill" style="width: 0%;"></div>
@@ -1399,6 +1400,128 @@
     </div>
   </div>
 
+  <!-- Modal: Add / Edit Itinerary Day (編輯這一天 / 新增一天) -->
+  <div id="dayModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="dayModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="dayModalTitle" class="modal-title">編輯這一天</h3>
+        <button class="icon-btn" type="button" data-close-modal="dayModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="dayForm" autocomplete="off">
+        <div class="modal-body">
+          <input type="hidden" id="dayEditId" value="" />
+
+          <div class="form-group" id="dayPositionGroup" hidden>
+            <label class="form-label" for="dayPositionSelect">插入位置</label>
+            <select id="dayPositionSelect" class="input-field">
+              <option value="end">加在最後</option>
+              <option value="start">加在最前面（成為 Day 1）</option>
+              <option value="after">加在目前這天之後</option>
+              <option value="before">加在目前這天之前</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="dayDateInput">日期</label>
+            <input id="dayDateInput" class="input-field tabular" type="date" />
+            <label class="day-shift-check" id="dayShiftDatesWrap" hidden>
+              <input id="dayShiftDates" type="checkbox" />
+              <span>後面幾天日期一起順延</span>
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="dayTitleInput">當天標題</label>
+            <input id="dayTitleInput" class="input-field" type="text" maxlength="40" placeholder="例如：抵達東京、表參道漫步" required />
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="dayShortTitleInput">分頁短標題<span class="form-label-optional">選填</span></label>
+              <input id="dayShortTitleInput" class="input-field" type="text" maxlength="12" placeholder="留白同當天標題" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="dayAreaInput">區域<span class="form-label-optional">選填</span></label>
+              <input id="dayAreaInput" class="input-field" type="text" maxlength="32" placeholder="例如：新宿 · 原宿" />
+            </div>
+          </div>
+
+          <details class="day-modal-more" id="dayModalMore">
+            <summary class="day-modal-more-toggle">Notice 備忘（選填）</summary>
+            <div class="day-modal-more-body">
+              <div class="form-group">
+                <label class="form-label" for="dayTipPhoto">拍照</label>
+                <input id="dayTipPhoto" class="input-field" type="text" maxlength="80" placeholder="例如：涉谷 Sky 日落" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="dayTipShop">購物</label>
+                <input id="dayTipShop" class="input-field" type="text" maxlength="80" placeholder="例如：表參道、藥妝" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="dayTipNote">提醒</label>
+                <input id="dayTipNote" class="input-field" type="text" maxlength="120" placeholder="例如：早點出門、注意末班車" />
+              </div>
+            </div>
+          </details>
+
+          <div class="day-manage-row" id="dayManageRow" hidden>
+            <button id="dayMovePrevBtn" class="btn btn-secondary btn-sm" type="button">← 前移一天</button>
+            <button id="dayMoveNextBtn" class="btn btn-secondary btn-sm" type="button">後移一天 →</button>
+            <button id="dayClearStopsBtn" class="btn btn-ghost btn-sm day-clear-btn" type="button">清空本日景點</button>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="dayDeleteBtn" class="btn btn-danger-ghost modal-footer-start" type="button" hidden>刪除這天</button>
+          <button class="btn btn-secondary" type="button" data-close-modal="dayModal">取消</button>
+          <button id="daySubmitBtn" class="btn btn-primary" type="submit">儲存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Start Blank Custom Trip (建立空白行程) -->
+  <div id="blankTripModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="blankTripModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="blankTripModalTitle" class="modal-title">建立空白行程</h3>
+        <button class="icon-btn" type="button" data-close-modal="blankTripModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="blankTripForm" autocomplete="off">
+        <div class="modal-body">
+          <p class="sheet-lead">建立一份全新空白行程，自由輸入自己的日期與景點。目前資料會先自動備份，隨時可從頁尾「還原備份」找回。</p>
+          <div class="form-group">
+            <label class="form-label" for="blankTripTitle">旅程名稱</label>
+            <input id="blankTripTitle" class="input-field" type="text" maxlength="20" placeholder="例如：東京、五日間。" required />
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="blankTripStart">Day 1 出發日期</label>
+              <input id="blankTripStart" class="input-field tabular" type="date" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="blankTripDays">天數</label>
+              <input id="blankTripDays" class="input-field tabular" type="number" inputmode="numeric" min="1" max="30" value="5" required />
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" type="button" data-close-modal="blankTripModal">取消</button>
+          <button class="btn btn-primary" type="submit">建立行程</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="logisticsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="logisticsModalTitle">
     <div class="modal-sheet">
       <div class="modal-header">
@@ -1412,25 +1535,30 @@
       </div>
       <form id="logisticsForm">
         <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label" for="metaTripTitle">旅程名稱</label>
+            <input id="metaTripTitle" class="input-field" type="text" maxlength="20" placeholder="東京、八日間。" required />
+          </div>
+
           <div class="form-row">
             <div class="form-group">
               <label class="form-label" for="metaDateRange">出發日期區間</label>
-              <input id="metaDateRange" class="input-field" type="text" required />
+              <input id="metaDateRange" class="input-field" type="text" placeholder="2027 / 01 / 07 (四) — 01 / 13 (三)" />
             </div>
             <div class="form-group">
               <label class="form-label" for="metaTravelers">同行人數</label>
-              <input id="metaTravelers" class="input-field" type="text" required />
+              <input id="metaTravelers" class="input-field" type="text" placeholder="例如：2 人行" />
             </div>
           </div>
 
           <div class="form-row">
             <div class="form-group">
               <label class="form-label" for="metaFlightOutbound">去程航班</label>
-              <input id="metaFlightOutbound" class="input-field" type="text" required />
+              <input id="metaFlightOutbound" class="input-field" type="text" placeholder="例如：1/7 TPE → NRT" />
             </div>
             <div class="form-group">
               <label class="form-label" for="metaFlightInbound">回程航班</label>
-              <input id="metaFlightInbound" class="input-field" type="text" required />
+              <input id="metaFlightInbound" class="input-field" type="text" placeholder="例如：1/13 NRT → TPE" />
             </div>
           </div>
 
@@ -1440,6 +1568,7 @@
           </div>
 
           <div id="metaHotelFields" class="meta-hotel-fields"></div>
+          <button id="addHotelBtn" class="btn btn-secondary btn-sm meta-hotel-add" type="button">＋ 新增住宿</button>
         </div>
         <div class="modal-footer">
           <button class="btn btn-secondary" type="button" data-close-modal="logisticsModal">取消</button>
