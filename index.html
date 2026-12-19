@@ -104,12 +104,12 @@
     <section id="overview" class="hero is-active-view">
       <div class="container">
         <div class="hero-header">
-          <p class="hero-eyebrow">
+          <p class="hero-eyebrow" title="長按編輯日期或隱藏">
             <span id="heroDateRange">2027 / 01 / 06 (三) — 01 / 13 (三)</span>
           </p>
           <div class="hero-title-row">
-            <h1 class="hero-title" id="heroTitle" lang="ja" title="長按編輯主題">東京<span class="hero-title-sub">八日間<span class="hero-punct">。</span></span></h1>
-            <div class="hero-landmark-group">
+            <h1 class="hero-title" id="heroTitle" lang="ja" title="長按編輯主題與日期">東京<span class="hero-title-sub">八日間<span class="hero-punct">。</span></span></h1>
+            <div class="hero-landmark-group" title="長按設定倒數日期">
               <span id="heroCountdown" class="hero-countdown tabular" hidden></span>
               <!-- Original line drawing: Mt. Fuji on the horizon, Tokyo Tower in front -->
               <svg class="hero-landmark" viewBox="0 0 140 172" role="img" aria-label="富士山與東京鐵塔">
@@ -1461,7 +1461,7 @@
     </div>
   </div>
 
-  <!-- Modal: Edit hero title (opened by long-pressing the title) -->
+  <!-- Modal: Edit hero title & eyebrow date (opened by long-pressing title or date) -->
   <div id="titleModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="titleModalTitle">
     <div class="modal-sheet">
       <div class="modal-header">
@@ -1477,7 +1477,15 @@
         <div class="modal-body">
           <div class="form-group">
             <label class="form-label" for="metaTitle">主題字</label>
-            <input id="metaTitle" class="input-field" type="text" maxlength="20" placeholder="東京、八日間。" required />
+            <input id="metaTitle" class="input-field" type="text" maxlength="20" placeholder="例如：京都五日、首爾漫遊" required />
+          </div>
+          <div class="form-group" id="metaDateRangeGroup" hidden>
+            <label class="form-label" for="metaTitleDateRange">上方日期（小字）<span class="form-label-optional">選填</span></label>
+            <input id="metaTitleDateRange" class="input-field tabular" type="text" maxlength="48" placeholder="例如：2027 / 05 / 01 (六) — 05 / 05 (三)" />
+            <label class="day-shift-check">
+              <input id="metaHideDateRange" type="checkbox" />
+              <span>不顯示上方日期</span>
+            </label>
           </div>
           <div class="form-group" id="metaShortTitleGroup" hidden>
             <label class="form-label" for="metaShortTitle">分頁短標題</label>
@@ -1486,6 +1494,39 @@
         </div>
         <div class="modal-footer">
           <button class="btn btn-secondary" type="button" data-close-modal="titleModal">取消</button>
+          <button class="btn btn-primary" type="submit">儲存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit countdown target date (opened by long-pressing the countdown) -->
+  <div id="countdownModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="countdownModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="countdownModalTitle" class="modal-title">設定倒數日期</h3>
+        <button class="icon-btn" type="button" data-close-modal="countdownModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="countdownForm" autocomplete="off">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label" for="countdownDateInput">出發日期</label>
+            <input id="countdownDateInput" class="input-field tabular" type="date" />
+            <label class="day-shift-check">
+              <input id="countdownHideCheck" type="checkbox" />
+              <span>不顯示倒數</span>
+            </label>
+            <p id="countdownPreviewHint" class="countdown-preview-hint"></p>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="countdownAutoBtn" class="btn btn-ghost modal-footer-start" type="button" hidden>跟隨行程首日</button>
+          <button class="btn btn-secondary" type="button" data-close-modal="countdownModal">取消</button>
           <button class="btn btn-primary" type="submit">儲存</button>
         </div>
       </form>
@@ -1652,7 +1693,7 @@
           <p class="sheet-lead">建立一份全新空白行程，自由輸入自己的日期與景點。目前資料會先自動備份，隨時可從頁尾「還原備份」找回。</p>
           <div class="form-group">
             <label class="form-label" for="blankTripTitle">旅程名稱</label>
-            <input id="blankTripTitle" class="input-field" type="text" maxlength="20" placeholder="例如：東京、五日間。" required />
+            <input id="blankTripTitle" class="input-field" type="text" maxlength="20" placeholder="例如：京都五日、首爾漫遊" required />
           </div>
           <div class="form-row">
             <div class="form-group">

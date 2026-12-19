@@ -719,8 +719,8 @@
 
   // ---------- Rendering: Overview ----------
 
-  // First and last trip day as local dates (year from the date range, month/day from each day)
-  function getTripDates() {
+  // Auto-derived first and last trip day from dateRange year + day 1/last labels.
+  function getAutoTripDates() {
     const yearMatch = /(\d{4})/.exec(state.meta.dateRange || "");
     if (!yearMatch || !state.days.length) return null;
     const year = Number(yearMatch[1]);
@@ -735,32 +735,47 @@
     return { first, last };
   }
 
+  // First and last trip day as local dates (custom countdownDate takes priority if set).
+  function getTripDates() {
+    const customStart = parseIsoDate(state && state.meta && state.meta.countdownDate);
+    if (customStart) {
+      const span = Math.max(0, ((state.days && state.days.length) || 1) - 1);
+      const last = new Date(customStart.getFullYear(), customStart.getMonth(), customStart.getDate() + span);
+      return { first: customStart, last };
+    }
+    return getAutoTripDates();
+  }
+
+  function formatCountdownState(first, totalDays) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const DAY_MS = 86400000;
+    const untilStart = Math.round((first - today) / DAY_MS);
+    if (untilStart >= 1) {
+      return { text: `D−${untilStart}`, label: `倒數 ${untilStart} 天` };
+    }
+    if (-untilStart < Math.max(1, totalDays || 1)) {
+      const dayNum = 1 - untilStart;
+      return { text: `D${dayNum}`, label: `旅程第 ${dayNum} 天` };
+    }
+    return { text: "FIN", label: "旅程已結束" };
+  }
+
   function renderCountdown() {
     const el = document.getElementById("heroCountdown");
     if (!el) return;
+    if (state && state.meta && state.meta.hideCountdown) {
+      el.hidden = true;
+      return;
+    }
     const range = getTripDates();
     if (!range) {
       el.hidden = true;
       return;
     }
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
     const DAY_MS = 86400000;
-    const untilStart = Math.round((range.first - today) / DAY_MS);
     const totalDays = Math.round((range.last - range.first) / DAY_MS) + 1;
-    let text;
-    let label;
-    if (untilStart >= 1) {
-      text = `D−${untilStart}`;
-      label = `倒數 ${untilStart} 天`;
-    } else if (-untilStart < totalDays) {
-      const dayNum = 1 - untilStart;
-      text = `D${dayNum}`;
-      label = `旅程第 ${dayNum} 天`;
-    } else {
-      text = "FIN";
-      label = "旅程已結束";
-    }
+    const { text, label } = formatCountdownState(range.first, totalDays);
     el.textContent = text;
     el.setAttribute("aria-label", label);
     el.hidden = false;
@@ -1058,6 +1073,8 @@
   const WEEKDAY_ZH = ["日", "一", "二", "三", "四", "五", "六"];
 
   function getTripYear() {
+    const cd = parseIsoDate(state && state.meta && state.meta.countdownDate);
+    if (cd) return cd.getFullYear();
     const m = /(\d{4})/.exec(String((state && state.meta && state.meta.dateRange) || ""));
     return m ? Number(m[1]) : new Date().getFullYear();
   }
@@ -1146,7 +1163,11 @@
 
   function renderOverview() {
     const { meta } = state;
-    document.getElementById("heroDateRange").textContent = meta.dateRange;
+    const dateRangeText = String(meta.dateRange || "").trim();
+    const dateRangeEl = document.getElementById("heroDateRange");
+    const eyebrowEl = dateRangeEl && dateRangeEl.closest(".hero-eyebrow");
+    if (dateRangeEl) dateRangeEl.textContent = dateRangeText;
+    if (eyebrowEl) eyebrowEl.hidden = Boolean(meta.hideDateRange) || !dateRangeText;
     renderCountdown();
     renderHeroTitle(document.getElementById("heroTitle"), meta.title);
     document.getElementById("brandText").textContent = meta.brand || DEFAULT_BRAND;
@@ -5193,11 +5214,15 @@
     if (target.kind === "day" && !day) return;
     titleEditTarget = target;
     const input = document.getElementById("metaTitle");
+    const dateGroup = document.getElementById("metaDateRangeGroup");
+    const dateInput = document.getElementById("metaTitleDateRange");
+    const hideDateCheck = document.getElementById("metaHideDateRange");
     const shortGroup = document.getElementById("metaShortTitleGroup");
     const shortInput = document.getElementById("metaShortTitle");
+    const isTrip = target.kind === "trip";
     const copy = {
-      trip: { heading: "編輯主題", label: "主題字", placeholder: "東京、八日間。", max: 20, value: state.meta.title },
-      brand: { heading: "編輯 Logo", label: "Logo 文字", placeholder: DEFAULT_BRAND, max: 16, value: state.meta.brand || DEFAULT_BRAND },
+      trip: { heading: "編輯主題", label: "主題字", placeholder: "例如：京都五日、首爾漫遊", max: 20, value: state.meta.title },
+      brand: { heading: "編輯 Logo", label: "Logo 文字", placeholder: "旅程名稱", max: 16, value: state.meta.brand || DEFAULT_BRAND },
       day: day && { heading: `編輯 Day ${day.id} 標題`, label: "當天標題", placeholder: day.shortTitle || "", max: 40, value: day.title }
     }[target.kind];
     document.getElementById("titleModalTitle").textContent = copy.heading;
@@ -5205,10 +5230,62 @@
     input.placeholder = copy.placeholder;
     input.maxLength = copy.max;
     input.value = copy.value || "";
+    if (dateGroup && dateInput && hideDateCheck) {
+      dateGroup.hidden = !isTrip;
+      dateInput.value = isTrip ? state.meta.dateRange || "" : "";
+      const isHidden = isTrip && Boolean(state.meta.hideDateRange);
+      hideDateCheck.checked = isHidden;
+      dateInput.disabled = isHidden;
+    }
     shortGroup.hidden = !day;
     shortInput.required = Boolean(day);
     shortInput.value = day ? day.shortTitle || "" : "";
     openModal("titleModal");
+    if (isTrip && target.focus === "date" && dateInput && !dateInput.disabled) {
+      setTimeout(() => dateInput.focus(), 40);
+    }
+  }
+
+  function updateCountdownPreview() {
+    const dateInput = document.getElementById("countdownDateInput");
+    const hideCheck = document.getElementById("countdownHideCheck");
+    const hint = document.getElementById("countdownPreviewHint");
+    if (!dateInput || !hideCheck || !hint) return;
+    dateInput.disabled = hideCheck.checked;
+    if (hideCheck.checked) {
+      hint.textContent = "將隱藏倒數（之後仍可長按右側圖案重新開啟）";
+      return;
+    }
+    const picked = parseIsoDate(dateInput.value);
+    if (!picked) {
+      const auto = getAutoTripDates();
+      if (auto) {
+        const total = Math.round((auto.last - auto.first) / 86400000) + 1;
+        const { text, label } = formatCountdownState(auto.first, total);
+        hint.textContent = `未指定日期時跟隨行程首日（${formatDateToIso(auto.first)} · ${text} ${label}）`;
+      } else {
+        hint.textContent = "選擇出發日期即可顯示倒數";
+      }
+      return;
+    }
+    const totalDays = Math.max(1, (state.days && state.days.length) || 1);
+    const { text, label } = formatCountdownState(picked, totalDays);
+    hint.textContent = `預覽：${text}（${label}）`;
+  }
+
+  function openCountdownModal() {
+    const dateInput = document.getElementById("countdownDateInput");
+    const hideCheck = document.getElementById("countdownHideCheck");
+    const autoBtn = document.getElementById("countdownAutoBtn");
+    if (!dateInput || !hideCheck) return;
+    const autoRange = getAutoTripDates();
+    const autoIso = autoRange ? formatDateToIso(autoRange.first) : "";
+    const currentIso = String(state.meta.countdownDate || "").trim();
+    dateInput.value = currentIso || autoIso || todayIso();
+    hideCheck.checked = Boolean(state.meta.hideCountdown);
+    if (autoBtn) autoBtn.hidden = !currentIso || !autoIso;
+    updateCountdownPreview();
+    openModal("countdownModal");
   }
 
   function openBudgetCapModal() {
@@ -7290,6 +7367,7 @@
     "budgetCapModal",
     "ledgerBudgetModal",
     "titleModal",
+    "countdownModal",
     "stayActionModal",
     "cloudModal"
   ]);
@@ -8401,7 +8479,16 @@
     }
 
     const heroTitle = document.getElementById("heroTitle");
-    bindLongPress(heroTitle && heroTitle.parentElement, "#heroTitle", () => openTitleModal());
+    const heroHeader = document.querySelector(".hero-header");
+    bindLongPress(heroTitle && heroTitle.parentElement, "#heroTitle", () => {
+      if (!shareView.active) openTitleModal({ kind: "trip" });
+    });
+    bindLongPress(heroHeader, ".hero-eyebrow", () => {
+      if (!shareView.active) openTitleModal({ kind: "trip", focus: "date" });
+    });
+    bindLongPress(heroTitle && heroTitle.parentElement, ".hero-landmark-group", () => {
+      if (!shareView.active) openCountdownModal();
+    });
     bindLongPress(document.getElementById("dayBanner"), ".day-banner-title", () => {
       if (!shareView.active) openEditDayModal(getActiveDay().id);
     });
@@ -8450,7 +8537,9 @@
       if (shareView.active) return;
       removeDayPhoto(targetId);
     });
-    bindLongPress(document.querySelector(".brand"), ".brand", () => openTitleModal({ kind: "brand" }));
+    bindLongPress(document.querySelector(".brand"), ".brand", () => {
+      if (!shareView.active) openTitleModal({ kind: "brand" });
+    });
     bindLongPress(
       document.getElementById("flightCard"),
       "#flightCard",
@@ -8467,6 +8556,14 @@
       },
       { ignore: "a" }
     );
+
+    const metaHideDateRangeCheck = document.getElementById("metaHideDateRange");
+    if (metaHideDateRangeCheck) {
+      metaHideDateRangeCheck.addEventListener("change", () => {
+        const dateInput = document.getElementById("metaTitleDateRange");
+        if (dateInput) dateInput.disabled = metaHideDateRangeCheck.checked;
+      });
+    }
 
     document.getElementById("titleForm").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -8485,13 +8582,64 @@
         showToast(`已更新 Day ${day.id} 標題`);
         return;
       }
-      if (target.kind === "brand") state.meta.brand = title;
-      else state.meta.title = title;
+      if (target.kind === "brand") {
+        state.meta.brand = title;
+      } else {
+        state.meta.title = title;
+        const dateInput = document.getElementById("metaTitleDateRange");
+        const hideDateCheck = document.getElementById("metaHideDateRange");
+        if (dateInput) state.meta.dateRange = dateInput.value.trim();
+        if (hideDateCheck) state.meta.hideDateRange = hideDateCheck.checked;
+      }
       saveState();
       closeModal("titleModal");
       renderOverview();
       showToast(target.kind === "brand" ? "已更新 Logo" : "已更新主題");
     });
+
+    // Countdown Date Modal
+    const countdownDateInput = document.getElementById("countdownDateInput");
+    const countdownHideCheck = document.getElementById("countdownHideCheck");
+    if (countdownDateInput) {
+      countdownDateInput.addEventListener("input", updateCountdownPreview);
+      countdownDateInput.addEventListener("change", updateCountdownPreview);
+    }
+    if (countdownHideCheck) {
+      countdownHideCheck.addEventListener("change", updateCountdownPreview);
+    }
+    const countdownAutoBtn = document.getElementById("countdownAutoBtn");
+    if (countdownAutoBtn) {
+      countdownAutoBtn.addEventListener("click", () => {
+        if (shareView.active) return;
+        state.meta.countdownDate = "";
+        state.meta.hideCountdown = false;
+        saveState();
+        closeModal("countdownModal");
+        renderOverview();
+        renderDayStrip();
+        renderDayBanner();
+        showToast("倒數已改回跟隨行程首日");
+      });
+    }
+    const countdownForm = document.getElementById("countdownForm");
+    if (countdownForm) {
+      countdownForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        if (shareView.active) return;
+        const hide = Boolean(countdownHideCheck && countdownHideCheck.checked);
+        const picked = countdownDateInput ? countdownDateInput.value.trim() : "";
+        state.meta.hideCountdown = hide;
+        if (!hide) {
+          state.meta.countdownDate = picked;
+        }
+        saveState();
+        closeModal("countdownModal");
+        renderOverview();
+        renderDayStrip();
+        renderDayBanner();
+        showToast(hide ? "已隱藏倒數（長按右側圖案可重新開啟）" : "已更新倒數日期");
+      });
+    }
 
     // Day Modal (Add / Edit / Reorder / Clear / Delete Day)
     document.getElementById("dayPositionSelect").addEventListener("change", (e) => {
@@ -9561,7 +9709,11 @@
       state.days = days;
       state.meta.title = title;
       state.meta.brand = title.replace(/[。.]$/, "").slice(0, 16) || DEFAULT_BRAND;
+      state.meta.subtitle = "";
       state.meta.travelers = "";
+      state.meta.hideDateRange = false;
+      state.meta.countdownDate = startIso;
+      state.meta.hideCountdown = false;
       state.meta.flight = { outbound: "", inbound: "", note: "" };
       state.meta.hotels = [];
       state.meta.hotelDeparturesAdded = true;

@@ -3101,6 +3101,8 @@ body {
 /* Long-press the title to edit it: no text selection or iOS callout, and a light
    press state so the hold is felt before the editor opens. */
 #heroTitle,
+.hero-eyebrow,
+.hero-landmark-group,
 #dayBanner .day-banner-title,
 .brand {
   -webkit-user-select: none;
@@ -3111,6 +3113,8 @@ body {
 }
 
 #heroTitle.is-pressing,
+.hero-eyebrow.is-pressing,
+.hero-landmark-group.is-pressing,
 #dayBanner .day-banner-title.is-pressing,
 .brand.is-pressing {
   opacity: 0.6;
@@ -7709,6 +7713,27 @@ body[data-view]:not([data-view="overview"]) .footer {
 .hero-eyebrow {
   flex-wrap: wrap;
   row-gap: 8px;
+  cursor: pointer;
+}
+
+.hero-eyebrow[hidden] {
+  display: none;
+}
+
+.hero-landmark-group {
+  cursor: pointer;
+}
+
+.countdown-preview-hint {
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.input-field:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .hero-countdown {
