@@ -1054,6 +1054,24 @@
       </header>
 
       <div class="lt-sheet-scroll">
+        <div class="lt-scan-overlay" data-scan-overlay hidden>
+          <div class="lt-scan-card" role="status" aria-live="polite">
+            <div class="lt-scan-frame">
+              <img data-scan-thumb alt="" />
+              <span class="lt-scan-line" aria-hidden="true"></span>
+              <span class="lt-scan-corner is-tl" aria-hidden="true"></span>
+              <span class="lt-scan-corner is-tr" aria-hidden="true"></span>
+              <span class="lt-scan-corner is-bl" aria-hidden="true"></span>
+              <span class="lt-scan-corner is-br" aria-hidden="true"></span>
+              <span class="lt-scan-check" aria-hidden="true">
+                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </span>
+            </div>
+            <p class="lt-scan-step" data-scan-step>準備照片…</p>
+            <p class="lt-scan-time tabular" data-scan-time></p>
+            <button type="button" class="btn btn-ghost lt-scan-cancel" data-scan-cancel>取消</button>
+          </div>
+        </div>
         <div class="lt-cats" data-entry-panel="cats" role="radiogroup" aria-label="分類"></div>
 
         <div class="lt-panel" data-entry-panel="settle" hidden>

@@ -3348,7 +3348,7 @@
     "- items：最多 5 個主要品項名稱\n" +
     "如果照片不是收據，total 給 0。";
 
-  async function readReceiptWithGemini(key, base64) {
+  async function readReceiptWithGemini(key, base64, signal) {
     const body = JSON.stringify({
       contents: [{ parts: [{ inlineData: { mimeType: "image/jpeg", data: base64 } }, { text: RECEIPT_PROMPT }] }],
       generationConfig: {
@@ -3375,9 +3375,11 @@
         res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-          body
+          body,
+          signal
         });
-      } catch {
+      } catch (err) {
+        if (err && err.name === "AbortError") throw err;
         throw new Error("連不上 Google，請檢查網路");
       }
       if (res.status === 404) {
@@ -3443,25 +3445,87 @@
     showToast("已讀取發票，請確認金額後按 OK");
   }
 
+  // 辨識中 overlay: the photo with a sweeping scan line, rotating step text and a cancel button
+  const SCAN_STEPS = ["找店名…", "找合計金額…", "看日期…", "判斷分類…", "整理品項…"];
+  let scanAbort = null;
+  let scanTicker = null;
+
+  function showScanOverlay(base64) {
+    const form = document.getElementById("ledgerForm");
+    const overlay = form.querySelector("[data-scan-overlay]");
+    const step = form.querySelector("[data-scan-step]");
+    const time = form.querySelector("[data-scan-time]");
+    form.querySelector("[data-scan-thumb]").src = `data:image/jpeg;base64,${base64}`;
+    overlay.classList.remove("is-done", "is-leaving");
+    overlay.hidden = false;
+    const started = Date.now();
+    let i = 0;
+    step.textContent = "上傳照片…";
+    time.textContent = "";
+    clearInterval(scanTicker);
+    scanTicker = setInterval(() => {
+      const secs = Math.floor((Date.now() - started) / 1000);
+      time.textContent = `${secs} 秒`;
+      if (secs > 0 && secs % 2 === 0) {
+        step.textContent = SCAN_STEPS[i % SCAN_STEPS.length];
+        i += 1;
+      }
+    }, 1000);
+  }
+
+  function hideScanOverlay(done) {
+    const overlay = document.querySelector("#ledgerForm [data-scan-overlay]");
+    clearInterval(scanTicker);
+    scanTicker = null;
+    if (done) {
+      overlay.classList.add("is-done");
+      overlay.querySelector("[data-scan-step]").textContent = "讀好了";
+      overlay.querySelector("[data-scan-time]").textContent = "";
+      setTimeout(() => {
+        overlay.classList.add("is-leaving");
+        setTimeout(() => {
+          overlay.hidden = true;
+          overlay.classList.remove("is-done", "is-leaving");
+        }, 260);
+      }, 650);
+    } else {
+      overlay.hidden = true;
+    }
+  }
+
   async function scanReceipt(file) {
     const btn = document.getElementById("ledgerScanBtn");
     scanBusy = true;
     btn.classList.add("is-busy");
     btn.disabled = true;
-    showToast("辨識中…（約 5–15 秒）", 60000); // replaced by the result message
+    scanAbort = new AbortController();
+    let done = false;
     try {
       const base64 = await receiptToJpegBase64(file);
-      const result = await readReceiptWithGemini(getGeminiKey(), base64);
+      showScanOverlay(base64);
+      const result = await readReceiptWithGemini(getGeminiKey(), base64, scanAbort.signal);
+      done = Number(result && result.total) > 0;
       applyReceiptToSheet(result || {});
     } catch (err) {
-      showToast(err.message || "辨識失敗");
-      if (err.badKey && confirm(`${err.message}。要重新設定 API key 嗎？`)) askGeminiKey();
+      if (err && err.name === "AbortError") {
+        showToast("已取消辨識");
+      } else {
+        showToast(err.message || "辨識失敗", 4000);
+        if (err.badKey && confirm(`${err.message}。要重新設定 API key 嗎？`)) askGeminiKey();
+      }
     } finally {
+      hideScanOverlay(done);
+      scanAbort = null;
       scanBusy = false;
       btn.classList.remove("is-busy");
       btn.disabled = false;
     }
   }
+
+  function cancelScan() {
+    if (scanAbort) scanAbort.abort();
+  }
+
 
   function bindReceiptScan() {
     const form = document.getElementById("ledgerForm");
@@ -3485,6 +3549,7 @@
       input.value = "";
       if (file) scanReceipt(file);
     });
+    form.querySelector("[data-scan-cancel]").addEventListener("click", cancelScan);
     form.querySelector("[data-scan-key-edit]").addEventListener("click", askGeminiKey);
     form.querySelector("[data-scan-key-remove]").addEventListener("click", () => {
       if (!confirm(isKeySynced() ? "移除 API key？已同步的其他裝置也會一起移除。" : "移除這台裝置上的 API key？")) return;
