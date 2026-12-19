@@ -11125,4 +11125,43 @@ main > section.section .section-title,
   cursor: pointer;
 }
 
+/* Long-press day cover photo to replace or delete */
+.day-banner-photo {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: pointer;
+  transition: transform 0.25s var(--ease-apple), opacity 0.25s ease;
+}
+
+.day-banner-photo img {
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+.day-banner-photo.is-pressing {
+  transform: scale(0.985);
+  opacity: 0.88;
+}
+
+body.is-share-view .day-banner-photo {
+  cursor: default;
+}
+
+.photo-action-sheet {
+  max-width: 340px;
+}
+
+.photo-action-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.photo-action-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+
 

@@ -579,13 +579,24 @@
   }
 
   async function removeDayPhoto(dayId) {
-    if (!confirm(`移除 Day ${dayId} 自己加的照片？`)) return;
-    await storeCustomPhoto(dayId, null);
-    if (window.TripCloud && typeof window.TripCloud.pushPhoto === "function") {
-      window.TripCloud.pushPhoto(dayId, null);
+    const day = state.days.find((d) => d.id === Number(dayId));
+    const hasCustom = Boolean(customPhotos[String(dayId)]);
+    const hasDefault = Boolean(day && day.photo);
+    if (!hasCustom && !hasDefault) return;
+    if (!confirm(`確定要刪除 Day ${dayId} 的封面照片嗎？`)) return;
+    if (hasCustom) {
+      await storeCustomPhoto(dayId, null);
+      if (window.TripCloud && typeof window.TripCloud.pushPhoto === "function") {
+        window.TripCloud.pushPhoto(dayId, null);
+      }
+    }
+    if (day && (day.photo || day.photoCaption)) {
+      day.photo = "";
+      day.photoCaption = "";
+      saveState();
     }
     renderDayBanner();
-    showToast("已移除照片");
+    showToast("已刪除照片");
   }
 
   function showToast(message, duration = 2200) {
@@ -1164,14 +1175,7 @@
         </div>
         ${
           hasPhoto
-            ? `<div class="day-banner-photo${isCustomPhoto ? " is-custom" : ""}"><img src="${escapeHtml(photoSrc)}" alt="${escapeHtml(day.title)}" loading="lazy" />${
-                isCustomPhoto
-                  ? `<div class="day-photo-actions">
-                      <button type="button" class="day-photo-btn" data-action="pick-photo">更換</button>
-                      <button type="button" class="day-photo-btn" data-action="remove-photo">移除</button>
-                    </div>`
-                  : ""
-              }${
+            ? `<div class="day-banner-photo${isCustomPhoto ? " is-custom" : ""}" title="長按更換或刪除照片"><img src="${escapeHtml(photoSrc)}" alt="${escapeHtml(day.title)}" loading="lazy" draggable="false" />${
                 !isCustomPhoto && day.photoCaption
                   ? `<span class="day-banner-photo-caption">${escapeHtml(day.photoCaption)}</span>`
                   : ""
@@ -6730,6 +6734,7 @@
   const READONLY_BLOCKED_MODALS = new Set([
     "stopModal",
     "dayModal",
+    "photoActionModal",
     "blankTripModal",
     "logisticsModal",
     "ledgerSheet",
@@ -6739,6 +6744,15 @@
     "titleModal",
     "cloudModal"
   ]);
+
+  let photoActionDayId = null;
+
+  function openPhotoActionModal(dayId) {
+    photoActionDayId = dayId;
+    const titleEl = document.getElementById("photoActionModalTitle");
+    if (titleEl) titleEl.textContent = `Day ${dayId} 封面照片`;
+    openModal("photoActionModal");
+  }
 
   function openModal(id) {
     if (shareView.active && READONLY_BLOCKED_MODALS.has(id)) {
@@ -7802,6 +7816,24 @@
     bindLongPress(document.getElementById("dayBanner"), ".day-banner-title", () =>
       openEditDayModal(getActiveDay().id)
     );
+    bindLongPress(document.getElementById("dayBanner"), ".day-banner-photo", () => {
+      if (!shareView.active) openPhotoActionModal(getActiveDay().id);
+    });
+    document.getElementById("photoReplaceBtn").addEventListener("click", () => {
+      const targetId = photoActionDayId || activeDayId;
+      closeModal("photoActionModal");
+      if (shareView.active) return;
+      const input = document.getElementById("dayPhotoInput");
+      input.dataset.dayId = String(targetId);
+      input.value = "";
+      input.click();
+    });
+    document.getElementById("photoDeleteBtn").addEventListener("click", () => {
+      const targetId = photoActionDayId || activeDayId;
+      closeModal("photoActionModal");
+      if (shareView.active) return;
+      removeDayPhoto(targetId);
+    });
     bindLongPress(document.querySelector(".brand"), ".brand", () => openTitleModal({ kind: "brand" }));
     bindLongPress(
       document.getElementById("flightCard"),
