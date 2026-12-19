@@ -78,6 +78,9 @@
   /* Display text (day and stop titles, times, amounts). Was Noto Serif TC; now the
      gothic Noto Sans TC, which reads better at these sizes. The name is kept so
      every rule that uses it follows. */
+  /* Big titles: the same 粉圓 (Huninn) face as the hero 東京 title. Single
+     weight, so titles stay at 400 instead of a faked bold. */
+  --font-display: "Huninn", "PingFang TC", "Noto Sans TC", "Hiragino Sans", sans-serif;
   --font-serif: "Noto Sans TC", "PingFang TC", "Hiragino Sans", "Noto Sans JP",
     "Microsoft JhengHei", sans-serif;
 }
@@ -10225,3 +10228,58 @@ body[data-view="budget"] .navbar.is-scrolled {
   margin: 0 4px 0 2px;
   vertical-align: -0.2em;
 }
+
+/* ==========================================================================
+   Big titles share the hero's 粉圓 face; no red lines anywhere
+   ========================================================================== */
+
+.hero-title,
+.section-title,
+main > section.section .section-title,
+.budget-app-bar .section-title,
+.day-banner-title,
+#itinerary .day-banner-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+}
+
+/* Decorative red rule before section kickers and the hero date: gone */
+.section-kicker::before,
+.hero-eyebrow::before {
+  content: none;
+  display: none;
+}
+
+/* Lines that carry meaning stay, in ink instead of vermilion */
+.tl-item.is-complete:not(:last-child)::after,
+.progress-fill,
+.checklist-meter-fill {
+  background: var(--text-primary);
+}
+
+.timeline-item.is-selected {
+  box-shadow: inset 2px 0 0 var(--text-primary);
+}
+
+.lt-cat.is-on {
+  box-shadow: inset 0 0 0 1px var(--text-primary);
+}
+
+/* Default vehicle stripe (buses, planes, unnamed lines): quiet ink, not red.
+   Trains on a known line keep their real line colour. */
+.v-stripe {
+  stroke: var(--text-tertiary);
+}
+
+@media (hover: hover) {
+  .stop-addr:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+@media (max-width: 768px) {
+  .tab-item.is-active::before {
+    background: var(--text-primary);
+  }
+}
+
