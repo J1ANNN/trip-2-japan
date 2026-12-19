@@ -726,25 +726,119 @@
   function renderHotels() {
     const hotels = state.meta.hotels || [];
     const nights = hotels.reduce((sum, h) => sum + (Number(h.nights) || 0), 0);
-    document.getElementById("hotelKicker").textContent =
-      `下榻住宿（${hotels.length} 間${nights ? `・共 ${nights} 晚` : ""}）`;
-    document.getElementById("hotelList").innerHTML = hotels
-      .map((h) => {
-        const when = [h.when, Number(h.nights) ? `${Number(h.nights)} 晚` : ""].filter(Boolean).join(" · ");
-        const sub = [h.address, h.note].filter(Boolean).join(" · ");
-        const query = h.mapQuery || [h.name, h.address].filter(Boolean).join(" ");
-        const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(query)}`;
-        return `
-          <div class="hotel-row">
-            <div class="hotel-info">
-              ${when ? `<span class="hotel-when tabular">${escapeHtml(when)}</span>` : ""}
-              <p class="hotel-name">${escapeHtml(h.name || "未命名住宿")}</p>
-              ${sub ? `<p class="hotel-sub">${escapeHtml(sub)}</p>` : ""}
-            </div>
-            <a class="stop-map-link hotel-nav" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="導航到 ${escapeHtml(h.name || "住宿")}">${PLANE_SVG}</a>
-          </div>`;
+    document.getElementById("hotelKicker").textContent = hotels.length
+      ? `下榻住宿（${hotels.length} 間${nights ? `・共 ${nights} 晚` : ""}）`
+      : "下榻住宿";
+    document.getElementById("hotelList").innerHTML = hotels.length
+      ? hotels
+          .map((h) => {
+            const when = [h.when, Number(h.nights) ? `${Number(h.nights)} 晚` : ""].filter(Boolean).join(" · ");
+            const sub = [h.address, h.note].filter(Boolean).join(" · ");
+            const query = h.mapQuery || [h.name, h.address].filter(Boolean).join(" ");
+            const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(query)}`;
+            return `
+              <div class="hotel-row">
+                <div class="hotel-info">
+                  ${when ? `<span class="hotel-when tabular">${escapeHtml(when)}</span>` : ""}
+                  <p class="hotel-name">${escapeHtml(h.name || "未命名住宿")}</p>
+                  ${sub ? `<p class="hotel-sub">${escapeHtml(sub)}</p>` : ""}
+                </div>
+                <a class="stop-map-link hotel-nav" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="導航到 ${escapeHtml(h.name || "住宿")}">${PLANE_SVG}</a>
+              </div>`;
+          })
+          .join("")
+      : `<p class="logistics-detail">尚未填寫住宿，可點「編輯旅程」新增。</p>`;
+  }
+
+  // ---------- Date & Day Helpers ----------
+
+  const WEEKDAY_ZH = ["日", "一", "二", "三", "四", "五", "六"];
+
+  function getTripYear() {
+    const m = /(\d{4})/.exec(String((state && state.meta && state.meta.dateRange) || ""));
+    return m ? Number(m[1]) : new Date().getFullYear();
+  }
+
+  function parseIsoDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || "").trim());
+    if (!m) return null;
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  }
+
+  function formatDateToIso(d) {
+    if (!(d instanceof Date) || Number.isNaN(d.getTime())) return "";
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function formatIsoToDayLabel(iso) {
+    const d = parseIsoDate(iso);
+    if (!d) return "";
+    return `${d.getMonth() + 1}/${d.getDate()} (${WEEKDAY_ZH[d.getDay()]})`;
+  }
+
+  function shiftIsoDate(iso, deltaDays) {
+    const d = parseIsoDate(iso);
+    if (!d) return "";
+    d.setDate(d.getDate() + deltaDays);
+    return formatDateToIso(d);
+  }
+
+  function diffIsoDays(fromIso, toIso) {
+    const a = parseIsoDate(fromIso);
+    const b = parseIsoDate(toIso);
+    if (!a || !b) return null;
+    return Math.round((b - a) / 86400000);
+  }
+
+  // Sync state.meta.dateRange from the first and last dated days.
+  function syncDateRangeFromDays(preferredYear) {
+    const year = Number(preferredYear) || getTripYear();
+    const dated = state.days
+      .map((day) => {
+        const m = /^(\d{1,2})\s*\/\s*(\d{1,2})/.exec(String(day.date || ""));
+        return m ? { month: Number(m[1]), day: Number(m[2]) } : null;
       })
-      .join("");
+      .filter(Boolean);
+    if (!dated.length) return;
+    const first = new Date(year, dated[0].month - 1, dated[0].day);
+    const lastPart = dated[dated.length - 1];
+    const last = new Date(year, lastPart.month - 1, lastPart.day);
+    if (last < first) last.setFullYear(year + 1);
+    const pad = (n) => String(n).padStart(2, "0");
+    const firstStr = `${first.getFullYear()} / ${pad(first.getMonth() + 1)} / ${pad(first.getDate())} (${WEEKDAY_ZH[first.getDay()]})`;
+    if (dated.length === 1 || first.getTime() === last.getTime()) {
+      state.meta.dateRange = firstStr;
+    } else {
+      const lastYearPrefix = last.getFullYear() !== first.getFullYear() ? `${last.getFullYear()} / ` : "";
+      const lastStr = `${lastYearPrefix}${pad(last.getMonth() + 1)} / ${pad(last.getDate())} (${WEEKDAY_ZH[last.getDay()]})`;
+      state.meta.dateRange = `${firstStr} — ${lastStr}`;
+    }
+  }
+
+  // Renumber day.id sequentially (1..N) and keep customPhotos paired with their day.
+  function renumberDaysAndPhotos() {
+    const oldPhotos = { ...customPhotos };
+    const nextPhotos = {};
+    state.days.forEach((day, idx) => {
+      const oldId = String(day.id);
+      const newId = idx + 1;
+      day.id = newId;
+      if (oldPhotos[oldId]) nextPhotos[String(newId)] = oldPhotos[oldId];
+    });
+    const push = !shareView.active && window.TripCloud && typeof window.TripCloud.pushPhoto === "function"
+      ? window.TripCloud.pushPhoto
+      : null;
+    const allKeys = new Set([...Object.keys(oldPhotos), ...Object.keys(nextPhotos)]);
+    allKeys.forEach((k) => {
+      const nextVal = nextPhotos[k] || null;
+      if ((oldPhotos[k] || null) !== nextVal) {
+        storeCustomPhoto(k, nextVal);
+        if (push) push(k, nextVal);
+      }
+    });
   }
 
   function renderOverview() {
@@ -756,9 +850,35 @@
     document.getElementById("heroSubtitle").textContent = meta.subtitle;
     document.getElementById("heroTravelers").textContent = meta.travelers;
 
-    document.getElementById("flightOutbound").textContent = meta.flight.outbound;
-    document.getElementById("flightInbound").textContent = meta.flight.inbound;
-    document.getElementById("flightNote").textContent = meta.flight.note;
+    const dayCount = state.days.length;
+    const heroTripDaysEl = document.getElementById("heroTripDays");
+    if (heroTripDaysEl) {
+      heroTripDaysEl.textContent = dayCount > 1 ? `${dayCount} 天 ${dayCount - 1} 夜` : `${dayCount} 天`;
+    }
+    const overviewDaysKickerEl = document.getElementById("overviewDaysKicker");
+    if (overviewDaysKickerEl) {
+      overviewDaysKickerEl.textContent = `${dayCount} 日行程`;
+    }
+    const quickItinSubEl = document.getElementById("quickItinSub");
+    if (quickItinSubEl) {
+      const stripWeekday = (s) => String(s || "").replace(/\s*[（(][^)）]*[)）]/, "").trim();
+      const d0 = state.days[0] ? stripWeekday(state.days[0].date) : "";
+      const dLast = state.days.length > 1 ? stripWeekday(state.days[state.days.length - 1].date) : "";
+      quickItinSubEl.textContent = d0 && dLast ? `${d0}–${dLast} 路線` : d0 ? `${d0} 路線` : `${dayCount} 日路線`;
+    }
+
+    const outbound = (meta.flight && meta.flight.outbound) || "";
+    const inbound = (meta.flight && meta.flight.inbound) || "";
+    const flightNote = (meta.flight && meta.flight.note) || "";
+    const outEl = document.getElementById("flightOutbound");
+    const inEl = document.getElementById("flightInbound");
+    const noteEl = document.getElementById("flightNote");
+    outEl.textContent = outbound || (inbound ? "" : "尚未填寫航班");
+    outEl.hidden = !outEl.textContent;
+    inEl.textContent = inbound;
+    inEl.hidden = !inbound;
+    noteEl.textContent = flightNote || (!outbound && !inbound ? "可點右側「編輯旅程」輸入去回程班機。" : "");
+    noteEl.hidden = !noteEl.textContent;
 
     renderHotels();
 
@@ -807,7 +927,7 @@
   function renderDayStrip() {
     const strip = document.getElementById("dayStrip");
     const todayId = getTodayTripDayId();
-    strip.innerHTML = state.days
+    const dayPills = state.days
       .map((day) => {
         const isActive = day.id === activeDayId;
         const isToday = day.id === todayId;
@@ -831,6 +951,15 @@
         `;
       })
       .join("");
+    const addBtn = `
+      <button class="day-add-btn" type="button" data-action="add-day" aria-label="新增一天" title="新增一天">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+      </button>
+    `;
+    strip.innerHTML = dayPills + addBtn;
   }
 
   // Centre the active day inside the strip without moving the page itself.
@@ -877,7 +1006,7 @@
     // The day's estimate sits on the right, just above the divider line
     const costHtml =
       dayCost > 0
-        ? `<span class="day-fact day-cost">預估 <strong class="tabular">${formatJpy(dayCost)}</strong> <span class="day-fact-sub tabular">約 ${formatTwd(dayCost)}</span></span>`
+        ? `<span class="day-fact day-cost">預估 <strong class="tabular">${formatJpy(dayCost)}</strong> <span class="day-fact-sub tabular">${formatTwd(dayCost)}</span></span>`
         : "";
 
     const filtered = isItinFiltered();
@@ -890,7 +1019,21 @@
             <span class="tabular">${metaHtml}</span>
             ${isToday ? `<span class="day-today-badge">今天</span>` : ""}
           </div>
-          <h3 class="day-banner-title" title="長按編輯標題">${escapeHtml(day.title)}</h3>
+          <div class="day-banner-title-row">
+            <h3 class="day-banner-title" title="長按或點右側編輯這一天">${escapeHtml(day.title)}</h3>
+            <button
+              type="button"
+              class="day-edit-btn"
+              data-action="edit-day"
+              aria-label="編輯 Day ${day.id}"
+              title="編輯這一天（日期、標題、順序、刪除）"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9"></path>
+                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+              </svg>
+            </button>
+          </div>
           <div id="dayNext" class="day-next-slot" hidden></div>
           ${
             tips.length
@@ -2162,7 +2305,7 @@
     twdInput.value = twd;
     document.getElementById("taxStatusLabel").textContent = taxFree ? "含稅輸入（已扣 10% 稅）" : "含稅原價";
     document.getElementById("effectiveJpyHint").textContent = taxFree
-      ? `退稅後約 ${formatJpy(effectiveJpy)}`
+      ? `退稅後 ${formatJpy(effectiveJpy)}`
       : "";
     updateConverterPeek();
   }
@@ -2179,7 +2322,7 @@
 
     jpyInput.value = displayJpy;
     document.getElementById("effectiveJpyHint").textContent = taxFree
-      ? `退稅後約 ${formatJpy(baseJpy)}`
+      ? `退稅後 ${formatJpy(baseJpy)}`
       : "";
     updateConverterPeek();
   }
@@ -2194,7 +2337,7 @@
     document.getElementById("exchangeRateInput").value = state.meta.exchangeRate;
     document.getElementById("budgetTotalJpy").textContent = formatJpy(grandTotalJpy);
     document.getElementById("budgetCapText").textContent = `上限 ${formatJpy(cap)}`;
-    document.getElementById("budgetTotalTwd").textContent = `約 ${formatTwd(grandTotalJpy)}（固定支出 ${formatJpy(fixedJpy)} ＋ 行程預估 ${formatJpy(itineraryJpy)}）`;
+    document.getElementById("budgetTotalTwd").textContent = `${formatTwd(grandTotalJpy)}（固定支出 ${formatJpy(fixedJpy)} ＋ 行程預估 ${formatJpy(itineraryJpy)}）`;
 
     const bar = document.getElementById("budgetProgressBar");
     bar.style.width = `${ratio}%`;
@@ -2212,7 +2355,7 @@
     const itineraryRow = `
       <button class="expense-row expense-row-btn" type="button" data-action="go-itinerary">
         <span class="expense-info">
-          <span class="expense-name">8 日行程景點與餐飲預估</span>
+          <span class="expense-name">${state.days.length} 日行程景點與餐飲預估</span>
           <span class="expense-cat">自動加總每日行程 · 點此到每日行程修改各站花費</span>
         </span>
         <span class="expense-amount tabular">
@@ -2539,7 +2682,7 @@
       hint.textContent = `只算在 ${getMemberName([...selection][0])} 身上`;
     } else if (amount > 0) {
       const each = amount / selection.size;
-      hint.textContent = `${selection.size} 人均分，每人約 ${currency === "TWD" ? formatTwdAmount(each) : formatJpy(each)}`;
+      hint.textContent = `${selection.size} 人均分，每人 ${currency === "TWD" ? formatTwdAmount(each) : formatJpy(each)}`;
     } else {
       hint.textContent = `${selection.size} 人均分`;
     }
@@ -3641,7 +3784,7 @@
         <div class="day-budget-side">
           ${
             cap > 0
-              ? `<p class="day-budget-summary tabular">${over ? `<strong class="is-over">已用 ${pct}%</strong>` : `<strong>已用 ${pct}%</strong>`} · 約 ${formatOther(total)}${basisNote}</p>`
+              ? `<p class="day-budget-summary tabular">${over ? `<strong class="is-over">已用 ${pct}%</strong>` : `<strong>已用 ${pct}%</strong>`} · ${formatOther(total)}${basisNote}</p>`
               : basisNote // the ring already says 未設預算; only the non-default basis needs a word
                 ? `<p class="day-budget-empty">${basisNote.replace(/^ · /, "")}</p>`
                 : ""
@@ -3706,7 +3849,7 @@
           <div class="ring-center tabular">
             <span class="ring-center-label">全員總花費</span>
             <span class="ring-center-value">${formatMain(total)}</span>
-            <span class="ring-center-cap">約 ${formatOther(total)}</span>
+            <span class="ring-center-cap">${formatOther(total)}</span>
             ${days.size ? `<span class="ring-center-note is-muted">日均 ${formatMain(total / days.size)}</span>` : ""}
           </div>
         </div>
@@ -5487,12 +5630,21 @@
     return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(fromGmaps)}&destination=${encodeURIComponent(toGmaps)}&travelmode=transit`;
   }
 
-  // "1/8 (五)" → "2027-01-08", using the trip's year from the date range.
+  // "1/8 (五)" → "2027-01-08", using the trip's year (and handling New Year rollover).
   function dayIsoDate(day) {
     const m = /(\d{1,2})\s*\/\s*(\d{1,2})/.exec(String((day && day.date) || ""));
-    const y = /(\d{4})/.exec(String(state.meta.dateRange || ""));
-    if (!m || !y) return "";
-    return `${y[1]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+    if (!m) return "";
+    let year = getTripYear();
+    const month = Number(m[1]);
+    const dayNum = Number(m[2]);
+    const first = state.days && state.days[0];
+    if (first && first !== day) {
+      const fm = /(\d{1,2})\s*\/\s*(\d{1,2})/.exec(String(first.date || ""));
+      if (fm && month < Number(fm[1]) && Number(fm[1]) - month >= 6) {
+        year += 1;
+      }
+    }
+    return `${year}-${String(month).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
   }
 
   function openTransitForDay(day) {
@@ -5624,6 +5776,8 @@
 
   const READONLY_BLOCKED_MODALS = new Set([
     "stopModal",
+    "dayModal",
+    "blankTripModal",
     "logisticsModal",
     "ledgerSheet",
     "expenseModal",
@@ -5737,7 +5891,7 @@
 
   function updateStopCostHint() {
     const jpy = Number(document.getElementById("stopCostInput").value) || 0;
-    document.getElementById("stopCostHint").textContent = jpy > 0 ? `約 ${formatTwd(jpy)}` : "";
+    document.getElementById("stopCostHint").textContent = jpy > 0 ? formatTwd(jpy) : "";
   }
 
   function openEditStopModal(stopId) {
@@ -5758,42 +5912,146 @@
     openModal("stopModal");
   }
 
+  function suggestDateForPosition(position) {
+    const first = state.days[0];
+    const last = state.days[state.days.length - 1];
+    const active = getActiveDay();
+    if (position === "start") {
+      const iso = dayIsoDate(first);
+      return iso ? shiftIsoDate(iso, -1) : todayIso();
+    }
+    if (position === "before") {
+      const iso = dayIsoDate(active);
+      return iso ? shiftIsoDate(iso, -1) : todayIso();
+    }
+    if (position === "after") {
+      const iso = dayIsoDate(active);
+      return iso ? shiftIsoDate(iso, 1) : todayIso();
+    }
+    const iso = dayIsoDate(last);
+    return iso ? shiftIsoDate(iso, 1) : todayIso();
+  }
+
+  function openAddDayModal(defaultPos = "end") {
+    document.getElementById("dayModalTitle").textContent = "新增一天";
+    document.getElementById("dayEditId").value = "";
+    const posGroup = document.getElementById("dayPositionGroup");
+    const posSelect = document.getElementById("dayPositionSelect");
+    posGroup.hidden = false;
+    const active = getActiveDay();
+    posSelect.innerHTML = `
+      <option value="end">加在最後（成為 Day ${state.days.length + 1}）</option>
+      <option value="start">加在最前面（成為 Day 1）</option>
+      ${active ? `<option value="after">加在 Day ${active.id} 之後</option>` : ""}
+      ${active ? `<option value="before">加在 Day ${active.id} 之前</option>` : ""}
+    `;
+    posSelect.value = defaultPos;
+    const dateInput = document.getElementById("dayDateInput");
+    dateInput.value = suggestDateForPosition(defaultPos);
+    dateInput.dataset.origIso = "";
+    document.getElementById("dayShiftDatesWrap").hidden = true;
+    document.getElementById("dayShiftDates").checked = false;
+    document.getElementById("dayTitleInput").value = "";
+    document.getElementById("dayShortTitleInput").value = "";
+    document.getElementById("dayAreaInput").value = "";
+    document.getElementById("dayTipPhoto").value = "";
+    document.getElementById("dayTipShop").value = "";
+    document.getElementById("dayTipNote").value = "";
+    document.getElementById("dayModalMore").open = false;
+    document.getElementById("dayManageRow").hidden = true;
+    document.getElementById("dayDeleteBtn").hidden = true;
+    document.getElementById("daySubmitBtn").textContent = "新增";
+    openModal("dayModal");
+  }
+
+  function openEditDayModal(dayId) {
+    const idx = state.days.findIndex((d) => d.id === dayId);
+    if (idx < 0) return;
+    const day = state.days[idx];
+    const iso = dayIsoDate(day);
+    document.getElementById("dayModalTitle").textContent = `編輯 Day ${day.id}`;
+    document.getElementById("dayEditId").value = String(day.id);
+    document.getElementById("dayPositionGroup").hidden = true;
+    const dateInput = document.getElementById("dayDateInput");
+    dateInput.value = iso;
+    dateInput.dataset.origIso = iso;
+    const hasLaterDays = idx < state.days.length - 1;
+    document.getElementById("dayShiftDatesWrap").hidden = !hasLaterDays;
+    document.getElementById("dayShiftDates").checked = false;
+    document.getElementById("dayTitleInput").value = day.title || "";
+    document.getElementById("dayShortTitleInput").value = day.shortTitle || "";
+    document.getElementById("dayAreaInput").value = day.area || "";
+    const hl = day.highlights || {};
+    document.getElementById("dayTipPhoto").value = hl.photo || "";
+    document.getElementById("dayTipShop").value = hl.shop || "";
+    document.getElementById("dayTipNote").value = hl.tip || "";
+    document.getElementById("dayModalMore").open = false;
+    const manageRow = document.getElementById("dayManageRow");
+    manageRow.hidden = false;
+    document.getElementById("dayMovePrevBtn").disabled = idx <= 0;
+    document.getElementById("dayMoveNextBtn").disabled = idx >= state.days.length - 1;
+    document.getElementById("dayClearStopsBtn").hidden = !day.stops.length;
+    document.getElementById("dayDeleteBtn").hidden = state.days.length <= 1;
+    document.getElementById("daySubmitBtn").textContent = "儲存";
+    openModal("dayModal");
+  }
+
+  function openBlankTripModal() {
+    document.getElementById("blankTripTitle").value = "";
+    const firstIso = state.days[0] ? dayIsoDate(state.days[0]) : "";
+    document.getElementById("blankTripStart").value = firstIso || todayIso();
+    document.getElementById("blankTripDays").value = "5";
+    openModal("blankTripModal");
+  }
+
+  function hotelFieldHtml(h, i) {
+    return `
+      <fieldset class="meta-hotel" data-hotel-id="${escapeHtml(h.id || `h-${Date.now()}-${i}`)}">
+        <div class="meta-hotel-head">
+          <legend class="form-label">住宿 ${i + 1}</legend>
+          <button type="button" class="btn btn-ghost btn-sm meta-hotel-remove" data-action="remove-hotel">移除</button>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="metaHotelWhen${i}">日期</label>
+            <input id="metaHotelWhen${i}" class="input-field" type="text" data-hotel-field="when" value="${escapeHtml(h.when || "")}" placeholder="1/7–1/10" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="metaHotelNights${i}">晚數</label>
+            <input id="metaHotelNights${i}" class="input-field" type="number" min="0" max="30" inputmode="numeric" data-hotel-field="nights" value="${escapeHtml(String(h.nights ?? ""))}" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="metaHotelName${i}">名稱</label>
+          <input id="metaHotelName${i}" class="input-field" type="text" data-hotel-field="name" value="${escapeHtml(h.name || "")}" placeholder="飯店名稱" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="metaHotelAddress${i}">地址</label>
+          <input id="metaHotelAddress${i}" class="input-field" type="text" data-hotel-field="address" value="${escapeHtml(h.address || "")}" placeholder="選填" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="metaHotelNote${i}">備註</label>
+          <input id="metaHotelNote${i}" class="input-field" type="text" data-hotel-field="note" value="${escapeHtml(h.note || "")}" placeholder="選填" />
+        </div>
+      </fieldset>`;
+  }
+
+  function renumberHotelFieldsets() {
+    document.querySelectorAll("#metaHotelFields .meta-hotel legend").forEach((el, idx) => {
+      el.textContent = `住宿 ${idx + 1}`;
+    });
+  }
+
   function openLogisticsModal() {
     const { meta } = state;
-    document.getElementById("metaDateRange").value = meta.dateRange;
-    document.getElementById("metaTravelers").value = meta.travelers;
-    document.getElementById("metaFlightOutbound").value = meta.flight.outbound;
-    document.getElementById("metaFlightInbound").value = meta.flight.inbound;
-    document.getElementById("metaFlightNote").value = meta.flight.note;
+    document.getElementById("metaTripTitle").value = meta.title || "";
+    document.getElementById("metaDateRange").value = meta.dateRange || "";
+    document.getElementById("metaTravelers").value = meta.travelers || "";
+    document.getElementById("metaFlightOutbound").value = (meta.flight && meta.flight.outbound) || "";
+    document.getElementById("metaFlightInbound").value = (meta.flight && meta.flight.inbound) || "";
+    document.getElementById("metaFlightNote").value = (meta.flight && meta.flight.note) || "";
     document.getElementById("metaHotelFields").innerHTML = (meta.hotels || [])
-      .map(
-        (h, i) => `
-        <fieldset class="meta-hotel" data-hotel-index="${i}">
-          <legend class="form-label">住宿 ${i + 1}</legend>
-          <div class="form-row">
-            <div class="form-group">
-              <label class="form-label" for="metaHotelWhen${i}">日期</label>
-              <input id="metaHotelWhen${i}" class="input-field" type="text" data-hotel-field="when" value="${escapeHtml(h.when || "")}" placeholder="1/6–1/8" />
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="metaHotelNights${i}">晚數</label>
-              <input id="metaHotelNights${i}" class="input-field" type="number" min="0" max="30" inputmode="numeric" data-hotel-field="nights" value="${escapeHtml(String(h.nights ?? ""))}" />
-            </div>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="metaHotelName${i}">名稱</label>
-            <input id="metaHotelName${i}" class="input-field" type="text" data-hotel-field="name" value="${escapeHtml(h.name || "")}" />
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="metaHotelAddress${i}">地址</label>
-            <input id="metaHotelAddress${i}" class="input-field" type="text" data-hotel-field="address" value="${escapeHtml(h.address || "")}" />
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="metaHotelNote${i}">備註</label>
-            <input id="metaHotelNote${i}" class="input-field" type="text" data-hotel-field="note" value="${escapeHtml(h.note || "")}" />
-          </div>
-        </fieldset>`
-      )
+      .map((h, i) => hotelFieldHtml(h, i))
       .join("");
     openModal("logisticsModal");
   }
@@ -5961,7 +6219,11 @@
     // Day Strip Selection
     const dayStripEl = document.getElementById("dayStrip");
     dayStripEl.addEventListener("click", (e) => {
-      const pill = e.target.closest(".day-pill");
+      if (e.target.closest('[data-action="add-day"]')) {
+        if (!shareView.active) openAddDayModal("end");
+        return;
+      }
+      const pill = e.target.closest(".day-pill[data-day-id]");
       if (!pill) return;
       const dayId = Number(pill.dataset.dayId);
       const from = state.days.findIndex((d) => d.id === activeDayId);
@@ -6073,6 +6335,10 @@
       const btn = e.target.closest("[data-action]");
       if (!btn) return;
       const action = btn.dataset.action;
+      if (action === "edit-day") {
+        if (!shareView.active) openEditDayModal(getActiveDay().id);
+        return;
+      }
       if (action === "toggle-day-tools") {
         // Animate in place instead of re-rendering the banner
         itinToolsOpen = !itinToolsOpen;
@@ -6484,7 +6750,7 @@
     const heroTitle = document.getElementById("heroTitle");
     bindLongPress(heroTitle && heroTitle.parentElement, "#heroTitle", () => openTitleModal());
     bindLongPress(document.getElementById("dayBanner"), ".day-banner-title", () =>
-      openTitleModal({ kind: "day", dayId: getActiveDay().id })
+      openEditDayModal(getActiveDay().id)
     );
     bindLongPress(document.querySelector(".brand"), ".brand", () => openTitleModal({ kind: "brand" }));
 
@@ -6513,29 +6779,199 @@
       showToast(target.kind === "brand" ? "已更新 Logo" : "已更新主題");
     });
 
+    // Day Modal (Add / Edit / Reorder / Clear / Delete Day)
+    document.getElementById("dayPositionSelect").addEventListener("change", (e) => {
+      const dateInput = document.getElementById("dayDateInput");
+      dateInput.value = suggestDateForPosition(e.target.value);
+    });
+
+    document.getElementById("dayForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const editId = document.getElementById("dayEditId").value;
+      const dateInput = document.getElementById("dayDateInput");
+      const iso = dateInput.value;
+      const title = document.getElementById("dayTitleInput").value.trim();
+      if (!title) return;
+      const shortTitle = document.getElementById("dayShortTitleInput").value.trim() || title.slice(0, 12);
+      const area = document.getElementById("dayAreaInput").value.trim();
+      const photoTip = document.getElementById("dayTipPhoto").value.trim();
+      const shopTip = document.getElementById("dayTipShop").value.trim();
+      const noteTip = document.getElementById("dayTipNote").value.trim();
+      const highlights = {};
+      if (photoTip) highlights.photo = photoTip;
+      if (shopTip) highlights.shop = shopTip;
+      if (noteTip) highlights.tip = noteTip;
+      const pickedYear = iso ? Number(iso.slice(0, 4)) : undefined;
+
+      if (!editId) {
+        const pos = document.getElementById("dayPositionSelect").value;
+        const newDay = {
+          id: 0,
+          date: iso ? formatIsoToDayLabel(iso) : "",
+          shortTitle,
+          title,
+          area,
+          summary: "",
+          highlights,
+          photo: "",
+          stops: []
+        };
+        const activeIdx = state.days.findIndex((d) => d.id === activeDayId);
+        if (pos === "start") {
+          state.days.unshift(newDay);
+        } else if (pos === "before" && activeIdx >= 0) {
+          state.days.splice(activeIdx, 0, newDay);
+        } else if (pos === "after" && activeIdx >= 0) {
+          state.days.splice(activeIdx + 1, 0, newDay);
+        } else {
+          state.days.push(newDay);
+        }
+        renumberDaysAndPhotos();
+        activeDayId = newDay.id;
+        syncDateRangeFromDays(pickedYear);
+        saveState();
+        closeModal("dayModal");
+        renderAll();
+        scrollActiveDayPill("smooth");
+        showToast(`已新增 Day ${newDay.id}`);
+        return;
+      }
+
+      const idx = state.days.findIndex((d) => d.id === Number(editId));
+      if (idx < 0) return;
+      const day = state.days[idx];
+      const origIso = dateInput.dataset.origIso || "";
+      const shiftLater = document.getElementById("dayShiftDates").checked;
+
+      // Capture existing ISO dates for later days before changing dateRange/dates
+      const laterIsos = shiftLater && iso
+        ? state.days.slice(idx + 1).map((d) => dayIsoDate(d))
+        : [];
+
+      day.title = title;
+      day.shortTitle = shortTitle;
+      day.area = area;
+      day.highlights = highlights;
+      day.date = iso ? formatIsoToDayLabel(iso) : "";
+
+      if (shiftLater && iso) {
+        const delta = origIso ? diffIsoDays(origIso, iso) : null;
+        laterIsos.forEach((laterIso, offset) => {
+          const targetDay = state.days[idx + 1 + offset];
+          if (!targetDay) return;
+          const nextIso = delta !== null && laterIso
+            ? shiftIsoDate(laterIso, delta)
+            : shiftIsoDate(iso, offset + 1);
+          if (nextIso) targetDay.date = formatIsoToDayLabel(nextIso);
+        });
+      }
+
+      syncDateRangeFromDays(pickedYear);
+      saveState();
+      closeModal("dayModal");
+      renderAll();
+      showToast(shiftLater && iso ? `已更新 Day ${day.id} 並順延後續日期` : `已更新 Day ${day.id}`);
+    });
+
+    function moveEditingDay(delta) {
+      const editId = Number(document.getElementById("dayEditId").value);
+      const idx = state.days.findIndex((d) => d.id === editId);
+      const targetIdx = idx + delta;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= state.days.length) return;
+      const [moved] = state.days.splice(idx, 1);
+      state.days.splice(targetIdx, 0, moved);
+      renumberDaysAndPhotos();
+      activeDayId = moved.id;
+      syncDateRangeFromDays();
+      saveState();
+      renderAll();
+      scrollActiveDayPill("smooth");
+      openEditDayModal(moved.id);
+      showToast(`已移至 Day ${moved.id}`);
+    }
+
+    document.getElementById("dayMovePrevBtn").addEventListener("click", () => moveEditingDay(-1));
+    document.getElementById("dayMoveNextBtn").addEventListener("click", () => moveEditingDay(1));
+
+    document.getElementById("dayClearStopsBtn").addEventListener("click", () => {
+      const editId = Number(document.getElementById("dayEditId").value);
+      const day = state.days.find((d) => d.id === editId);
+      if (!day || !day.stops.length) return;
+      if (!confirm(`確定要清空 Day ${day.id} 的所有景點嗎？（共 ${day.stops.length} 個）`)) return;
+      day.stops = [];
+      saveState();
+      renderAll();
+      document.getElementById("dayClearStopsBtn").hidden = true;
+      showToast(`已清空 Day ${day.id} 景點`);
+    });
+
+    document.getElementById("dayDeleteBtn").addEventListener("click", () => {
+      if (state.days.length <= 1) return;
+      const editId = Number(document.getElementById("dayEditId").value);
+      const idx = state.days.findIndex((d) => d.id === editId);
+      if (idx < 0) return;
+      const day = state.days[idx];
+      const stopNote = day.stops.length ? `，含 ${day.stops.length} 個景點` : "";
+      if (!confirm(`確定刪除 Day ${day.id}（${day.shortTitle || day.title}${stopNote}）嗎？\n後面的天數會自動往前遞補。`)) {
+        return;
+      }
+      state.days.splice(idx, 1);
+      renumberDaysAndPhotos();
+      activeDayId = state.days[Math.min(idx, state.days.length - 1)].id;
+      syncDateRangeFromDays();
+      saveState();
+      closeModal("dayModal");
+      renderAll();
+      scrollActiveDayPill("smooth");
+      showToast("已刪除該天行程");
+    });
+
     // Logistics Modal
     document.getElementById("editLogisticsBtn").addEventListener("click", openLogisticsModal);
+    document.getElementById("addHotelBtn").addEventListener("click", () => {
+      const container = document.getElementById("metaHotelFields");
+      const count = container.querySelectorAll(".meta-hotel").length;
+      container.insertAdjacentHTML("beforeend", hotelFieldHtml({}, count));
+      const added = container.lastElementChild;
+      const nameInput = added && added.querySelector('[data-hotel-field="name"]');
+      if (nameInput) nameInput.focus();
+    });
+    document.getElementById("metaHotelFields").addEventListener("click", (e) => {
+      const btn = e.target.closest('[data-action="remove-hotel"]');
+      if (!btn) return;
+      const fs = btn.closest(".meta-hotel");
+      if (fs) fs.remove();
+      renumberHotelFieldsets();
+    });
     document.getElementById("logisticsForm").addEventListener("submit", (e) => {
       e.preventDefault();
+      const nextTitle = document.getElementById("metaTripTitle").value.trim();
+      if (nextTitle) state.meta.title = nextTitle;
       state.meta.dateRange = document.getElementById("metaDateRange").value.trim();
       state.meta.travelers = document.getElementById("metaTravelers").value.trim();
+      if (!state.meta.flight) state.meta.flight = {};
       state.meta.flight.outbound = document.getElementById("metaFlightOutbound").value.trim();
       state.meta.flight.inbound = document.getElementById("metaFlightInbound").value.trim();
       state.meta.flight.note = document.getElementById("metaFlightNote").value.trim();
-      document.querySelectorAll("#metaHotelFields .meta-hotel").forEach((fs) => {
-        const hotel = state.meta.hotels[Number(fs.dataset.hotelIndex)];
-        if (!hotel) return;
+      const existingById = new Map((state.meta.hotels || []).map((h) => [String(h.id), h]));
+      const nextHotels = [];
+      document.querySelectorAll("#metaHotelFields .meta-hotel").forEach((fs, idx) => {
         const read = (key) => fs.querySelector(`[data-hotel-field="${key}"]`).value.trim();
+        const when = read("when");
+        const nights = Number(read("nights")) || 0;
         const name = read("name");
         const address = read("address");
-        // A new name or address means the old map search no longer fits
-        if (name !== hotel.name || address !== hotel.address) hotel.mapQuery = [name, address].filter(Boolean).join(" ");
-        hotel.when = read("when");
-        hotel.nights = Number(read("nights")) || 0;
-        hotel.name = name;
-        hotel.address = address;
-        hotel.note = read("note");
+        const note = read("note");
+        if (!name && !address && !when && !note) return;
+        const id = fs.dataset.hotelId || `h-${Date.now()}-${idx}`;
+        const prev = existingById.get(String(id));
+        const mapQuery =
+          prev && prev.name === name && prev.address === address && prev.mapQuery
+            ? prev.mapQuery
+            : [name, address].filter(Boolean).join(" ");
+        nextHotels.push({ id, when, nights, name, address, note, mapQuery });
       });
+      state.meta.hotels = nextHotels;
 
       saveState();
       closeModal("logisticsModal");
@@ -7149,8 +7585,8 @@
       if (!url || typeof navigator.share !== "function") return;
       navigator
         .share({
-          title: state.meta.title || "東京、八日間。",
-          text: "分享我的東京 8 日自由行行程給你（免登入即可瀏覽）",
+          title: state.meta.title || "旅程指南",
+          text: `分享我的 ${state.days.length} 日自由行行程給你（免登入即可瀏覽）`,
           url
         })
         .catch(() => {});
@@ -7236,11 +7672,12 @@
     });
 
     // Restore the copy kept on this device before data was replaced
-    // (cloud conflict, shared copy, or 重設為預設行程).
+    // (cloud conflict, shared copy, blank trip, or 重設為預設行程).
     const BACKUP_REASONS = {
       "replaced-by-cloud": "載入雲端資料前",
       "cloud-overwritten": "雲端被這台裝置覆蓋前的雲端資料",
       "replaced-by-shared-copy": "另存分享行程前",
+      "before-blank": "建立空白行程前",
       "before-reset": "重設為預設行程前",
       "before-restore": "上次還原備份前"
     };
@@ -7325,6 +7762,53 @@
       refreshRestoreBtn();
       closeModal("backupModal");
       showToast("已還原備份");
+    });
+
+    document.getElementById("blankTripBtn").addEventListener("click", () => {
+      if (shareView.active) return;
+      openBlankTripModal();
+    });
+
+    document.getElementById("blankTripForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const title = document.getElementById("blankTripTitle").value.trim();
+      const startIso = document.getElementById("blankTripStart").value;
+      const count = Math.min(30, Math.max(1, Number(document.getElementById("blankTripDays").value) || 1));
+      if (!title || !startIso) return;
+
+      writeLocalBackup("before-blank");
+      refreshRestoreBtn();
+
+      const days = Array.from({ length: count }, (_, i) => {
+        const iso = shiftIsoDate(startIso, i);
+        return {
+          id: i + 1,
+          date: formatIsoToDayLabel(iso),
+          shortTitle: `Day ${i + 1}`,
+          title: `第 ${i + 1} 天`,
+          area: "",
+          summary: "",
+          highlights: {},
+          photo: "",
+          stops: []
+        };
+      });
+
+      state.days = days;
+      state.meta.title = title;
+      state.meta.brand = title.replace(/[。.]$/, "").slice(0, 16) || DEFAULT_BRAND;
+      state.meta.travelers = "";
+      state.meta.flight = { outbound: "", inbound: "", note: "" };
+      state.meta.hotels = [];
+      state.meta.hotelDeparturesAdded = true;
+      syncDateRangeFromDays(Number(startIso.slice(0, 4)));
+      restoreBackupPhotos({});
+      activeDayId = 1;
+      saveState();
+      closeModal("blankTripModal");
+      renderAll();
+      navigateTo("itinerary", { force: true, freshScroll: true });
+      showToast(`已建立 ${count} 日空白行程`);
     });
 
     document.getElementById("resetDataBtn").addEventListener("click", () => {
