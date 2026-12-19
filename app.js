@@ -3343,7 +3343,7 @@
     "- title：店名，簡短即可，保留原文（例如「一蘭 新宿店」「ローソン」）\n" +
     "- total：實際支付的總金額（含稅合計）。日本收據看「合計」「お買上計」「税込」，不要用小計、「お預り」（付了多少）或「お釣り」（找零）\n" +
     "- currency：JPY 或 TWD\n" +
-    "- date：YYYY-MM-DD，讀不到就給空字串\n" +
+    "- date：YYYY-MM-DD 的西元日期，讀不到就給空字串。台灣發票常用民國年（例如「115年12月19日」「115/12/19」），民國年加 1911 就是西元年（115 → 2026）；發票上方的「115年11-12月」是開立期別，不是消費日期，要用實際的開立日期\n" +
     `- category：從 ${LEDGER_CATEGORIES.join("、")} 選最符合的一個（便利商店、超市買吃的算餐飲；藥妝、伴手禮算購物）\n` +
     "- items：最多 5 個主要品項名稱\n" +
     "如果照片不是收據，total 給 0。";
@@ -3425,6 +3425,11 @@
     if (LEDGER_CATEGORIES.includes(r.category)) {
       form.elements.category.value = r.category;
       renderSheetCats();
+    }
+    // Safety net for a 民國 year the model left unconverted (e.g. "115-12-19")
+    const roc = /^(\d{2,3})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(String(r.date || "").trim());
+    if (roc && Number(roc[1]) < 200) {
+      r.date = `${Number(roc[1]) + 1911}-${roc[2].padStart(2, "0")}-${roc[3].padStart(2, "0")}`;
     }
     if (/^\d{4}-\d{2}-\d{2}$/.test(r.date || "") && !Number.isNaN(Date.parse(r.date))) {
       form.elements.date.value = r.date;
