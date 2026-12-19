@@ -10626,3 +10626,18 @@ main > section.section .section-title,
   font-size: 11.5px;
   color: var(--text-tertiary);
 }
+
+/* Day card total: what I actually spent, with the full amount struck through */
+.ledger-day-net {
+  color: var(--text-primary);
+}
+
+.ledger-day-gross {
+  margin-left: 6px;
+  font-size: 0.85em;
+  color: var(--text-tertiary);
+}
+
+.ledger-day-total {
+  white-space: nowrap;
+}

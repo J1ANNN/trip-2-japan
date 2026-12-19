@@ -2896,12 +2896,32 @@
     entriesEl.innerHTML = [...groups.entries()]
       .map(([date, list]) => {
         const dayTotal = list.filter((e) => !isSettle(e)).reduce((sum, e) => sum + entryJpy(e), 0);
+        // What I actually spent this day: what I paid, plus repayments I made, minus repayments I got
+        const meId = getLedgerMembers()[0]?.id;
+        const myNet = Math.max(
+          0,
+          list.reduce((sum, e) => {
+            const v = entryJpy(e);
+            if (isSettle(e)) {
+              if (e.paidBy === meId) return sum + v;
+              if (getSettleTo(e) === meId) return sum - v;
+              return sum;
+            }
+            return e.paidBy === meId ? sum + v : sum;
+          }, 0)
+        );
+        const showNet = Math.round(myNet) !== Math.round(dayTotal);
+        const totalHtml = showNet
+          ? `<span class="ledger-day-net" title="我實際花的（已扣還款）">${formatMain(myNet)}</span><s class="ledger-day-gross">${formatMain(dayTotal)}</s>`
+          : dayTotal > 0
+            ? formatMain(dayTotal)
+            : "";
         const tripDay = getTripDayForDate(date);
         return `
           <div class="ledger-day">
             <button type="button" class="ledger-day-head" data-budget-date="${escapeHtml(date)}" title="看這天的預算與分類">
               <span class="ledger-day-date tabular">${escapeHtml(formatCardDate(date))}${tripDay ? `<span class="ledger-day-tag">DAY ${tripDay.id}</span>` : ""}</span>
-              <span class="ledger-day-total tabular">${dayTotal > 0 ? formatJpy(dayTotal) : ""}</span>
+              <span class="ledger-day-total tabular">${totalHtml}</span>
             </button>
             ${list.map(renderLedgerRow).join("")}
           </div>`;
