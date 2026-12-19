@@ -697,10 +697,20 @@
     const untilStart = Math.round((range.first - today) / DAY_MS);
     const totalDays = Math.round((range.last - range.first) / DAY_MS) + 1;
     let text;
-    if (untilStart >= 1) text = `倒數 ${untilStart} 天`;
-    else if (-untilStart < totalDays) text = `旅程第 ${1 - untilStart} 天`;
-    else text = "旅程已結束";
+    let label;
+    if (untilStart >= 1) {
+      text = `D−${untilStart}`;
+      label = `倒數 ${untilStart} 天`;
+    } else if (-untilStart < totalDays) {
+      const dayNum = 1 - untilStart;
+      text = `D${dayNum}`;
+      label = `旅程第 ${dayNum} 天`;
+    } else {
+      text = "FIN";
+      label = "旅程已結束";
+    }
     el.textContent = text;
+    el.setAttribute("aria-label", label);
     el.hidden = false;
   }
 
