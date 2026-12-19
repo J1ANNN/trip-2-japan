@@ -9856,6 +9856,124 @@ body[data-view="budget"] .navbar.is-scrolled {
   opacity: 0.75;
 }
 
+/* ==========================================================================
+   Companion view: now / next card, one hotel per row, tonight's hotel
+   ========================================================================== */
+
+.now-card {
+  margin: 4px 0 8px;
+  max-width: 560px;
+  padding: 16px 18px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-card);
+}
+
+.now-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.now-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--accent-text);
+}
+
+.now-until {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+.now-title {
+  margin-top: 6px;
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.now-time {
+  margin-right: 10px;
+  color: var(--text-secondary);
+}
+
+.now-how,
+.now-line {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.now-tag {
+  flex-shrink: 0;
+  min-width: 3.4em;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.9;
+  color: var(--text-tertiary);
+}
+
+.now-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.day-stay {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.day-stay-label {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-tertiary);
+}
+
+/* Shared view: hide what is only meaningful to the trip's owner */
+body.is-share-view #metricProgressItem,
+body.is-share-view #metricChecklistItem,
+body.is-share-view .stop-cost {
+  display: none !important;
+}
+
+body.is-share-view .hero-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+body.is-share-no-budget .hero-metrics {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+body.is-share-view .metric-item {
+  border-bottom: none;
+}
+
+/* A plain shared copy has no ticks; a followed trip has the viewer's own */
+body.is-share-view:not(.is-follow-view) [data-action="toggle-stop"] {
+  display: none !important;
+}
+
+body.is-follow-view [data-action="toggle-stop"],
+body.is-follow-view [data-action="toggle-check"] {
+  cursor: pointer;
 
 /* ==========================================================================
    Itinerary — minimal stop card: quiet text actions, no button chrome.

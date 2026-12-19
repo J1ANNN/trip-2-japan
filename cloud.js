@@ -712,9 +712,14 @@ async function main() {
       snap = await fs.getDoc(ref);
     }
     if (!snap || !snap.exists()) return null;
+    return shareData(shareId, snap);
+  }
+
+  function shareData(shareId, snap) {
     const updated = snap.get("updatedAt");
     return {
       shareId,
+      ownerUid: snap.get("ownerUid") || "",
       ownerName: snap.get("ownerName") || "",
       includeBudget: Boolean(snap.get("includeBudget")),
       stateJson: snap.get("stateJson") || "",
@@ -722,8 +727,87 @@ async function main() {
     };
   }
 
+  // Live copy of a share, so a companion sees the owner's edits without reloading.
+  function watchShare(shareId, onChange) {
+    if (!/^[a-z0-9_-]{6,32}$/i.test(shareId || "")) return () => {};
+    const ref = fs.doc(db, "shares", shareId);
+    return fs.onSnapshot(
+      ref,
+      (snap) => {
+        if (snap.metadata.hasPendingWrites) return;
+        onChange(snap.exists() ? shareData(shareId, snap) : null);
+      },
+      (err) => console.warn("Share listener error:", err)
+    );
+  }
+
+  // ---------- Follow mode: a companion's own ticks on a followed share ----------
+  //   users/{uid}/follows/{shareId}  →  { progressJson, updatedAt, schema }
+  let followUnsub = null;
+  let followRef = null;
+  let followTimer = null;
+  let followPending = null;
+
+  function stopFollow() {
+    if (followUnsub) followUnsub();
+    followUnsub = null;
+    clearTimeout(followTimer);
+    if (followPending && followRef) writeFollow();
+    followRef = null;
+    followTimer = null;
+    followPending = null;
+  }
+
+  function writeFollow() {
+    if (!followRef || !followPending) return;
+    const progressJson = JSON.stringify(followPending);
+    followPending = null;
+    fs.setDoc(followRef, { progressJson, updatedAt: fs.serverTimestamp(), schema: 1 }).catch((err) => {
+      console.warn("Saving ticks failed:", err);
+    });
+  }
+
+  function pushFollow(shareId, progress) {
+    const user = auth.currentUser;
+    if (!user || !followRef || followRef.id !== shareId) return;
+    followPending = progress;
+    clearTimeout(followTimer);
+    followTimer = setTimeout(() => {
+      followTimer = null;
+      writeFollow();
+    }, PUSH_DELAY_MS);
+  }
+
+  function listenFollow(user, shareId) {
+    stopFollow();
+    if (!user || !/^[a-z0-9_-]{6,32}$/i.test(shareId || "")) return;
+    followRef = fs.doc(db, "users", user.uid, "follows", shareId);
+    const ref = followRef;
+    followUnsub = fs.onSnapshot(
+      ref,
+      { includeMetadataChanges: true },
+      (snap) => {
+        if (ref !== followRef || snap.metadata.hasPendingWrites || followTimer) return;
+        let progress = null;
+        if (snap.exists()) {
+          try {
+            progress = JSON.parse(snap.get("progressJson") || "null");
+          } catch {
+            progress = null;
+          }
+        }
+        // A cached "no doc yet" is not an answer; wait for the server before merging.
+        if (!snap.exists() && snap.metadata.fromCache) return;
+        tripApp.applyFollowProgress(progress);
+      },
+      (err) => console.warn("Follow listener error:", err)
+    );
+  }
+
   function resumePersonalSync() {
     if (tripApp.isShareView && tripApp.isShareView()) return;
+    stopFollow();
+    if (tripApp.onFollowAuth) tripApp.onFollowAuth(null);
     const user = auth.currentUser;
     if (!user) {
       setStatus("signed-out", { user: null, lastSyncedAt: null });
@@ -750,6 +834,9 @@ async function main() {
     publishShare,
     revokeShare,
     loadShare,
+    watchShare,
+    pushFollow,
+    stopFollow,
     resumePersonalSync,
     isSignedIn: () => Boolean(auth.currentUser)
   };
@@ -784,6 +871,9 @@ async function main() {
 
   authMod.onAuthStateChanged(auth, (user) => {
     stopListening();
+    stopFollow();
+    const followId = tripApp.getFollowShareId ? tripApp.getFollowShareId() : "";
+    if (followId && tripApp.onFollowAuth) tripApp.onFollowAuth(user ? pickUser(user) : null);
     if (!user) {
       setStatus("signed-out", { user: null, lastSyncedAt: null });
       return;
@@ -793,6 +883,8 @@ async function main() {
     // paused so local/cloud personal data is never mixed with the shared trip.
     if (tripApp.isShareView && tripApp.isShareView()) {
       setStatus("signed-out", { user: pickUser(user), lastSyncedAt: meta.uid === user.uid && meta.at ? meta.at : null });
+      // Following someone's trip: sync only this viewer's own ticks for it.
+      if (followId) listenFollow(user, followId);
       return;
     }
     setStatus("connecting", {
