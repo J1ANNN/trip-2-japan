@@ -7626,6 +7626,11 @@ body:not([data-view="itinerary"]) #openAddStopNavBtn {
   display: none;
 }
 
+/* The backup/sync footer belongs to the overview page only */
+body[data-view]:not([data-view="overview"]) .footer {
+  display: none;
+}
+
 /* ---------- Tactile presses on touch screens ---------- */
 @media (hover: none) {
   .btn,
