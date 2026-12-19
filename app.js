@@ -3348,68 +3348,85 @@
     "- items：最多 5 個主要品項名稱\n" +
     "如果照片不是收據，total 給 0。";
 
+  // Models that refused "no thinking" this session: skip that setting for them next time
+  const noThinkingRefused = new Set();
+
   async function readReceiptWithGemini(key, base64, signal) {
-    const body = JSON.stringify({
-      contents: [{ parts: [{ inlineData: { mimeType: "image/jpeg", data: base64 } }, { text: RECEIPT_PROMPT }] }],
-      generationConfig: {
-        temperature: 0,
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: "OBJECT",
-          properties: {
-            title: { type: "STRING" },
-            total: { type: "NUMBER" },
-            currency: { type: "STRING", enum: ["JPY", "TWD"] },
-            date: { type: "STRING" },
-            category: { type: "STRING", enum: LEDGER_CATEGORIES },
-            items: { type: "ARRAY", items: { type: "STRING" } }
-          },
-          required: ["total"]
-        }
+    const baseConfig = {
+      temperature: 0,
+      responseMimeType: "application/json",
+      responseSchema: {
+        type: "OBJECT",
+        properties: {
+          title: { type: "STRING" },
+          total: { type: "NUMBER" },
+          currency: { type: "STRING", enum: ["JPY", "TWD"] },
+          date: { type: "STRING" },
+          category: { type: "STRING", enum: LEDGER_CATEGORIES },
+          items: { type: "ARRAY", items: { type: "STRING" } }
+        },
+        required: ["total"]
       }
-    });
+    };
+    const makeBody = (noThinking) =>
+      JSON.stringify({
+        contents: [{ parts: [{ inlineData: { mimeType: "image/jpeg", data: base64 } }, { text: RECEIPT_PROMPT }] }],
+        // Reading a receipt needs no step-by-step reasoning; skipping it saves several seconds
+        generationConfig: noThinking ? { ...baseConfig, thinkingConfig: { thinkingBudget: 0 } } : baseConfig
+      });
+
     let lastError = null;
     for (const model of GEMINI_MODELS) {
-      let res;
-      try {
-        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-          body,
-          signal
-        });
-      } catch (err) {
-        if (err && err.name === "AbortError") throw err;
-        throw new Error("連不上 Google，請檢查網路");
-      }
-      if (res.status === 404) {
-        lastError = new Error("找不到可用的 Gemini 模型");
-        continue;
-      }
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        const msg = (data.error && data.error.message) || "";
-        const err = new Error(
-          res.status === 429
-            ? "免費額度暫時用完了，請稍後再試"
-            : /API key|API_KEY/i.test(msg) || res.status === 401 || res.status === 403
-              ? "API key 無效或沒有權限"
-              : `辨識失敗（${res.status}）`
-        );
-        // Beta: keep Google's own words so a problem can be diagnosed from a screenshot
-        if (msg && res.status !== 429) err.message += `：${msg.slice(0, 120).replace(/[.。]\s*$/, "")}`;
-        err.badKey = /API key|API_KEY/i.test(msg) || res.status === 401;
-        throw err;
-      }
-      const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
-      try {
-        return JSON.parse(text);
-      } catch {
-        throw new Error("看不懂辨識結果，請再拍一次");
+      let noThinking = !noThinkingRefused.has(model);
+      for (;;) {
+        let res;
+        try {
+          res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+            body: makeBody(noThinking),
+            signal
+          });
+        } catch (err) {
+          if (err && err.name === "AbortError") throw err;
+          throw new Error("連不上 Google，請檢查網路");
+        }
+        if (res.status === 404) {
+          lastError = new Error("找不到可用的 Gemini 模型");
+          break; // next model
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = (data.error && data.error.message) || "";
+          // This model doesn't accept "no thinking": send the same request without it
+          if (noThinking && res.status === 400 && /think|unknown name/i.test(msg)) {
+            noThinkingRefused.add(model);
+            noThinking = false;
+            continue;
+          }
+          const err = new Error(
+            res.status === 429
+              ? "免費額度暫時用完了，請稍後再試"
+              : /API key|API_KEY/i.test(msg) || res.status === 401 || res.status === 403
+                ? "API key 無效或沒有權限"
+                : `辨識失敗（${res.status}）`
+          );
+          // Beta: keep Google's own words so a problem can be diagnosed from a screenshot
+          if (msg && res.status !== 429) err.message += `：${msg.slice(0, 120).replace(/[.。]\s*$/, "")}`;
+          err.badKey = /API key|API_KEY/i.test(msg) || res.status === 401;
+          throw err;
+        }
+        const text = data.candidates?.[0]?.content?.parts?.map((p) => (p.thought ? "" : p.text || "")).join("") || "";
+        try {
+          return JSON.parse(text);
+        } catch {
+          throw new Error("看不懂辨識結果，請再拍一次");
+        }
       }
     }
     throw lastError || new Error("辨識失敗");
   }
+
 
   function applyReceiptToSheet(r) {
     const form = document.getElementById("ledgerForm");
