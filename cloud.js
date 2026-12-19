@@ -405,7 +405,54 @@ async function main() {
     );
   }
 
+  // Personal settings (the Gemini API key for 發票辨識) live in their own document,
+  // users/{uid}/private/settings: never in the trip document, share links or backups.
+  let settingsUnsub = null;
+  let settingsUid = null;
+
+  function settingsRef(uid) {
+    return fs.doc(db, "users", uid, "private", "settings");
+  }
+
+  function saveGeminiKey(key) {
+    const uid = settingsUid;
+    if (!uid) return Promise.resolve(false);
+    return fs
+      .setDoc(settingsRef(uid), { geminiKey: key || "", updatedAt: fs.serverTimestamp() }, { merge: true })
+      .then(() => true)
+      .catch((err) => {
+        console.warn("Settings write failed:", err);
+        return false;
+      });
+  }
+
+  function listenSettings(uid) {
+    settingsUid = uid;
+    let first = true;
+    settingsUnsub = fs.onSnapshot(
+      settingsRef(uid),
+      (snap) => {
+        if (uid !== settingsUid || snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
+        const remoteKey = (snap.exists() && snap.get("geminiKey")) || "";
+        if (first) {
+          first = false;
+          const localKey = tripApp.getGeminiKey ? tripApp.getGeminiKey() : "";
+          // A key set on this device before signing in goes up once
+          if (!remoteKey && localKey) {
+            saveGeminiKey(localKey);
+            return;
+          }
+        }
+        if (tripApp.applyRemoteGeminiKey) tripApp.applyRemoteGeminiKey(remoteKey);
+      },
+      (err) => console.warn("Settings listener error:", err)
+    );
+  }
+
   function stopListening() {
+    if (settingsUnsub) settingsUnsub();
+    settingsUnsub = null;
+    settingsUid = null;
     if (photosUnsub) photosUnsub();
     photosUnsub = null;
     photosUid = null;
@@ -530,6 +577,7 @@ async function main() {
     docRef = fs.doc(db, "users", user.uid, "trips", TRIP_DOC_ID);
     const uid = user.uid;
     listenPhotos(uid);
+    listenSettings(uid);
 
     unsubscribe = fs.onSnapshot(
       docRef,
@@ -780,6 +828,8 @@ async function main() {
     signOut,
     push,
     pushPhoto,
+    saveGeminiKey,
+    isSettingsSynced: () => Boolean(settingsUid),
     reconnect,
     publishShare,
     revokeShare,

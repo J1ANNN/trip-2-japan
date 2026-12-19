@@ -7707,16 +7707,21 @@ body:not([data-view="itinerary"]) #openAddStopNavBtn {
 }
 
 .hero-countdown {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-soft);
+  padding: 0;
+  border-radius: 0;
+  background: none;
   color: var(--accent-text);
-  font-size: 11.5px;
-  font-weight: 600;
+  opacity: 0.8;
+  font-size: 13px;
+  font-weight: 500;
   letter-spacing: 0.08em;
+  line-height: 1.2;
+  white-space: nowrap;
   text-transform: none;
+}
+
+.hero-countdown[hidden] {
+  display: none;
 }
 
 .overview-days-hint {
@@ -8017,6 +8022,17 @@ body:not([data-view="itinerary"]) #openAddStopNavBtn {
   text-wrap: balance;
 }
 
+.hero-landmark-group {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.hero-landmark-group .hero-countdown {
+  margin-bottom: 6px;
+}
+
 .hero-landmark {
   flex-shrink: 0;
   width: auto;
@@ -8093,6 +8109,16 @@ body:not([data-view="itinerary"]) #openAddStopNavBtn {
 @media (max-width: 768px) {
   .hero-title-row {
     gap: 8px;
+  }
+
+  .hero-landmark-group {
+    gap: 4px;
+  }
+
+  .hero-landmark-group .hero-countdown {
+    font-size: 12px;
+    letter-spacing: 0.05em;
+    margin-bottom: 4px;
   }
 
   .hero-landmark {
@@ -10350,6 +10376,212 @@ body.is-follow-view [data-action="toggle-check"] {
   vertical-align: -0.2em;
 }
 
+/* 發票辨識 (Beta) */
+.lt-scan-btn {
+  position: relative;
+}
+
+.lt-scan-badge {
+  position: absolute;
+  top: 1px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  color: var(--accent);
+  pointer-events: none;
+}
+
+.lt-scan-btn.is-busy svg {
+  animation: lt-scan-pulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes lt-scan-pulse {
+  from { opacity: 1; }
+  to { opacity: 0.25; }
+}
+
+.lt-scan-setting {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+.lt-scan-link {
+  margin-left: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* 辨識中 overlay */
+.lt-sheet-scroll {
+  position: relative;
+}
+
+.lt-scan-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: lt-scan-in 0.22s var(--ease-apple) both;
+}
+
+.lt-scan-overlay.is-leaving {
+  animation: lt-scan-out 0.26s var(--ease-apple) both;
+}
+
+@keyframes lt-scan-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes lt-scan-out {
+  to { opacity: 0; transform: scale(0.98); }
+}
+
+.lt-scan-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.lt-scan-frame {
+  position: relative;
+  width: 132px;
+  height: 176px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+  box-shadow: var(--shadow-card);
+  animation: lt-scan-float 2.4s ease-in-out infinite;
+}
+
+@keyframes lt-scan-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+.lt-scan-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(0.85);
+}
+
+/* The sweeping light */
+.lt-scan-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 38%;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--accent) 22%, transparent) 70%, var(--accent));
+  border-bottom: 2px solid var(--accent);
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--accent) 45%, transparent);
+  animation: lt-scan-sweep 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+
+@keyframes lt-scan-sweep {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(165%); }
+}
+
+.lt-scan-corner {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border: 0 solid #fff;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.35));
+  animation: lt-scan-blink 1.6s ease-in-out infinite;
+}
+
+.lt-scan-corner.is-tl { top: 8px; left: 8px; border-top-width: 2.5px; border-left-width: 2.5px; border-top-left-radius: 5px; }
+.lt-scan-corner.is-tr { top: 8px; right: 8px; border-top-width: 2.5px; border-right-width: 2.5px; border-top-right-radius: 5px; }
+.lt-scan-corner.is-bl { bottom: 8px; left: 8px; border-bottom-width: 2.5px; border-left-width: 2.5px; border-bottom-left-radius: 5px; }
+.lt-scan-corner.is-br { bottom: 8px; right: 8px; border-bottom-width: 2.5px; border-right-width: 2.5px; border-bottom-right-radius: 5px; }
+
+@keyframes lt-scan-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+/* Done: the light stops and a check pops in */
+.lt-scan-check {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: color-mix(in srgb, var(--green) 70%, transparent);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.2s, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.lt-scan-overlay.is-done .lt-scan-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.lt-scan-overlay.is-done .lt-scan-line,
+.lt-scan-overlay.is-done .lt-scan-corner {
+  opacity: 0;
+  animation: none;
+}
+
+.lt-scan-overlay.is-done .lt-scan-frame {
+  animation: none;
+}
+
+.lt-scan-step {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.lt-scan-time {
+  min-height: 1.2em;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.lt-scan-cancel {
+  margin-top: 6px;
+}
+
+.lt-scan-overlay.is-done .lt-scan-cancel {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lt-scan-line,
+  .lt-scan-frame,
+  .lt-scan-corner {
+    animation: none;
+  }
+  .lt-scan-line {
+    transform: translateY(80%);
+  }
+}
+
 /* ==========================================================================
    Big titles share the hero's 粉圓 face; no red lines anywhere
    ========================================================================== */
@@ -10404,6 +10636,241 @@ main > section.section .section-title,
   }
 }
 
+
+/* 確認發票內容 (receipt review) */
+#receiptReviewModal {
+  z-index: 320;
+}
+
+.rr-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rr-store {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rr-store-zh {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.rr-store-orig {
+  font-size: 12.5px;
+  color: var(--text-tertiary);
+}
+
+.rr-total {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.rr-total-sub {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+}
+
+.rr-meta {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.rr-lang {
+  display: flex;
+  width: 100%;
+  margin: 14px 0 6px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+}
+
+.rr-lang .segmented-btn {
+  flex: 1;
+  min-height: 32px;
+  border: none !important;
+  border-radius: var(--radius-pill);
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-secondary) !important;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.rr-lang .segmented-btn.is-active {
+  background: var(--btn-face) !important;
+  box-shadow: var(--btn-shadow) !important;
+  color: var(--text-primary) !important;
+  font-weight: 600;
+}
+
+.rr-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rr-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.rr-item-name {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.rr-item-main {
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.rr-item-qty {
+  color: var(--text-tertiary);
+}
+
+.rr-item-orig {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.rr-item-price {
+  flex-shrink: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.rr-empty {
+  padding: 14px 0;
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+
+.rr-hint {
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+
+/* Day card total: what I actually spent, with the full amount struck through */
+.ledger-day-net {
+  color: var(--text-primary);
+}
+
+.ledger-day-gross {
+  margin-left: 6px;
+  font-size: 0.85em;
+  color: var(--text-tertiary);
+}
+
+.ledger-day-total {
+  white-space: nowrap;
+}
+
+/* 辨識失敗: keep the reason on screen */
+.lt-scan-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.lt-scan-overlay.is-error .lt-scan-line,
+.lt-scan-overlay.is-error .lt-scan-corner {
+  display: none;
+}
+
+.lt-scan-overlay.is-error .lt-scan-frame {
+  animation: none;
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+
+.lt-scan-overlay.is-error .lt-scan-step {
+  color: var(--red);
+}
+
+.lt-scan-overlay.is-error .lt-scan-time {
+  max-width: 300px;
+  max-height: 120px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 11.5px;
+  line-height: 1.5;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.lt-scan-overlay.is-error .lt-scan-frame {
+  width: 72px;
+  height: 96px;
+  margin-bottom: 4px;
+}
+
+.lt-scan-overlay.is-error .lt-scan-time {
+  max-width: 340px;
+  max-height: 240px;
+  text-align: left;
+}
+
+/* Review: store name with a small edit button */
+.rr-store-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rr-edit-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.rr-edit-btn:hover,
+.rr-edit-btn:focus-visible {
+  color: var(--text-primary);
+  background: var(--bg-subtle);
+}
+
+.rr-store-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  font-size: 16px;
+  font-weight: 600;
+}
 /* ==========================================================================
    Day editing & flexible itinerary controls
    ========================================================================== */
@@ -10579,6 +11046,122 @@ main > section.section .section-title,
 .meta-hotel-add {
   width: 100%;
   margin-top: 4px;
+}
+
+/* Desktop "+ 新增行程" button: keep ink text legible on the raised light face */
+#openAddStopNavBtn {
+  color: var(--text-primary);
+}
+
+@media (hover: hover) {
+  #openAddStopNavBtn:hover {
+    background: var(--btn-face) !important;
+    color: var(--text-primary);
+    box-shadow: var(--btn-shadow-hover);
+    filter: none;
+  }
+}
+
+/* Collapsible point-to-point route planner (<details>) */
+.route-planner {
+  display: block;
+  padding: 0;
+}
+
+.route-planner-summary {
+  display: block;
+  list-style: none;
+  padding: 10px 18px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.18s var(--ease-apple);
+}
+
+.route-planner-summary::-webkit-details-marker,
+.route-planner-summary::marker {
+  display: none;
+  content: "";
+}
+
+.route-planner-summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.route-planner-summary-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.route-planner-peek {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  transition: opacity 0.16s var(--ease-apple);
+}
+
+.route-planner[open] .route-planner-peek {
+  opacity: 0;
+}
+
+.route-planner-chevron {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  transition: transform 0.2s var(--ease-apple), color 0.2s var(--ease-apple);
+}
+
+.route-planner[open] .route-planner-chevron {
+  transform: rotate(180deg);
+  color: var(--text-primary);
+}
+
+.route-planner-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 18px 14px;
+}
+
+.route-planner[open] .route-planner-body {
+  animation: fold-in 0.2s var(--ease-apple);
+}
+
+@media (hover: hover) {
+  .route-planner-summary:hover {
+    background: var(--bg-control);
+  }
+}
+
+@media (min-width: 961px) {
+  #itinerary .day-map-stage {
+    height: clamp(320px, calc(100vh - var(--itin-top, 140px) - 210px), 620px);
+  }
+}
+
+@media (max-width: 768px) {
+  #itinerary .route-planner {
+    grid-column: 1 / -1;
+  }
+
+  #itinerary .route-planner-summary {
+    padding: 10px 14px;
+  }
+
+  #itinerary .route-planner-body {
+    padding: 0 14px 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-planner-chevron,
+  .route-planner[open] .route-planner-body {
+    animation: none;
+    transition: none;
+  }
 }
 
 

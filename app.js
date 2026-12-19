@@ -612,14 +612,14 @@
     showToast("已移除照片");
   }
 
-  function showToast(message) {
+  function showToast(message, duration = 2200) {
     const toast = document.getElementById("toast");
     toast.textContent = message;
     toast.classList.add("is-visible");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
       toast.classList.remove("is-visible");
-    }, 2200);
+    }, duration);
   }
 
   function makeId(prefix) {
@@ -710,8 +710,7 @@
     const untilStart = Math.round((range.first - today) / DAY_MS);
     const totalDays = Math.round((range.last - range.first) / DAY_MS) + 1;
     let text;
-    if (untilStart > 1) text = `還有 ${untilStart} 天出發`;
-    else if (untilStart === 1) text = "明天出發";
+    if (untilStart >= 1) text = `倒數 ${untilStart} 天`;
     else if (-untilStart < totalDays) text = `旅程第 ${1 - untilStart} 天`;
     else text = "旅程已結束";
     el.textContent = text;
@@ -2025,9 +2024,10 @@
     go.href = to ? directionsUrl(from, to, routeMode) : "#";
     go.classList.toggle("is-disabled", Boolean(same) || !to);
     go.setAttribute("aria-disabled", String(Boolean(same) || !to));
-    document.getElementById("routeGoText").textContent = same
-      ? "起點和終點相同"
-      : `導航 ${routeFrom === "here" ? "目前位置" : routeFrom} → ${routeTo}`;
+    const legSummary = `${routeFrom === "here" ? "目前位置" : routeFrom} → ${routeTo}`;
+    document.getElementById("routeGoText").textContent = same ? "起點和終點相同" : `導航 ${legSummary}`;
+    const peekEl = document.getElementById("routePlannerPeek");
+    if (peekEl) peekEl.textContent = same ? "" : legSummary;
     if (to) {
       go.setAttribute(
         "aria-label",
@@ -3256,12 +3256,32 @@
     entriesEl.innerHTML = [...groups.entries()]
       .map(([date, list]) => {
         const dayTotal = list.filter((e) => !isSettle(e)).reduce((sum, e) => sum + entryJpy(e), 0);
+        // What I actually spent this day: what I paid, plus repayments I made, minus repayments I got
+        const meId = getLedgerMembers()[0]?.id;
+        const myNet = Math.max(
+          0,
+          list.reduce((sum, e) => {
+            const v = entryJpy(e);
+            if (isSettle(e)) {
+              if (e.paidBy === meId) return sum + v;
+              if (getSettleTo(e) === meId) return sum - v;
+              return sum;
+            }
+            return e.paidBy === meId ? sum + v : sum;
+          }, 0)
+        );
+        const showNet = Math.round(myNet) !== Math.round(dayTotal);
+        const totalHtml = showNet
+          ? `<span class="ledger-day-net" title="我實際花的（已扣還款）">${formatMain(myNet)}</span><s class="ledger-day-gross">${formatMain(dayTotal)}</s>`
+          : dayTotal > 0
+            ? formatMain(dayTotal)
+            : "";
         const tripDay = getTripDayForDate(date);
         return `
           <div class="ledger-day">
             <button type="button" class="ledger-day-head" data-budget-date="${escapeHtml(date)}" title="看這天的預算與分類">
               <span class="ledger-day-date tabular">${escapeHtml(formatCardDate(date))}${tripDay ? `<span class="ledger-day-tag">DAY ${tripDay.id}</span>` : ""}</span>
-              <span class="ledger-day-total tabular">${dayTotal > 0 ? formatJpy(dayTotal) : ""}</span>
+              <span class="ledger-day-total tabular">${totalHtml}</span>
             </button>
             ${list.map(renderLedgerRow).join("")}
           </div>`;
@@ -3611,6 +3631,620 @@
     const tripDay = getTripDayForDate(date);
     form.querySelector("[data-date-text]").textContent =
       `${date === todayIso() ? "今日 " : ""}${text}${tripDay ? ` · DAY ${tripDay.id}` : ""}`;
+  }
+
+  // ---------- 發票辨識 (Beta): photo of a receipt → Google Gemini → fills the sheet ----------
+  // The API key is kept in localStorage and, when signed in, in the user's own
+  // users/{uid}/private/settings document: never in the trip data, share links or backups.
+  const GEMINI_KEY_STORAGE = "trip2japan_gemini_key_v1";
+  // Tried in order; a model Google has retired (404) falls through to the next one
+  const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash", "gemini-flash-lite-latest"];
+  const GEMINI_LAST_MODEL_KEY = "trip2japan_gemini_model_v1";
+  // A model that has not answered by then is treated as stuck and the next one is tried
+  const GEMINI_TIMEOUT_MS = 20000;
+
+  // Start with the model that last worked on this device
+  function geminiModelOrder() {
+    let last = "";
+    try {
+      last = localStorage.getItem(GEMINI_LAST_MODEL_KEY) || "";
+    } catch {
+      /* ignore */
+    }
+    return GEMINI_MODELS.includes(last) ? [last, ...GEMINI_MODELS.filter((m) => m !== last)] : GEMINI_MODELS;
+  }
+  let scanBusy = false;
+
+  function getGeminiKey() {
+    try {
+      return localStorage.getItem(GEMINI_KEY_STORAGE) || "";
+    } catch {
+      return "";
+    }
+  }
+
+  function isKeySynced() {
+    return Boolean(window.TripCloud && window.TripCloud.isSettingsSynced && window.TripCloud.isSettingsSynced());
+  }
+
+  // fromCloud: the key arrived from another device, so don't send it back up
+  function setGeminiKey(key, { fromCloud = false } = {}) {
+    try {
+      if (key) localStorage.setItem(GEMINI_KEY_STORAGE, key);
+      else localStorage.removeItem(GEMINI_KEY_STORAGE);
+    } catch {
+      /* ignore */
+    }
+    if (!fromCloud && isKeySynced()) window.TripCloud.saveGeminiKey(key);
+    renderScanKeyStatus();
+  }
+
+  function renderScanKeyStatus() {
+    const form = document.getElementById("ledgerForm");
+    if (!form) return;
+    const key = getGeminiKey();
+    form.querySelector("[data-scan-key-status]").textContent = key
+      ? `已設定（…${key.slice(-4)}）${isKeySynced() ? "・已同步到你的雲端" : ""}`
+      : "尚未設定";
+    form.querySelector("[data-scan-key-edit]").textContent = key ? "更換" : "設定 API key";
+    form.querySelector("[data-scan-key-remove]").hidden = !key;
+  }
+
+  function askGeminiKey() {
+    const key = prompt(
+      "發票辨識（Beta）需要 Google Gemini API key（有免費額度）。\n" +
+        "到 aistudio.google.com/apikey 用 Google 帳號免費建立，再貼到下面。\n\n" +
+        "登入 Google 雲端同步時，key 會存在你自己的帳號裡，其他裝置自動帶入；不會出現在分享連結或備份檔。",
+      getGeminiKey()
+    );
+    if (key === null) return false;
+    const trimmed = key.trim();
+    if (trimmed && !/^[\x21-\x7e]{20,}$/.test(trimmed)) {
+      showToast("API key 格式看起來不對");
+      return false;
+    }
+    setGeminiKey(trimmed);
+    if (trimmed) showToast("已儲存 API key");
+    else showToast("沒有輸入 API key");
+    return Boolean(trimmed);
+  }
+
+  // Shrink the photo before upload: faster, and well within the free tier's limits
+  function receiptToJpegBase64(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const max = 1600;
+        const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL("image/jpeg", 0.82).split(",")[1]);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("讀不到這張照片"));
+      };
+      img.src = url;
+    });
+  }
+
+  const RECEIPT_PROMPT =
+    "這是一張收據或發票的照片，多半來自日本，也可能是台灣。請讀出：\n" +
+    "- title：店名，簡短即可，保留原文（例如「一蘭 新宿店」「ローソン」）\n" +
+    "- title_zh：店名的繁體中文（台灣用語）說法，有常見中文名就用常見名（ローソン → LAWSON 羅森、ドン・キホーテ → 唐吉訶德）；本來就是中文就照抄\n" +
+    "- total：實際支付的總金額（含稅合計）。日本收據看「合計」「お買上計」「税込」，不要用小計、「お預り」（付了多少）或「お釣り」（找零）\n" +
+    "- currency：JPY 或 TWD\n" +
+    "- date：YYYY-MM-DD 的西元日期，讀不到就給空字串。台灣發票常用民國年（例如「115年12月19日」「115/12/19」），民國年加 1911 就是西元年（115 → 2026）；發票上方的「115年11-12月」是開立期別，不是消費日期，要用實際的開立日期\n" +
+    `- category：從 ${LEDGER_CATEGORIES.join("、")} 選最符合的一個（便利商店、超市買吃的算餐飲；藥妝、伴手禮算購物）\n` +
+    "- items：收據上每一個品項（最多 30 項，折扣、稅金、小計不算品項）：name 是收據上的原文；zh 是翻成台灣人看得懂的繁體中文（例如 おにぎり 鮭 → 鮭魚飯糰、ポカリスエット → 寶礦力水得），看不出是什麼就依字面翻譯；price 是這一行印的金額（數字，讀不到就 0）；qty 是數量（沒寫就 1）\n" +
+    "如果照片不是收據，total 給 0。\n" +
+    '只回傳一個 JSON 物件，不要其他文字：{"title":"","title_zh":"","total":0,"currency":"JPY","date":"","category":"","items":[{"name":"","zh":"","price":0,"qty":1}]}';
+
+  // Request settings, from fastest to plainest. A model that answers "invalid argument"
+  // to one is asked again with the next; what worked is remembered for this session.
+  const GEMINI_VARIANTS = [
+    { id: "fast", label: "無思考＋固定格式", noThinking: true, schema: true },
+    { id: "schema", label: "固定格式", noThinking: false, schema: true },
+    { id: "plain", label: "純 JSON", noThinking: false, schema: false }
+  ];
+  const geminiVariantFor = new Map(); // model → index of the first variant to try
+
+  async function readReceiptWithGemini(key, base64, signal) {
+    const schema = {
+      type: "OBJECT",
+      properties: {
+        title: { type: "STRING" },
+        title_zh: { type: "STRING" },
+        total: { type: "NUMBER" },
+        currency: { type: "STRING", enum: ["JPY", "TWD"] },
+        date: { type: "STRING" },
+        category: { type: "STRING", enum: LEDGER_CATEGORIES },
+        items: {
+          type: "ARRAY",
+          items: {
+            type: "OBJECT",
+            properties: {
+              name: { type: "STRING" },
+              zh: { type: "STRING" },
+              price: { type: "NUMBER" },
+              qty: { type: "NUMBER" }
+            },
+            required: ["name"]
+          }
+        }
+      },
+      required: ["total"]
+    };
+    const makeBody = (v) => {
+      const generationConfig = { temperature: 0, responseMimeType: "application/json" };
+      if (v.schema) generationConfig.responseSchema = schema;
+      // Reading a receipt needs no step-by-step reasoning; skipping it saves several seconds
+      if (v.noThinking) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      return JSON.stringify({
+        contents: [{ parts: [{ inlineData: { mimeType: "image/jpeg", data: base64 } }, { text: RECEIPT_PROMPT }] }],
+        generationConfig
+      });
+    };
+    const timeoutMs = window.__TRIP_GEMINI_TIMEOUT_MS || GEMINI_TIMEOUT_MS; // override is for tests only
+    const report = []; // one line per model, shown if everything fails
+    let lastError = null;
+
+    for (const model of geminiModelOrder()) {
+      for (let vi = geminiVariantFor.get(model) || 0; vi < GEMINI_VARIANTS.length; vi += 1) {
+        const v = GEMINI_VARIANTS[vi];
+        if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
+        // Per-attempt controller: aborted by 取消 or by the timeout
+        const attempt = new AbortController();
+        const onCancel = () => attempt.abort();
+        if (signal) signal.addEventListener("abort", onCancel, { once: true });
+        let timeout = false;
+        const timer = setTimeout(() => {
+          timeout = true;
+          attempt.abort();
+        }, timeoutMs);
+        let res;
+        let data;
+        try {
+          res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+            body: makeBody(v),
+            signal: attempt.signal
+          });
+          data = await res.json().catch(() => ({}));
+        } catch (err) {
+          if (!timeout && err && err.name === "AbortError") throw err;
+          if (!timeout) {
+            const netErr = new Error("連不上 Google，請檢查網路");
+            netErr.detail = `${model} · ${(err && err.message) || "network error"}`;
+            throw netErr;
+          }
+        } finally {
+          clearTimeout(timer);
+          if (signal) signal.removeEventListener("abort", onCancel);
+        }
+        if (timeout) {
+          report.push(`${model}：${Math.round(timeoutMs / 1000)} 秒沒回應`);
+          lastError = new Error("Google 太久沒回應，請稍後再試");
+          break; // next model
+        }
+        const msg = (data.error && data.error.message) || "";
+        if (res.status === 404) {
+          report.push(`${model}：找不到這個模型`);
+          lastError = lastError || new Error("找不到可用的 Gemini 模型");
+          break;
+        }
+        // Overloaded right now: the next model may have room
+        if (res.status === 503 || res.status === 500) {
+          report.push(`${model}：HTTP ${res.status} 忙線`);
+          lastError = new Error("Google 忙線中，請稍後再試");
+          break;
+        }
+        const keyProblem = res.status === 401 || res.status === 403 || /API key|API_KEY/i.test(msg);
+        // A setting this model doesn't take: same model, plainer request
+        if (res.status === 400 && !keyProblem && vi < GEMINI_VARIANTS.length - 1) {
+          report.push(`${model}（${v.label}）：400 ${msg.slice(0, 60)}`);
+          continue;
+        }
+        if (!res.ok) {
+          const err = new Error(
+            res.status === 429
+              ? "免費額度暫時用完了，請稍後再試"
+              : /referer|referrer/i.test(msg)
+                ? "API key 的網站限制擋下了這個網址"
+                : /not been used|disabled|SERVICE_DISABLED/i.test(msg)
+                  ? "這把 key 的專案還沒啟用 Gemini API"
+                  : /location|region|country/i.test(msg)
+                    ? "Gemini API 不支援目前所在的地區"
+                    : keyProblem
+                      ? "API key 無效或沒有權限"
+                      : `辨識失敗（${res.status}）`
+          );
+          err.badKey = (/API key|API_KEY/i.test(msg) && !/referer|referrer/i.test(msg)) || res.status === 401;
+          report.push(`${model}（${v.label}）：HTTP ${res.status} ${msg.slice(0, 160) || JSON.stringify(data).slice(0, 160)}`);
+          err.detail = report.join("\n");
+          // These are about the key or account, not the model: no point trying others
+          if (res.status === 429 || keyProblem || /referer|referrer|not been used|disabled|location|region/i.test(msg)) throw err;
+          lastError = err;
+          break; // next model
+        }
+        const cand = data.candidates?.[0];
+        const text = cand?.content?.parts?.map((p) => (p.thought ? "" : p.text || "")).join("") || "";
+        try {
+          // Some replies wrap the JSON in ```json fences
+          const parsed = JSON.parse(text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ""));
+          geminiVariantFor.set(model, vi);
+          try {
+            localStorage.setItem(GEMINI_LAST_MODEL_KEY, model);
+          } catch {
+            /* ignore */
+          }
+          return parsed;
+        } catch {
+          const err = new Error(
+            data.promptFeedback?.blockReason
+              ? "Google 拒絕處理這張照片"
+              : cand?.finishReason === "MAX_TOKENS"
+                ? "收據太長，回答被截斷了"
+                : "看不懂辨識結果，請再拍一次"
+          );
+          report.push(`${model}（${v.label}）：finish ${cand?.finishReason || "—"} ${text.slice(0, 80)}`);
+          err.detail = report.join("\n");
+          lastError = err;
+          break; // next model
+        }
+      }
+    }
+    const err = lastError || new Error("辨識失敗");
+    err.detail = report.join("\n");
+    throw err;
+  }
+
+
+
+  // Item lines as {orig, zh, price, qty}; older replies used plain strings
+  function receiptItems(r) {
+    return (Array.isArray(r.items) ? r.items : [])
+      .map((x) => {
+        if (typeof x === "string") return { orig: x.trim(), zh: "", price: 0, qty: 1 };
+        if (!x || typeof x !== "object") return null;
+        return {
+          orig: String(x.name || "").trim(),
+          zh: String(x.zh || "").trim(),
+          price: Math.round(Number(x.price) || 0),
+          qty: Math.max(1, Math.round(Number(x.qty) || 1))
+        };
+      })
+      .filter((x) => x && (x.orig || x.zh))
+      .slice(0, 30);
+  }
+
+  // lang: "zh" (Chinese only), "both" (Chinese + original) or "orig"
+  function receiptItemLabel(item, lang) {
+    const zh = item.zh && item.zh !== item.orig ? item.zh : "";
+    if (lang === "orig" || !zh) return item.orig || item.zh;
+    if (lang === "both") return `${zh}（${item.orig}）`;
+    return zh;
+  }
+
+  function normalizeReceiptDate(raw) {
+    let date = String(raw || "").trim();
+    // Safety net for a 民國 year the model left unconverted (e.g. "115-12-19")
+    const roc = /^(\d{2,3})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(date);
+    if (roc && Number(roc[1]) < 200) {
+      date = `${Number(roc[1]) + 1911}-${roc[2].padStart(2, "0")}-${roc[3].padStart(2, "0")}`;
+    }
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) ? date : "";
+  }
+
+  function applyReceiptToSheet(r, lang = "zh") {
+    const form = document.getElementById("ledgerForm");
+    const total = Math.round(Number(r.total) || 0);
+    if (total <= 0) {
+      showToast("看不出這是收據，請拍清楚一點再試");
+      return;
+    }
+    const currency = r.currency === "TWD" ? "TWD" : "JPY";
+    form.elements.currency.value = currency;
+    keypadExpr = String(total);
+    commitKeypad();
+    renderSheetAmount();
+    const orig = String(r.title || "").trim();
+    const zh = String(r.title_zh || "").trim();
+    const title = (lang === "orig" ? orig || zh : zh || orig).slice(0, 60);
+    if (title) form.elements.title.value = title;
+    if (LEDGER_CATEGORIES.includes(r.category)) {
+      form.elements.category.value = r.category;
+      renderSheetCats();
+    }
+    const date = normalizeReceiptDate(r.date);
+    if (date) {
+      form.elements.date.value = date;
+      renderSheetDate();
+    }
+    const sym = currency === "TWD" ? "NT$" : "¥";
+    const lines = [];
+    if (lang !== "orig" && orig && zh && orig !== zh) lines.push(`店名原文：${orig}`);
+    receiptItems(r).forEach((item) => {
+      const qty = item.qty > 1 ? ` ×${item.qty}` : "";
+      const price = item.price > 0 ? ` ${sym}${item.price.toLocaleString("en-US")}` : "";
+      lines.push(`${receiptItemLabel(item, lang)}${qty}${price}`);
+    });
+    if (lines.length && !form.elements.note.value.trim()) {
+      form.elements.note.value = lines.join("\n").slice(0, 600);
+    }
+    updateDetailsSummary();
+    showToast("已匯入發票，請確認金額後按 OK");
+  }
+
+  // ---------- Review sheet: what was read, with Chinese names, before importing ----------
+  let pendingReceipt = null;
+  let receiptLang = "zh";
+
+  function renderReceiptReview() {
+    const modal = document.getElementById("receiptReviewModal");
+    const r = pendingReceipt;
+    if (!r) return;
+    const currency = r.currency === "TWD" ? "TWD" : "JPY";
+    const sym = currency === "TWD" ? "NT$" : "¥";
+    const orig = String(r.title || "").trim();
+    const zh = String(r.title_zh || "").trim();
+    modal.querySelector("[data-rr-store-zh]").textContent = (receiptLang === "orig" ? orig || zh : zh || orig) || "（讀不到店名）";
+    modal.querySelector("[data-rr-store-orig]").textContent =
+      receiptLang !== "orig" && orig && zh && orig !== zh ? orig : "";
+    const total = Math.round(Number(r.total) || 0);
+    modal.querySelector("[data-rr-total]").innerHTML =
+      `${sym}${total.toLocaleString("en-US")}` +
+      (currency === "JPY" ? `<span class="rr-total-sub">約 ${escapeHtml(formatTwd(total))}</span>` : "");
+    const date = normalizeReceiptDate(r.date);
+    modal.querySelector("[data-rr-meta]").textContent = [
+      date ? date.replace(/-/g, "/") : "讀不到日期",
+      LEDGER_CATEGORIES.includes(r.category) ? r.category : ""
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    modal.querySelectorAll("[data-rr-lang]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.rrLang === receiptLang);
+    });
+    const items = receiptItems(r);
+    modal.querySelector("[data-rr-items]").innerHTML = items.length
+      ? items
+          .map((item) => {
+            const zhName = item.zh && item.zh !== item.orig ? item.zh : "";
+            const main = receiptLang === "orig" ? item.orig || item.zh : zhName || item.orig;
+            const sub = receiptLang === "both" && zhName ? item.orig : "";
+            return `
+              <li class="rr-item">
+                <div class="rr-item-name">
+                  <span class="rr-item-main">${escapeHtml(main)}${item.qty > 1 ? `<span class="rr-item-qty"> ×${item.qty}</span>` : ""}</span>
+                  ${sub ? `<span class="rr-item-orig">${escapeHtml(sub)}</span>` : ""}
+                </div>
+                <span class="rr-item-price tabular">${item.price > 0 ? `${sym}${item.price.toLocaleString("en-US")}` : ""}</span>
+              </li>`;
+          })
+          .join("")
+      : `<li class="rr-empty">沒有讀到品項</li>`;
+  }
+
+  // Inline edit of the store name: saves into the field shown for the current language
+  function startReceiptTitleEdit() {
+    const modal = document.getElementById("receiptReviewModal");
+    const input = modal.querySelector("[data-rr-store-input]");
+    const label = modal.querySelector("[data-rr-store-zh]");
+    input.value = label.textContent === "（讀不到店名）" ? "" : label.textContent;
+    label.hidden = true;
+    modal.querySelector("[data-rr-edit-title]").hidden = true;
+    input.hidden = false;
+    input.focus();
+    input.select();
+  }
+
+  function finishReceiptTitleEdit(save) {
+    const modal = document.getElementById("receiptReviewModal");
+    const input = modal.querySelector("[data-rr-store-input]");
+    if (input.hidden) return;
+    if (save && pendingReceipt) {
+      const value = input.value.trim().slice(0, 60);
+      if (receiptLang === "orig") pendingReceipt.title = value;
+      else pendingReceipt.title_zh = value;
+    }
+    input.hidden = true;
+    modal.querySelector("[data-rr-store-zh]").hidden = false;
+    modal.querySelector("[data-rr-edit-title]").hidden = false;
+    renderReceiptReview();
+  }
+
+  function openReceiptReview(r) {
+    finishReceiptTitleEdit(false);
+    pendingReceipt = r;
+    renderReceiptReview();
+    openModal("receiptReviewModal");
+  }
+
+
+  // 辨識中 overlay: the photo with a sweeping scan line, rotating step text and a cancel button
+  const SCAN_STEPS = ["找店名…", "找合計金額…", "看日期…", "判斷分類…", "整理品項…"];
+  let scanAbort = null;
+  let scanTicker = null;
+
+  function showScanOverlay(base64) {
+    const form = document.getElementById("ledgerForm");
+    const overlay = form.querySelector("[data-scan-overlay]");
+    const step = form.querySelector("[data-scan-step]");
+    const time = form.querySelector("[data-scan-time]");
+    form.querySelector("[data-scan-thumb]").src = `data:image/jpeg;base64,${base64}`;
+    overlay.classList.remove("is-done", "is-leaving", "is-error");
+    overlay.querySelector("[data-scan-cancel]").textContent = "取消";
+    overlay.querySelector("[data-scan-rekey]").hidden = true;
+    overlay.hidden = false;
+    const started = Date.now();
+    let i = 0;
+    step.textContent = "上傳照片…";
+    time.textContent = "";
+    clearInterval(scanTicker);
+    scanTicker = setInterval(() => {
+      const secs = Math.floor((Date.now() - started) / 1000);
+      time.textContent = `${secs} 秒`;
+      if (secs > 0 && secs % 2 === 0) {
+        step.textContent = SCAN_STEPS[i % SCAN_STEPS.length];
+        i += 1;
+      }
+    }, 1000);
+  }
+
+  function hideScanOverlay(done) {
+    const overlay = document.querySelector("#ledgerForm [data-scan-overlay]");
+    clearInterval(scanTicker);
+    scanTicker = null;
+    if (done) {
+      overlay.classList.add("is-done");
+      overlay.querySelector("[data-scan-step]").textContent = "讀好了";
+      overlay.querySelector("[data-scan-time]").textContent = "";
+      setTimeout(() => {
+        overlay.classList.add("is-leaving");
+        setTimeout(() => {
+          overlay.hidden = true;
+          overlay.classList.remove("is-done", "is-leaving");
+        }, 260);
+      }, 650);
+    } else {
+      overlay.hidden = true;
+    }
+  }
+
+  async function scanReceipt(file) {
+    const btn = document.getElementById("ledgerScanBtn");
+    scanBusy = true;
+    btn.classList.add("is-busy");
+    btn.disabled = true;
+    scanAbort = new AbortController();
+    let done = false;
+    let failed = null;
+    try {
+      const base64 = await receiptToJpegBase64(file);
+      showScanOverlay(base64);
+      const result = await readReceiptWithGemini(getGeminiKey(), base64, scanAbort.signal);
+      done = Number(result && result.total) > 0;
+      if (done) {
+        // Let the check mark show, then hand over to the review sheet
+        setTimeout(() => openReceiptReview(result), 700);
+      } else {
+        showToast("看不出這是收據，請拍清楚一點再試", 4000);
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        showToast("已取消辨識");
+      } else {
+        failed = err;
+      }
+    } finally {
+      if (failed) showScanError(failed);
+      else hideScanOverlay(done);
+      scanAbort = null;
+      scanBusy = false;
+      btn.classList.remove("is-busy");
+      btn.disabled = false;
+    }
+  }
+
+  // Failure stays on screen with Google's own words, so it can be read or screenshotted
+  function showScanError(err) {
+    const overlay = document.querySelector("#ledgerForm [data-scan-overlay]");
+    clearInterval(scanTicker);
+    scanTicker = null;
+    overlay.hidden = false;
+    overlay.classList.remove("is-done", "is-leaving");
+    overlay.classList.add("is-error");
+    overlay.querySelector("[data-scan-step]").textContent = err.message || "辨識失敗";
+    overlay.querySelector("[data-scan-time]").textContent = err.detail || "";
+    overlay.querySelector("[data-scan-cancel]").textContent = "關閉";
+    overlay.querySelector("[data-scan-rekey]").hidden = !err.badKey;
+  }
+
+  function closeScanOverlay() {
+    const overlay = document.querySelector("#ledgerForm [data-scan-overlay]");
+    overlay.hidden = true;
+    overlay.classList.remove("is-error", "is-done", "is-leaving");
+    overlay.querySelector("[data-scan-cancel]").textContent = "取消";
+    overlay.querySelector("[data-scan-rekey]").hidden = true;
+  }
+
+  function cancelScan() {
+    if (scanAbort) scanAbort.abort();
+    else closeScanOverlay();
+  }
+
+
+  function bindReceiptScan() {
+    const form = document.getElementById("ledgerForm");
+    const input = document.getElementById("ledgerScanInput");
+    document.getElementById("ledgerScanBtn").addEventListener("click", () => {
+      if (scanBusy) return;
+      if (!navigator.onLine) {
+        showToast("離線中，無法辨識發票");
+        return;
+      }
+      if (!getGeminiKey()) {
+        // Browsers only open the file picker straight from a tap, not after a dialog,
+        // so the first time we save the key and ask for one more tap.
+        if (askGeminiKey()) showToast("已儲存 API key，再點一次掃描按鈕選照片");
+        return;
+      }
+      input.click();
+    });
+    input.addEventListener("change", () => {
+      const file = input.files && input.files[0];
+      input.value = "";
+      if (file) scanReceipt(file);
+    });
+    form.querySelector("[data-scan-cancel]").addEventListener("click", cancelScan);
+    form.querySelector("[data-scan-rekey]").addEventListener("click", () => {
+      closeScanOverlay();
+      askGeminiKey();
+    });
+    const review = document.getElementById("receiptReviewModal");
+    const titleInput = review.querySelector("[data-rr-store-input]");
+    titleInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        finishReceiptTitleEdit(true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        finishReceiptTitleEdit(false);
+      }
+    });
+    titleInput.addEventListener("blur", () => finishReceiptTitleEdit(true));
+    review.addEventListener("click", (e) => {
+      if (e.target.closest("[data-rr-edit-title]")) {
+        startReceiptTitleEdit();
+        return;
+      }
+      const lang = e.target.closest("[data-rr-lang]");
+      if (lang) {
+        finishReceiptTitleEdit(true);
+        receiptLang = lang.dataset.rrLang;
+        renderReceiptReview();
+        return;
+      }
+      if (e.target.closest("[data-rr-import]") && pendingReceipt) {
+        finishReceiptTitleEdit(true);
+        applyReceiptToSheet(pendingReceipt, receiptLang);
+        pendingReceipt = null;
+        closeModal("receiptReviewModal");
+      }
+    });
+    form.querySelector("[data-scan-key-edit]").addEventListener("click", askGeminiKey);
+    form.querySelector("[data-scan-key-remove]").addEventListener("click", () => {
+      if (!confirm(isKeySynced() ? "移除 API key？已同步的其他裝置也會一起移除。" : "移除這台裝置上的 API key？")) return;
+      setGeminiKey("");
+      showToast("已移除 API key");
+    });
+    renderScanKeyStatus();
   }
 
   function renderSheetCats() {
@@ -7026,6 +7660,10 @@
     });
 
     // Point-to-point directions
+    const routePlannerEl = document.getElementById("routePlanner");
+    if (routePlannerEl) {
+      routePlannerEl.addEventListener("toggle", () => syncItinOffsets());
+    }
     document.getElementById("routeFrom").addEventListener("change", (e) => {
       routeFrom = e.target.value;
       updateRouteLink();
@@ -7711,6 +8349,8 @@
       if (e.target.closest("[data-panel-done]")) showSheetPanel();
     });
 
+    bindReceiptScan();
+
     document.getElementById("ledgerSheetMore").addEventListener("click", () => {
       const open = !document.querySelector('#ledgerForm [data-entry-panel="details"]').hidden;
       showSheetPanel(open ? null : "details");
@@ -8370,6 +9010,11 @@
       }
     },
     // Replace the whole state with one that came from the cloud.
+    getGeminiKey,
+    applyRemoteGeminiKey(key) {
+      if ((key || "") !== getGeminiKey()) setGeminiKey(key || "", { fromCloud: true });
+      else renderScanKeyStatus();
+    },
     saveBackup(stateJson, reason) {
       pushBackup(stateJson, reason);
     },
