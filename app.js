@@ -760,7 +760,7 @@
               </div>`;
           })
           .join("")
-      : `<p class="logistics-detail">尚未填寫住宿，點右上角編輯按鈕新增。</p>`;
+      : `<p class="logistics-detail">尚未填寫住宿，長按此區新增。</p>`;
   }
 
   // ---------- Date & Day Helpers ----------
@@ -894,7 +894,7 @@
     inEl.textContent = inbound;
     inEl.hidden = !inbound;
     const isEmptyFlight = !outbound && !inbound;
-    const noteText = flightNote || (isEmptyFlight ? "點右上角編輯按鈕輸入去回程班機。" : "");
+    const noteText = flightNote || (isEmptyFlight ? "長按此區輸入去回程班機。" : "");
     noteEl.textContent = noteText;
     if (noteWrap) {
       noteWrap.hidden = !noteText;
@@ -7364,7 +7364,7 @@
 
     // Long-press a title to edit it: the trip title in the hero, and the day title in
     // the itinerary banner. Delegated, because the banner is re-rendered.
-    function bindLongPress(container, selector, onLongPress) {
+    function bindLongPress(container, selector, onLongPress, { ignore } = {}) {
       if (!container) return;
       const LONG_PRESS_MS = 450;
       const MOVE_TOLERANCE = 10;
@@ -7382,6 +7382,7 @@
 
       container.addEventListener("pointerdown", (e) => {
         if (e.pointerType === "mouse" && e.button !== 0) return;
+        if (ignore && e.target.closest(ignore)) return;
         const node = e.target.closest(selector);
         if (!node || !container.contains(node)) return;
         cancelPress();
@@ -7418,6 +7419,7 @@
       );
       // Stop the OS long-press menu (iOS callout / Android context menu)
       container.addEventListener("contextmenu", (e) => {
+        if (ignore && e.target.closest(ignore)) return;
         if (e.target.closest(selector)) e.preventDefault();
       });
     }
@@ -7428,6 +7430,22 @@
       openEditDayModal(getActiveDay().id)
     );
     bindLongPress(document.querySelector(".brand"), ".brand", () => openTitleModal({ kind: "brand" }));
+    bindLongPress(
+      document.getElementById("flightCard"),
+      "#flightCard",
+      () => {
+        if (!shareView.active) openLogisticsModal("flight");
+      },
+      { ignore: "a" }
+    );
+    bindLongPress(
+      document.getElementById("hotelsCard"),
+      "#hotelsCard",
+      () => {
+        if (!shareView.active) openLogisticsModal("hotels");
+      },
+      { ignore: "a" }
+    );
 
     document.getElementById("titleForm").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -7601,13 +7619,7 @@
       showToast("已刪除該天行程");
     });
 
-    // Logistics Modal & foldable flight / hotel notes
-    document.getElementById("editLogisticsBtn").addEventListener("click", () => openLogisticsModal("flight"));
-    const editHotelsBtn = document.getElementById("editHotelsBtn");
-    if (editHotelsBtn) {
-      editHotelsBtn.addEventListener("click", () => openLogisticsModal("hotels"));
-    }
-
+    // Foldable flight / hotel notes (long-press card opens Logistics Modal)
     const toggleFlightNotes = () => {
       const wrap = document.getElementById("flightNoteWrap");
       const btn = document.getElementById("flightNoteToggle");
@@ -7622,7 +7634,7 @@
     const flightCardEl = document.getElementById("flightCard");
     if (flightCardEl) {
       flightCardEl.addEventListener("click", (e) => {
-        if (e.target.closest("#editLogisticsBtn, a")) return;
+        if (e.target.closest("a")) return;
         if (e.target.closest("#flightNoteToggle") || (!window.getSelection().toString() && e.target.closest(".flight-main-group"))) {
           toggleFlightNotes();
         }
