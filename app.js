@@ -833,8 +833,10 @@
     const offset = Math.round((today - range.first) / DAY_MS);
     const totalDays = Math.round((range.last - range.first) / DAY_MS) + 1;
     if (offset >= totalDays) return null;
+    // Nothing before departure day: the countdown above already covers it
+    if (offset < 0) return null;
 
-    // Before the trip, and on day 1 until the flight leaves: the outbound flight comes first.
+    // On day 1 until the flight leaves: the outbound flight comes first.
     const outbound = String((state.meta.flight && state.meta.flight.outbound) || "").trim();
     const departAt = timeToMinutes((/(\d{1,2}:\d{2})/.exec(outbound) || [])[1]);
     if (offset < 0 || (offset === 0 && outbound && departAt !== null && nowMinutes() < departAt)) {
