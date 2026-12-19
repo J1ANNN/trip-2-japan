@@ -721,6 +721,8 @@
   }
 
   const PLANE_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"></polygon></svg>`;
+  const expandedHotels = new Set();
+  let flightNoteOpen = false;
 
   function renderHotels() {
     const hotels = state.meta.hotels || [];
@@ -730,23 +732,35 @@
       : "下榻住宿";
     document.getElementById("hotelList").innerHTML = hotels.length
       ? hotels
-          .map((h) => {
+          .map((h, idx) => {
             const when = [h.when, Number(h.nights) ? `${Number(h.nights)} 晚` : ""].filter(Boolean).join(" · ");
             const sub = [h.address, h.note].filter(Boolean).join(" · ");
             const query = h.mapQuery || [h.name, h.address].filter(Boolean).join(" ");
             const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(query)}`;
+            const open = expandedHotels.has(idx);
             return `
-              <div class="hotel-row">
+              <div class="hotel-row${sub ? " has-notes" : ""}" data-hotel-idx="${idx}">
                 <div class="hotel-info">
                   ${when ? `<span class="hotel-when tabular">${escapeHtml(when)}</span>` : ""}
                   <p class="hotel-name">${escapeHtml(h.name || "未命名住宿")}</p>
-                  ${sub ? `<p class="hotel-sub">${escapeHtml(sub)}</p>` : ""}
+                  ${
+                    sub
+                      ? `<div class="stop-notes logistics-notes${open ? " is-open" : ""}">
+                          <button type="button" class="stop-notes-toggle" data-action="toggle-hotel-notes" data-hotel-idx="${idx}" aria-expanded="${open}" aria-label="${open ? "收起住宿詳情" : "展開住宿詳情"}">
+                            <span class="stop-notes-chevron" aria-hidden="true"></span>
+                          </button>
+                          <div class="stop-notes-body">
+                            <p class="hotel-sub">${escapeHtml(sub)}</p>
+                          </div>
+                        </div>`
+                      : ""
+                  }
                 </div>
                 <a class="stop-map-link hotel-nav" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="導航到 ${escapeHtml(h.name || "住宿")}">${PLANE_SVG}</a>
               </div>`;
           })
           .join("")
-      : `<p class="logistics-detail">尚未填寫住宿，可點「編輯旅程」新增。</p>`;
+      : `<p class="logistics-detail">尚未填寫住宿，長按此區新增。</p>`;
   }
 
   // ---------- Date & Day Helpers ----------
@@ -872,12 +886,29 @@
     const outEl = document.getElementById("flightOutbound");
     const inEl = document.getElementById("flightInbound");
     const noteEl = document.getElementById("flightNote");
+    const noteWrap = document.getElementById("flightNoteWrap");
+    const noteToggle = document.getElementById("flightNoteToggle");
+    const flightCard = document.getElementById("flightCard");
     outEl.textContent = outbound || (inbound ? "" : "尚未填寫航班");
     outEl.hidden = !outEl.textContent;
     inEl.textContent = inbound;
     inEl.hidden = !inbound;
-    noteEl.textContent = flightNote || (!outbound && !inbound ? "可點右側「編輯旅程」輸入去回程班機。" : "");
-    noteEl.hidden = !noteEl.textContent;
+    const isEmptyFlight = !outbound && !inbound;
+    const noteText = flightNote || (isEmptyFlight ? "長按此區輸入去回程班機。" : "");
+    noteEl.textContent = noteText;
+    if (noteWrap) {
+      noteWrap.hidden = !noteText;
+      const open = isEmptyFlight || flightNoteOpen;
+      noteWrap.classList.toggle("is-open", open);
+      if (noteToggle) {
+        noteToggle.hidden = isEmptyFlight;
+        noteToggle.setAttribute("aria-expanded", String(open));
+        noteToggle.setAttribute("aria-label", open ? "收起航班備註" : "展開航班備註");
+      }
+      if (flightCard) flightCard.classList.toggle("has-notes", Boolean(noteText) && !isEmptyFlight);
+    } else {
+      noteEl.hidden = !noteText;
+    }
 
     renderHotels();
 
@@ -6676,7 +6707,7 @@
     });
   }
 
-  function openLogisticsModal() {
+  function openLogisticsModal(focusSection) {
     const { meta } = state;
     document.getElementById("metaTripTitle").value = meta.title || "";
     document.getElementById("metaDateRange").value = meta.dateRange || "";
@@ -6688,6 +6719,12 @@
       .map((h, i) => hotelFieldHtml(h, i))
       .join("");
     openModal("logisticsModal");
+    if (focusSection === "hotels") {
+      const target = document.getElementById("metaHotelFields");
+      if (target) {
+        requestAnimationFrame(() => target.scrollIntoView({ behavior: "smooth", block: "start" }));
+      }
+    }
   }
 
   // ---------- Event Binding ----------
@@ -7327,7 +7364,7 @@
 
     // Long-press a title to edit it: the trip title in the hero, and the day title in
     // the itinerary banner. Delegated, because the banner is re-rendered.
-    function bindLongPress(container, selector, onLongPress) {
+    function bindLongPress(container, selector, onLongPress, { ignore } = {}) {
       if (!container) return;
       const LONG_PRESS_MS = 450;
       const MOVE_TOLERANCE = 10;
@@ -7345,6 +7382,7 @@
 
       container.addEventListener("pointerdown", (e) => {
         if (e.pointerType === "mouse" && e.button !== 0) return;
+        if (ignore && e.target.closest(ignore)) return;
         const node = e.target.closest(selector);
         if (!node || !container.contains(node)) return;
         cancelPress();
@@ -7381,6 +7419,7 @@
       );
       // Stop the OS long-press menu (iOS callout / Android context menu)
       container.addEventListener("contextmenu", (e) => {
+        if (ignore && e.target.closest(ignore)) return;
         if (e.target.closest(selector)) e.preventDefault();
       });
     }
@@ -7391,6 +7430,22 @@
       openEditDayModal(getActiveDay().id)
     );
     bindLongPress(document.querySelector(".brand"), ".brand", () => openTitleModal({ kind: "brand" }));
+    bindLongPress(
+      document.getElementById("flightCard"),
+      "#flightCard",
+      () => {
+        if (!shareView.active) openLogisticsModal("flight");
+      },
+      { ignore: "a" }
+    );
+    bindLongPress(
+      document.getElementById("hotelsCard"),
+      "#hotelsCard",
+      () => {
+        if (!shareView.active) openLogisticsModal("hotels");
+      },
+      { ignore: "a" }
+    );
 
     document.getElementById("titleForm").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -7564,8 +7619,51 @@
       showToast("已刪除該天行程");
     });
 
-    // Logistics Modal
-    document.getElementById("editLogisticsBtn").addEventListener("click", openLogisticsModal);
+    // Foldable flight / hotel notes (long-press card opens Logistics Modal)
+    const toggleFlightNotes = () => {
+      const wrap = document.getElementById("flightNoteWrap");
+      const btn = document.getElementById("flightNoteToggle");
+      if (!wrap || wrap.hidden || (btn && btn.hidden)) return;
+      flightNoteOpen = !flightNoteOpen;
+      wrap.classList.toggle("is-open", flightNoteOpen);
+      if (btn) {
+        btn.setAttribute("aria-expanded", String(flightNoteOpen));
+        btn.setAttribute("aria-label", flightNoteOpen ? "收起航班備註" : "展開航班備註");
+      }
+    };
+    const flightCardEl = document.getElementById("flightCard");
+    if (flightCardEl) {
+      flightCardEl.addEventListener("click", (e) => {
+        if (e.target.closest("a")) return;
+        if (e.target.closest("#flightNoteToggle") || (!window.getSelection().toString() && e.target.closest(".flight-main-group"))) {
+          toggleFlightNotes();
+        }
+      });
+    }
+
+    const hotelListEl = document.getElementById("hotelList");
+    if (hotelListEl) {
+      hotelListEl.addEventListener("click", (e) => {
+        if (e.target.closest("a")) return;
+        const toggleBtn = e.target.closest('[data-action="toggle-hotel-notes"]');
+        const row = toggleBtn
+          ? toggleBtn.closest(".hotel-row[data-hotel-idx]")
+          : !window.getSelection().toString()
+            ? e.target.closest(".hotel-row.has-notes[data-hotel-idx]")
+            : null;
+        if (!row) return;
+        const idx = Number(row.dataset.hotelIdx);
+        const wrap = row.querySelector(".logistics-notes");
+        const btn = row.querySelector('[data-action="toggle-hotel-notes"]');
+        if (!wrap || !btn) return;
+        const open = !expandedHotels.has(idx);
+        if (open) expandedHotels.add(idx);
+        else expandedHotels.delete(idx);
+        wrap.classList.toggle("is-open", open);
+        btn.setAttribute("aria-expanded", String(open));
+        btn.setAttribute("aria-label", open ? "收起住宿詳情" : "展開住宿詳情");
+      });
+    }
     document.getElementById("addHotelBtn").addEventListener("click", () => {
       const container = document.getElementById("metaHotelFields");
       const count = container.querySelectorAll(".meta-hotel").length;
