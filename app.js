@@ -1161,6 +1161,35 @@
     });
   }
 
+  let lastRenderedLandmarkId = "";
+
+  function renderBrandMarkEl(markEl, iconId, brandText, hankoAuto) {
+    if (!markEl) return;
+    const visuals = window.TRIP_VISUALS;
+    if (visuals && typeof visuals.renderBrandMark === "function") {
+      markEl.innerHTML = visuals.renderBrandMark(iconId || visuals.DEFAULT_BRAND_ICON, brandText, hankoAuto);
+    }
+  }
+
+  function renderHeroLandmark(meta) {
+    const svgEl = document.getElementById("heroLandmark");
+    if (!svgEl) return;
+    const hide = Boolean(meta && meta.hideLandmark);
+    svgEl.toggleAttribute("hidden", hide);
+    if (hide) {
+      lastRenderedLandmarkId = "";
+      return;
+    }
+    const visuals = window.TRIP_VISUALS;
+    if (!visuals || typeof visuals.getLandmark !== "function") return;
+    const lm = visuals.getLandmark(meta && meta.landmark);
+    if (lastRenderedLandmarkId !== lm.id) {
+      svgEl.innerHTML = lm.svg;
+      svgEl.setAttribute("aria-label", lm.ariaLabel || lm.name);
+      lastRenderedLandmarkId = lm.id;
+    }
+  }
+
   function renderOverview() {
     const { meta } = state;
     const dateRangeText = String(meta.dateRange || "").trim();
@@ -1169,8 +1198,18 @@
     if (dateRangeEl) dateRangeEl.textContent = dateRangeText;
     if (eyebrowEl) eyebrowEl.hidden = Boolean(meta.hideDateRange) || !dateRangeText;
     renderCountdown();
+    renderHeroLandmark(meta);
     renderHeroTitle(document.getElementById("heroTitle"), meta.title);
-    document.getElementById("brandText").textContent = meta.brand || DEFAULT_BRAND;
+    const brandText = meta.brand || DEFAULT_BRAND;
+    document.getElementById("brandText").textContent = brandText;
+    renderBrandMarkEl(
+      document.getElementById("brandMark"),
+      meta.brandIcon,
+      brandText,
+      meta.brandHankoAuto !== false
+    );
+    const cleanTitle = String(meta.title || DEFAULT_BRAND).replace(/[。.]$/, "").trim();
+    if (cleanTitle) document.title = `${cleanTitle} — 極簡旅程指南 | Trip to Japan`;
     document.getElementById("heroSubtitle").textContent = meta.subtitle;
     const travelersEl = document.getElementById("heroTravelers");
     if (travelersEl) {
@@ -5318,21 +5357,73 @@
   // brand) and a day's titles (banner title + the short one on the day tabs).
   const DEFAULT_BRAND = "東京、八日間";
   let titleEditTarget = { kind: "trip" };
+  let draftBrandIcon = "dot";
+  let draftBrandHankoAuto = true;
+  let draftLandmarkId = "tokyo-tower";
+  let draftLandmarkFilter = "all";
+
+  function updateBrandPreview() {
+    const visuals = window.TRIP_VISUALS;
+    if (!visuals) return;
+    const textInput = document.getElementById("metaTitle");
+    const previewMark = document.getElementById("brandPreviewMark");
+    const previewText = document.getElementById("brandPreviewText");
+    const hankoWrap = document.getElementById("brandHankoAutoWrap");
+    const txt = (textInput && textInput.value.trim()) || DEFAULT_BRAND;
+    if (previewText) previewText.textContent = txt;
+    renderBrandMarkEl(previewMark, draftBrandIcon, txt, draftBrandHankoAuto);
+    if (hankoWrap) hankoWrap.hidden = draftBrandIcon !== "hanko";
+    const grid = document.getElementById("brandIconGrid");
+    if (grid) {
+      const hankoOptionMark = grid.querySelector('[data-brand-icon="hanko"] .brand-icon-option-mark');
+      if (hankoOptionMark) {
+        renderBrandMarkEl(hankoOptionMark, "hanko", txt, draftBrandHankoAuto);
+      }
+    }
+  }
+
+  function renderBrandIconGrid() {
+    const grid = document.getElementById("brandIconGrid");
+    const visuals = window.TRIP_VISUALS;
+    if (!grid || !visuals) return;
+    const textInput = document.getElementById("metaTitle");
+    const txt = (textInput && textInput.value.trim()) || state.meta.brand || DEFAULT_BRAND;
+    grid.innerHTML = visuals.BRAND_ICONS.map((icon) => {
+      const active = icon.id === draftBrandIcon;
+      const svg = visuals.renderBrandMark(icon.id, txt, draftBrandHankoAuto);
+      return `
+        <button
+          type="button"
+          class="brand-icon-option${active ? " is-active" : ""}"
+          data-brand-icon="${escapeHtml(icon.id)}"
+          role="radio"
+          aria-checked="${active}"
+          title="${escapeHtml(icon.desc || icon.name)}"
+        >
+          <span class="brand-icon-option-mark" aria-hidden="true">${svg}</span>
+          <span class="brand-icon-option-name">${escapeHtml(icon.name)}</span>
+        </button>`;
+    }).join("");
+  }
 
   function openTitleModal(target = { kind: "trip" }) {
     const day = target.kind === "day" ? state.days.find((d) => d.id === target.dayId) : null;
     if (target.kind === "day" && !day) return;
     titleEditTarget = target;
     const input = document.getElementById("metaTitle");
+    const brandGroup = document.getElementById("metaBrandIconGroup");
+    const hankoCheck = document.getElementById("brandHankoAutoCheck");
     const dateGroup = document.getElementById("metaDateRangeGroup");
     const dateInput = document.getElementById("metaTitleDateRange");
     const hideDateCheck = document.getElementById("metaHideDateRange");
     const shortGroup = document.getElementById("metaShortTitleGroup");
     const shortInput = document.getElementById("metaShortTitle");
+    const openLandmarkBtn = document.getElementById("titleOpenLandmarkBtn");
     const isTrip = target.kind === "trip";
+    const isBrand = target.kind === "brand";
     const copy = {
-      trip: { heading: "編輯主題", label: "主題字", placeholder: "例如：京都五日、首爾漫遊", max: 20, value: state.meta.title, required: true },
-      brand: { heading: "編輯 Logo", label: "Logo 文字", placeholder: "旅程名稱", max: 16, value: state.meta.brand || DEFAULT_BRAND, required: true },
+      trip: { heading: "編輯主題", label: "主題字", placeholder: "例如：京都五日、大阪行", max: 20, value: state.meta.title, required: true },
+      brand: { heading: "自訂 Logo", label: "Logo 文字", placeholder: "旅程名稱", max: 16, value: state.meta.brand || DEFAULT_BRAND, required: true },
       travelers: { heading: "編輯同行／備註小字", label: "小字內容（留白即不顯示）", placeholder: "例如：2 人自由行、獨旅", max: 40, value: state.meta.travelers || "", required: false },
       day: day && { heading: `編輯 Day ${day.id} 標題`, label: "當天標題", placeholder: day.shortTitle || "", max: 40, value: day.title, required: true }
     }[target.kind];
@@ -5342,12 +5433,26 @@
     input.maxLength = copy.max;
     input.required = copy.required !== false;
     input.value = copy.value || "";
+    if (brandGroup) {
+      brandGroup.hidden = !isBrand;
+      if (isBrand) {
+        const visuals = window.TRIP_VISUALS;
+        draftBrandIcon = (state.meta && state.meta.brandIcon) || (visuals ? visuals.DEFAULT_BRAND_ICON : "dot");
+        draftBrandHankoAuto = !(state.meta && state.meta.brandHankoAuto === false);
+        if (hankoCheck) hankoCheck.checked = draftBrandHankoAuto;
+        renderBrandIconGrid();
+        updateBrandPreview();
+      }
+    }
     if (dateGroup && dateInput && hideDateCheck) {
       dateGroup.hidden = !isTrip;
       dateInput.value = isTrip ? state.meta.dateRange || "" : "";
       const isHidden = isTrip && Boolean(state.meta.hideDateRange);
       hideDateCheck.checked = isHidden;
       dateInput.disabled = isHidden;
+    }
+    if (openLandmarkBtn) {
+      openLandmarkBtn.hidden = !(isTrip && state.meta.hideLandmark);
     }
     shortGroup.hidden = !day;
     shortInput.required = Boolean(day);
@@ -5365,7 +5470,7 @@
     if (!dateInput || !hideCheck || !hint) return;
     dateInput.disabled = hideCheck.checked;
     if (hideCheck.checked) {
-      hint.textContent = "將隱藏倒數（之後仍可長按右側圖案重新開啟）";
+      hint.textContent = "將隱藏倒數（之後可長按右側城市圖標，點左下角「設定倒數」重新開啟）";
       return;
     }
     const picked = parseIsoDate(dateInput.value);
@@ -5389,15 +5494,112 @@
     const dateInput = document.getElementById("countdownDateInput");
     const hideCheck = document.getElementById("countdownHideCheck");
     const autoBtn = document.getElementById("countdownAutoBtn");
+    const openLandmarkBtn = document.getElementById("countdownOpenLandmarkBtn");
     if (!dateInput || !hideCheck) return;
     const autoRange = getAutoTripDates();
     const autoIso = autoRange ? formatDateToIso(autoRange.first) : "";
     const currentIso = String(state.meta.countdownDate || "").trim();
     dateInput.value = currentIso || autoIso || todayIso();
     hideCheck.checked = Boolean(state.meta.hideCountdown);
-    if (autoBtn) autoBtn.hidden = !currentIso || !autoIso;
+    const showAuto = Boolean(currentIso && autoIso);
+    if (autoBtn) autoBtn.hidden = !showAuto;
+    if (openLandmarkBtn) openLandmarkBtn.hidden = !(state.meta.hideLandmark && !showAuto);
     updateCountdownPreview();
     openModal("countdownModal");
+  }
+
+  function updateLandmarkPreview() {
+    const visuals = window.TRIP_VISUALS;
+    if (!visuals) return;
+    const lm = visuals.getLandmark(draftLandmarkId);
+    const hideCheck = document.getElementById("landmarkHideCheck");
+    const isHidden = Boolean(hideCheck && hideCheck.checked);
+    const stage = document.getElementById("landmarkPreviewStage");
+    const badge = document.getElementById("landmarkPreviewBadge");
+    const nameEl = document.getElementById("landmarkPreviewName");
+    const subEl = document.getElementById("landmarkPreviewSub");
+    const artEl = document.getElementById("landmarkPreviewArt");
+    const gridWrap = document.getElementById("landmarkGridWrap");
+    if (stage) stage.classList.toggle("is-hidden-state", isHidden);
+    if (gridWrap) gridWrap.classList.toggle("is-disabled", isHidden);
+    if (badge) badge.textContent = isHidden ? "已隱藏" : lm.badge || lm.city;
+    if (nameEl) nameEl.textContent = lm.name;
+    if (subEl) {
+      subEl.textContent = isHidden
+        ? "儲存後將不顯示右側圖標（之後可長按主標題或倒數重新開啟）"
+        : lm.subtitle;
+    }
+    if (artEl) {
+      artEl.innerHTML = `<svg class="landmark-svg landmark-preview-svg" viewBox="0 0 140 172" aria-hidden="true">${lm.svg}</svg>`;
+    }
+  }
+
+  function renderLandmarkGrid() {
+    const wrap = document.getElementById("landmarkGridWrap");
+    const visuals = window.TRIP_VISUALS;
+    if (!wrap || !visuals) return;
+    const list = visuals.LANDMARKS;
+    const renderCards = (items) =>
+      `<div class="landmark-grid">${items
+        .map((lm) => {
+          const active = lm.id === draftLandmarkId;
+          return `
+            <button
+              type="button"
+              class="landmark-card${active ? " is-active" : ""}"
+              data-landmark-id="${escapeHtml(lm.id)}"
+              role="radio"
+              aria-checked="${active}"
+            >
+              <span class="landmark-card-art" aria-hidden="true">
+                <svg class="landmark-svg" viewBox="0 0 140 172">${lm.svg}</svg>
+              </span>
+              <span class="landmark-card-meta">
+                <span class="landmark-card-title">${escapeHtml(lm.name)}</span>
+                <span class="landmark-card-sub">${escapeHtml(lm.subtitle)}</span>
+              </span>
+            </button>`;
+        })
+        .join("")}</div>`;
+
+    if (draftLandmarkFilter === "cities") {
+      wrap.innerHTML = renderCards(list.filter((lm) => lm.group === "city"));
+    } else if (draftLandmarkFilter === "tokyo") {
+      wrap.innerHTML = renderCards(list.filter((lm) => lm.isTokyo));
+    } else {
+      const cities = list.filter((lm) => lm.group === "city");
+      const tokyoAreas = list.filter((lm) => lm.group === "tokyo-area");
+      wrap.innerHTML = `
+        <div>
+          <p class="landmark-group-label">日本 10 大城市</p>
+          ${renderCards(cities)}
+        </div>
+        <div>
+          <p class="landmark-group-label">東京都其他區域</p>
+          ${renderCards(tokyoAreas)}
+        </div>`;
+    }
+
+    const pills = document.getElementById("landmarkFilterPills");
+    if (pills) {
+      pills.querySelectorAll("[data-lm-filter]").forEach((btn) => {
+        const on = btn.dataset.lmFilter === draftLandmarkFilter;
+        btn.classList.toggle("is-active", on);
+        btn.setAttribute("aria-selected", String(on));
+      });
+    }
+  }
+
+  function openLandmarkModal() {
+    const visuals = window.TRIP_VISUALS;
+    if (!visuals) return;
+    draftLandmarkId = visuals.getLandmark(state.meta && state.meta.landmark).id;
+    draftLandmarkFilter = "all";
+    const hideCheck = document.getElementById("landmarkHideCheck");
+    if (hideCheck) hideCheck.checked = Boolean(state.meta && state.meta.hideLandmark);
+    renderLandmarkGrid();
+    updateLandmarkPreview();
+    openModal("landmarkModal");
   }
 
   function openBudgetCapModal() {
@@ -7480,6 +7682,7 @@
     "ledgerBudgetModal",
     "titleModal",
     "countdownModal",
+    "landmarkModal",
     "stayActionModal",
     "cloudModal"
   ]);
@@ -8598,8 +8801,11 @@
     bindLongPress(heroHeader, ".hero-eyebrow", () => {
       if (!shareView.active) openTitleModal({ kind: "trip", focus: "date" });
     });
-    bindLongPress(heroTitle && heroTitle.parentElement, ".hero-landmark-group", () => {
+    bindLongPress(heroTitle && heroTitle.parentElement, "#heroCountdown", () => {
       if (!shareView.active) openCountdownModal();
+    });
+    bindLongPress(heroTitle && heroTitle.parentElement, "#heroLandmark", () => {
+      if (!shareView.active) openLandmarkModal();
     });
     bindLongPress(heroHeader, "#metricDaysItem", () => {
       if (!shareView.active) openTitleModal({ kind: "travelers" });
@@ -8680,6 +8886,44 @@
       });
     }
 
+    const metaTitleInput = document.getElementById("metaTitle");
+    if (metaTitleInput) {
+      metaTitleInput.addEventListener("input", () => {
+        if (titleEditTarget && titleEditTarget.kind === "brand") updateBrandPreview();
+      });
+    }
+
+    const brandIconGrid = document.getElementById("brandIconGrid");
+    if (brandIconGrid) {
+      brandIconGrid.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-brand-icon]");
+        if (!btn) return;
+        draftBrandIcon = btn.dataset.brandIcon;
+        brandIconGrid.querySelectorAll("[data-brand-icon]").forEach((node) => {
+          const on = node.dataset.brandIcon === draftBrandIcon;
+          node.classList.toggle("is-active", on);
+          node.setAttribute("aria-checked", String(on));
+        });
+        updateBrandPreview();
+      });
+    }
+
+    const brandHankoAutoCheck = document.getElementById("brandHankoAutoCheck");
+    if (brandHankoAutoCheck) {
+      brandHankoAutoCheck.addEventListener("change", () => {
+        draftBrandHankoAuto = brandHankoAutoCheck.checked;
+        updateBrandPreview();
+      });
+    }
+
+    const titleOpenLandmarkBtn = document.getElementById("titleOpenLandmarkBtn");
+    if (titleOpenLandmarkBtn) {
+      titleOpenLandmarkBtn.addEventListener("click", () => {
+        closeModal("titleModal");
+        if (!shareView.active) openLandmarkModal();
+      });
+    }
+
     document.getElementById("titleForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const title = document.getElementById("metaTitle").value.trim();
@@ -8707,6 +8951,8 @@
       }
       if (target.kind === "brand") {
         state.meta.brand = title;
+        state.meta.brandIcon = draftBrandIcon || "dot";
+        state.meta.brandHankoAuto = Boolean(draftBrandHankoAuto);
       } else {
         state.meta.title = title;
         const dateInput = document.getElementById("metaTitleDateRange");
@@ -8744,6 +8990,13 @@
         showToast("倒數已改回跟隨行程首日");
       });
     }
+    const countdownOpenLandmarkBtn = document.getElementById("countdownOpenLandmarkBtn");
+    if (countdownOpenLandmarkBtn) {
+      countdownOpenLandmarkBtn.addEventListener("click", () => {
+        closeModal("countdownModal");
+        if (!shareView.active) openLandmarkModal();
+      });
+    }
     const countdownForm = document.getElementById("countdownForm");
     if (countdownForm) {
       countdownForm.addEventListener("submit", (e) => {
@@ -8760,7 +9013,61 @@
         renderOverview();
         renderDayStrip();
         renderDayBanner();
-        showToast(hide ? "已隱藏倒數（長按右側圖案可重新開啟）" : "已更新倒數日期");
+        showToast(hide ? "已隱藏倒數（長按右側圖標可重新開啟）" : "已更新倒數日期");
+      });
+    }
+
+    // Landmark Picker Modal
+    const landmarkFilterPills = document.getElementById("landmarkFilterPills");
+    if (landmarkFilterPills) {
+      landmarkFilterPills.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-lm-filter]");
+        if (!btn) return;
+        draftLandmarkFilter = btn.dataset.lmFilter;
+        renderLandmarkGrid();
+      });
+    }
+    const landmarkGridWrap = document.getElementById("landmarkGridWrap");
+    if (landmarkGridWrap) {
+      landmarkGridWrap.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-landmark-id]");
+        if (!btn) return;
+        draftLandmarkId = btn.dataset.landmarkId;
+        landmarkGridWrap.querySelectorAll("[data-landmark-id]").forEach((node) => {
+          const on = node.dataset.landmarkId === draftLandmarkId;
+          node.classList.toggle("is-active", on);
+          node.setAttribute("aria-checked", String(on));
+        });
+        updateLandmarkPreview();
+      });
+    }
+    const landmarkHideCheck = document.getElementById("landmarkHideCheck");
+    if (landmarkHideCheck) {
+      landmarkHideCheck.addEventListener("change", updateLandmarkPreview);
+    }
+    const landmarkOpenCountdownBtn = document.getElementById("landmarkOpenCountdownBtn");
+    if (landmarkOpenCountdownBtn) {
+      landmarkOpenCountdownBtn.addEventListener("click", () => {
+        closeModal("landmarkModal");
+        if (!shareView.active) openCountdownModal();
+      });
+    }
+    const landmarkForm = document.getElementById("landmarkForm");
+    if (landmarkForm) {
+      landmarkForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        if (shareView.active) return;
+        const hide = Boolean(landmarkHideCheck && landmarkHideCheck.checked);
+        const visuals = window.TRIP_VISUALS;
+        const lm = visuals ? visuals.getLandmark(draftLandmarkId) : null;
+        state.meta.hideLandmark = hide;
+        if (!hide && lm) {
+          state.meta.landmark = lm.id;
+        }
+        saveState();
+        closeModal("landmarkModal");
+        renderOverview();
+        showToast(hide ? "已隱藏城市圖標（長按主標題可重新開啟）" : `已更換為「${lm ? lm.name : "城市圖標"}」`);
       });
     }
 
