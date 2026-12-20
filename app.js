@@ -5566,6 +5566,7 @@
       trip: { heading: "編輯主題", label: "主題字", placeholder: "例如：京都五日、大阪行", max: 20, value: state.meta.title, required: true },
       brand: { heading: "自訂 Logo", label: "Logo 文字", placeholder: "旅程名稱", max: 16, value: state.meta.brand || DEFAULT_BRAND, required: true },
       travelers: { heading: "編輯同行／備註小字", label: "小字內容（留白即不顯示）", placeholder: "例如：2 人自由行、獨旅", max: 40, value: state.meta.travelers || "", required: false },
+      checklistDesc: { heading: "編輯清單說明小字", label: "說明內容（留白即不顯示）", placeholder: "例如：出發前確認票券與行李", max: 120, value: getChecklistDesc(), required: false },
       day: day && { heading: `編輯 Day ${day.id} 標題`, label: "當天標題", placeholder: day.shortTitle || "", max: 40, value: day.title, required: true }
     }[target.kind];
     document.getElementById("titleModalTitle").textContent = copy.heading;
@@ -7475,7 +7476,22 @@
 
   // ---------- Rendering: Checklist ----------
 
+  const DEFAULT_CHECKLIST_DESC =
+    "含 12/8 巴士訂票、12/28 搶澀谷 Sky、未查證住宿與冬季防寒攝影裝備，狀態自動儲存。";
+
+  function getChecklistDesc() {
+    if (typeof state.meta.checklistDesc === "string") return state.meta.checklistDesc;
+    return DEFAULT_CHECKLIST_DESC;
+  }
+
   function renderChecklist() {
+    const descEl = document.getElementById("checklistDesc");
+    if (descEl) {
+      const descText = getChecklistDesc().trim();
+      descEl.textContent = descText;
+      descEl.hidden = !descText;
+    }
+
     const grid = document.getElementById("checklistGrid");
     const items =
       activeChecklistTab === "全部"
@@ -8346,27 +8362,10 @@
       setActiveDay(dayId, { direction: Math.sign(to - from) });
     });
 
-    // 實用資訊 collapsible cards + category buttons (display each card separately without anchor jumping)
+    // 實用資訊 category filter (all cards open & scannable)
     const essGrid = document.getElementById("essentialsGrid");
-    const essToggleAllBtn = document.getElementById("essToggleAllBtn");
     const essIndex = document.querySelector(".ess-index");
     let activeEssFilter = "all";
-    const setEssentialOpen = (card, open) => {
-      if (!card) return;
-      card.classList.toggle("is-collapsed", !open);
-      const toggle = card.querySelector(".ess-toggle");
-      if (toggle) toggle.setAttribute("aria-expanded", String(open));
-    };
-    const syncEssToggleAll = () => {
-      if (!essGrid || !essToggleAllBtn) return;
-      const isSingle = activeEssFilter !== "all";
-      essToggleAllBtn.hidden = isSingle;
-      if (isSingle) return;
-      const cards = Array.from(essGrid.querySelectorAll(".essential-card"));
-      const allOpen = cards.length > 0 && cards.every((c) => !c.classList.contains("is-collapsed"));
-      essToggleAllBtn.textContent = allOpen ? "全部收合" : "全部展開";
-      essToggleAllBtn.setAttribute("aria-pressed", String(allOpen));
-    };
     const applyEssFilter = (filterId) => {
       if (!essGrid || !essIndex) return;
       activeEssFilter = filterId || "all";
@@ -8378,41 +8377,14 @@
         btn.setAttribute("aria-selected", String(active));
       });
       essGrid.querySelectorAll(".essential-card").forEach((card) => {
-        const visible = !isSingle || card.id === activeEssFilter;
-        card.hidden = !visible;
-        if (isSingle && visible) {
-          setEssentialOpen(card, true);
-        } else if (!isSingle) {
-          setEssentialOpen(card, false);
-        }
+        card.hidden = isSingle && card.id !== activeEssFilter;
       });
-      syncEssToggleAll();
     };
-    if (essGrid) {
-      essGrid.addEventListener("click", (e) => {
-        const toggle = e.target.closest(".ess-toggle");
-        if (!toggle) return;
-        const card = toggle.closest(".essential-card");
-        if (!card) return;
-        const nextOpen = card.classList.contains("is-collapsed");
-        setEssentialOpen(card, nextOpen);
-        syncEssToggleAll();
-      });
-    }
-    if (essToggleAllBtn && essGrid) {
-      essToggleAllBtn.addEventListener("click", () => {
-        const cards = Array.from(essGrid.querySelectorAll(".essential-card"));
-        const allOpen = cards.every((c) => !c.classList.contains("is-collapsed"));
-        cards.forEach((c) => setEssentialOpen(c, !allOpen));
-        syncEssToggleAll();
-      });
-    }
     if (essIndex) {
       essIndex.addEventListener("click", (e) => {
         const btn = e.target.closest("[data-ess-filter]");
         if (!btn) return;
         const targetFilter = btn.dataset.essFilter;
-        // Clicking the already-active single category returns to "all" (collapsed overview)
         if (targetFilter !== "all" && targetFilter === activeEssFilter) {
           applyEssFilter("all");
         } else {
@@ -9082,6 +9054,14 @@
         showToast(title ? "已更新小字說明" : "已隱藏小字說明");
         return;
       }
+      if (target.kind === "checklistDesc") {
+        state.meta.checklistDesc = title;
+        saveState();
+        closeModal("titleModal");
+        renderChecklist();
+        showToast(title ? "已更新清單說明小字" : "已隱藏清單說明（長按標題可恢復）");
+        return;
+      }
       if (!title) return;
       if (target.kind === "day") {
         const day = state.days.find((d) => d.id === target.dayId);
@@ -9536,7 +9516,45 @@
     });
 
     // Checklist Events
-    document.getElementById("checklistTabs").addEventListener("click", (e) => {
+    const checklistHeader = document.querySelector("#checklist .section-header");
+    bindLongPress(checklistHeader, "#checklistDesc, .section-title", () => {
+      if (!shareView.active) openTitleModal({ kind: "checklistDesc" });
+    });
+
+    const CHECKLIST_TAG_MODE_KEY = "tokyo8-checklist-tag-mode";
+    const checklistTabsEl = document.getElementById("checklistTabs");
+    const checklistTagModeBtn = document.getElementById("checklistTagModeBtn");
+    const applyChecklistTagMode = (mode) => {
+      const isIcon = mode !== "text";
+      if (checklistTabsEl) checklistTabsEl.classList.toggle("is-icon-mode", isIcon);
+      if (checklistTagModeBtn) {
+        checklistTagModeBtn.classList.toggle("is-text-mode", !isIcon);
+        checklistTagModeBtn.setAttribute("aria-label", isIcon ? "切換為純字標籤" : "切換為圖標標籤");
+        checklistTagModeBtn.setAttribute("aria-pressed", String(!isIcon));
+        const label = checklistTagModeBtn.querySelector(".chk-tag-mode-text");
+        if (label) label.textContent = isIcon ? "字" : "圖";
+      }
+    };
+    let checklistTagMode = "icon";
+    try {
+      checklistTagMode = localStorage.getItem(CHECKLIST_TAG_MODE_KEY) === "text" ? "text" : "icon";
+    } catch {
+      checklistTagMode = "icon";
+    }
+    applyChecklistTagMode(checklistTagMode);
+    if (checklistTagModeBtn) {
+      checklistTagModeBtn.addEventListener("click", () => {
+        checklistTagMode = checklistTagMode === "icon" ? "text" : "icon";
+        try {
+          localStorage.setItem(CHECKLIST_TAG_MODE_KEY, checklistTagMode);
+        } catch {
+          /* ignore */
+        }
+        applyChecklistTagMode(checklistTagMode);
+      });
+    }
+
+    checklistTabsEl.addEventListener("click", (e) => {
       const btn = e.target.closest(".segmented-btn");
       if (!btn) return;
       activeChecklistTab = btn.dataset.cat;
