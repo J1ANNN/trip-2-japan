@@ -572,6 +572,109 @@
     }
   ];
 
+  const CITIES = [
+    {
+      id: "tokyo",
+      name: "東京都",
+      shortName: "東京",
+      prefecture: "東京都",
+      enName: "Tokyo",
+      lat: 35.6812,
+      lng: 139.7671,
+      defaultLandmark: "tokyo-tower"
+    },
+    {
+      id: "osaka",
+      name: "大阪市",
+      shortName: "大阪",
+      prefecture: "大阪府",
+      enName: "Osaka",
+      lat: 34.6937,
+      lng: 135.5023,
+      defaultLandmark: "osaka"
+    },
+    {
+      id: "kyoto",
+      name: "京都市",
+      shortName: "京都",
+      prefecture: "京都府",
+      enName: "Kyoto",
+      lat: 35.0116,
+      lng: 135.7681,
+      defaultLandmark: "kyoto"
+    },
+    {
+      id: "fukuoka",
+      name: "福岡市",
+      shortName: "福岡",
+      prefecture: "福岡県福岡市",
+      enName: "Fukuoka",
+      lat: 33.5902,
+      lng: 130.4017,
+      defaultLandmark: "fukuoka"
+    },
+    {
+      id: "okinawa",
+      name: "沖繩縣",
+      shortName: "沖繩",
+      prefecture: "沖縄県",
+      enName: "Okinawa",
+      lat: 26.2124,
+      lng: 127.6809,
+      defaultLandmark: "okinawa"
+    },
+    {
+      id: "sapporo",
+      name: "札幌市",
+      shortName: "札幌",
+      prefecture: "北海道札幌市",
+      enName: "Sapporo",
+      lat: 43.0618,
+      lng: 141.3545,
+      defaultLandmark: "sapporo"
+    },
+    {
+      id: "nagoya",
+      name: "名古屋市",
+      shortName: "名古屋",
+      prefecture: "愛知県名古屋市",
+      enName: "Nagoya",
+      lat: 35.1709,
+      lng: 136.8815,
+      defaultLandmark: "nagoya"
+    },
+    {
+      id: "sendai",
+      name: "仙台市",
+      shortName: "仙台",
+      prefecture: "宮城県仙台市",
+      enName: "Sendai",
+      lat: 38.2682,
+      lng: 140.8694,
+      defaultLandmark: "sendai"
+    },
+    {
+      id: "kumamoto",
+      name: "熊本市",
+      shortName: "熊本",
+      prefecture: "熊本県熊本市",
+      enName: "Kumamoto",
+      lat: 32.8031,
+      lng: 130.7079,
+      defaultLandmark: "kumamoto"
+    },
+    {
+      id: "kanazawa",
+      name: "金澤市",
+      shortName: "金澤",
+      prefecture: "石川県金沢市",
+      enName: "Kanazawa",
+      lat: 36.5781,
+      lng: 136.6481,
+      defaultLandmark: "kanazawa"
+    }
+  ];
+
   function getBrandIcon(id) {
     return BRAND_ICONS.find((item) => item.id === id) || BRAND_ICONS[0];
   }
@@ -589,14 +692,21 @@
     return LANDMARKS.find((item) => item.id === id) || LANDMARKS[0];
   }
 
+  function getCity(id) {
+    return CITIES.find((item) => item.id === id) || CITIES[0];
+  }
+
   window.TRIP_VISUALS = {
     BRAND_ICONS,
     LANDMARKS,
+    CITIES,
     DEFAULT_BRAND_ICON: "dot",
     DEFAULT_LANDMARK: "tokyo-tower",
+    DEFAULT_CITY: "tokyo",
     getBrandIcon,
     renderBrandMark,
     getLandmark,
+    getCity,
     firstVisibleChar
   };
 })();

@@ -1787,8 +1787,23 @@
         <div class="modal-body">
           <p class="sheet-lead">建立一份全新空白行程，自由輸入自己的日期與景點。目前資料會先自動備份，隨時可從頁尾「還原備份」找回。</p>
           <div class="form-group">
+            <label class="form-label" for="blankTripCity">目的地城市</label>
+            <select id="blankTripCity" class="input-field">
+              <option value="tokyo">東京都</option>
+              <option value="osaka">大阪市</option>
+              <option value="kyoto">京都市</option>
+              <option value="fukuoka">福岡市</option>
+              <option value="okinawa">沖繩縣</option>
+              <option value="sapporo">札幌市</option>
+              <option value="nagoya">名古屋市</option>
+              <option value="sendai">仙台市</option>
+              <option value="kumamoto">熊本市</option>
+              <option value="kanazawa">金澤市</option>
+            </select>
+          </div>
+          <div class="form-group">
             <label class="form-label" for="blankTripTitle">旅程名稱</label>
-            <input id="blankTripTitle" class="input-field" type="text" maxlength="20" placeholder="例如：京都五日、首爾漫遊" required />
+            <input id="blankTripTitle" class="input-field" type="text" maxlength="20" placeholder="例如：京都五日、大阪行" required />
           </div>
           <div class="form-row">
             <div class="form-group">
