@@ -13035,17 +13035,6 @@ body.is-share-view .hero-media {
   text-align: right;
 }
 
-.bp-city {
-  font-family: var(--font-sans);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
 
 .bp-code {
   font-family: var(--font-sans);
@@ -13186,18 +13175,64 @@ body.is-share-view .hero-media {
   color: var(--bg-page);
 }
 
-/* Edit form: airline / zone / seat per leg */
-.bp-fields {
-  display: grid;
-  grid-template-columns: 1fr 72px 72px;
-  gap: 6px;
+/* Edit form: one card per flight leg, split into simple fields */
+.flight-leg {
+  margin: 0 0 14px;
+  padding: 14px 14px 4px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+  min-width: 0;
 }
 
-.bp-fields-hint {
-  margin: -4px 0 4px;
+.flight-leg-title {
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-primary);
+}
+
+.flight-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.flight-grid .form-group {
+  margin: 0;
+  min-width: 0;
+}
+
+.flight-span-2 {
+  grid-column: 1 / -1;
+}
+
+.flight-ends {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.flight-end-title {
+  display: block;
+  margin-bottom: 6px;
   font-size: 12px;
-  line-height: 1.6;
-  color: var(--text-tertiary);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.flight-end-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 0.7fr) minmax(0, 1.55fr);
+  gap: 8px;
+}
+
+.flight-end-grid .input-field,
+.flight-grid .input-field {
+  min-width: 0;
 }
 
 @media (max-width: 768px) {
@@ -13242,50 +13277,19 @@ body.is-share-view .hero-media {
   }
 }
 
-/* Real airline logos on the boarding pass */
-.bp-logo-plate {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-}
-
+/* Airline logo marks on the boarding pass (no wordmark, no plate in dark mode) */
 .bp-logo {
   display: block;
-  height: 26px;
+  height: 32px;
   width: auto;
-  max-width: 150px;
+  max-width: 56px;
   object-fit: contain;
   -webkit-user-drag: none;
 }
 
-.bp-airline.is-ci .bp-logo {
-  height: 30px; /* two-line mark (中華航空 over CHINA AIRLINES) */
-}
-
-.bp-airline.is-it .bp-logo {
-  height: 32px;
-}
-
-.bp-airline.is-it .bp-airline-en {
-  color: var(--text-primary);
-  letter-spacing: 0.08em;
-}
-
-/* Dark mode: navy / grey wordmarks need a light plate to stay readable */
-[data-theme="dark"] .bp-airline.has-logo:not(.is-it) .bp-logo-plate {
-  padding: 5px 9px;
-  border-radius: 8px;
-  background: #fbf8f2;
-}
-
 @media (max-width: 380px) {
   .bp-logo {
-    height: 22px;
-    max-width: 120px;
-  }
-
-  .bp-airline.is-ci .bp-logo {
-    height: 26px;
+    height: 28px;
   }
 }
 

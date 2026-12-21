@@ -1480,42 +1480,15 @@
 
   // ---------- Flight boarding passes (航班資訊) ----------
 
-  // Airline logos (assets/airlines/*.png, supplied by the trip owner), chosen
-  // from the flight number prefix. Tigerair's file is the tail only, so its
-  // name is set beside it.
+  // Airline logo marks (assets/airlines/*.png, cut from the trip owner's logo
+  // files without the wordmarks), chosen from the flight number prefix.
   const AIRLINES = {
     CI: { zh: "中華航空", en: "China Airlines", logo: "assets/airlines/ci.png" },
     BR: { zh: "長榮航空", en: "EVA Air", logo: "assets/airlines/br.png" },
     JX: { zh: "星宇航空", en: "STARLUX", logo: "assets/airlines/jx.png" },
-    IT: { zh: "台灣虎航", en: "tigerair Taiwan", logo: "assets/airlines/it.png", nameBeside: true }
+    IT: { zh: "台灣虎航", en: "tigerair Taiwan", logo: "assets/airlines/it.png" }
   };
 
-  const AIRPORTS = {
-    TPE: "TAIPEI TAOYUAN",
-    TSA: "TAIPEI SONGSHAN",
-    KHH: "KAOHSIUNG",
-    RMQ: "TAICHUNG",
-    NRT: "TOKYO NARITA",
-    HND: "TOKYO HANEDA",
-    KIX: "OSAKA KANSAI",
-    ITM: "OSAKA ITAMI",
-    NGO: "NAGOYA CHUBU",
-    FUK: "FUKUOKA",
-    CTS: "SAPPORO NEW CHITOSE",
-    OKA: "OKINAWA NAHA",
-    KMJ: "KUMAMOTO",
-    KOJ: "KAGOSHIMA",
-    SDJ: "SENDAI",
-    HIJ: "HIROSHIMA",
-    OKJ: "OKAYAMA",
-    TAK: "TAKAMATSU",
-    KMQ: "KOMATSU",
-    FSZ: "SHIZUOKA",
-    AOJ: "AOMORI",
-    HKD: "HAKODATE",
-    ICN: "SEOUL INCHEON",
-    HKG: "HONG KONG"
-  };
 
   const FLIGHT_LEGS = [
     { key: "outbound", label: "去程" },
@@ -1548,6 +1521,57 @@
     };
   }
 
+  // Edit form ⇄ flight line. Fields per leg: date, flight no., airline, from / to
+  // airport + terminal + time. Saved back as the one-line form the pass reads.
+  const FLIGHT_FIELD_KEYS = ["Date", "FlightNo", "FromCode", "FromTerm", "FromTime", "ToCode", "ToTerm", "ToTime"];
+
+  function flightFieldsFromLine(text) {
+    const leg = parseFlightLeg(text);
+    const pad = (n) => String(n).padStart(2, "0");
+    let date = "";
+    if (leg && leg.month) {
+      const trip = getTripDates();
+      let year = trip ? trip.first.getFullYear() : new Date().getFullYear();
+      if (trip && leg.month < trip.first.getMonth() + 1) year += 1;
+      date = `${year}-${pad(leg.month)}-${pad(leg.day)}`;
+    }
+    const time = (t) => (t ? t.padStart(5, "0") : "");
+    return {
+      Date: date,
+      FlightNo: leg && leg.carrier ? `${leg.carrier}${leg.number}` : "",
+      FromCode: (leg && leg.from && leg.from.code) || "",
+      FromTerm: (leg && leg.from && leg.from.terminal) || "",
+      FromTime: time(leg && leg.from && leg.from.time),
+      ToCode: (leg && leg.to && leg.to.code) || "",
+      ToTerm: (leg && leg.to && leg.to.terminal) || "",
+      ToTime: time(leg && leg.to && leg.to.time)
+    };
+  }
+
+  function flightLineFromFields(f) {
+    const up = (v) => String(v || "").trim().toUpperCase().replace(/\s+/g, "");
+    const term = (v) => {
+      const t = up(v).replace(/^T/, "");
+      return t ? `T${t}` : "";
+    };
+    const md = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f.Date || "");
+    const date = md ? `${Number(md[2])}/${Number(md[3])}` : "";
+    const end = (code, t, time) => [up(code).slice(0, 3), term(t), time || ""].filter(Boolean).join(" ");
+    const from = end(f.FromCode, f.FromTerm, f.FromTime);
+    const to = end(f.ToCode, f.ToTerm, f.ToTime);
+    const head = [date, up(f.FlightNo)].filter(Boolean).join(" ");
+    const route = from || to ? `${from}${from && to ? " → " : to ? "→ " : ""}${to}` : "";
+    return [head, route].filter(Boolean).join(" · ");
+  }
+
+  function readFlightFields(prefix) {
+    const out = {};
+    FLIGHT_FIELD_KEYS.forEach((k) => {
+      out[k] = document.getElementById(`meta${prefix}${k}`).value;
+    });
+    return out;
+  }
+
   function flightLegExtras(key) {
     const legs = (state.meta.flight && state.meta.flight.legs) || {};
     return legs[key] || {};
@@ -1573,19 +1597,13 @@
     const extras = flightLegExtras(legInfo.key);
     const airline = legAirline(leg, extras);
     const na = (v) => (v ? escapeHtml(v) : '<span class="bp-na">N/A</span>');
-    const city = (end) => (end && end.code ? AIRPORTS[end.code] || end.code : "");
     const endHtml = (end, side) => `
       <div class="bp-end is-${side}">
-        <span class="bp-city">${escapeHtml(city(end)) || "&nbsp;"}</span>
         <span class="bp-code">${end && end.code ? escapeHtml(end.code) : "—"}</span>
         <span class="bp-when tabular">${[end && end.time, end && end.terminal].filter(Boolean).map(escapeHtml).join(" · ") || "&nbsp;"}</span>
       </div>`;
     const logo = airline
-      ? `<span class="bp-airline has-logo is-${airline.code.toLowerCase()}"><span class="bp-logo-plate"><img class="bp-logo" src="${airline.logo}" alt="${escapeHtml(`${airline.zh} ${airline.en}`)}" draggable="false" /></span>${
-          airline.nameBeside
-            ? `<span class="bp-airline-name"><span class="bp-airline-en">${escapeHtml(airline.zh)}</span><span class="bp-airline-zh">${escapeHtml(airline.en)}</span></span>`
-            : ""
-        }</span>`
+      ? `<span class="bp-airline has-logo is-${airline.code.toLowerCase()}"><img class="bp-logo" src="${airline.logo}" alt="${escapeHtml(`${airline.zh} ${airline.en}`)}" title="${escapeHtml(airline.zh)}" draggable="false" /></span>`
       : `<span class="bp-airline is-generic"><svg class="bp-mark" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13.2 21 6.5l-5.2 12.3-3.4-4.7L3 13.2z"></path><path d="M12.4 14.1 21 6.5"></path></svg><span class="bp-airline-name"><span class="bp-airline-en">${leg && leg.carrier ? escapeHtml(leg.carrier) : "FLIGHT"}</span></span></span>`;
     const parsedOk = leg && leg.from && leg.to && (leg.from.code || leg.to.code);
     const editable = !shareView.active;
@@ -9283,10 +9301,17 @@
       document.getElementById("metaTravelers").value = meta.travelers || "";
     }
     if (showFlight) {
-      document.getElementById("metaFlightOutbound").value = (meta.flight && meta.flight.outbound) || "";
-      document.getElementById("metaFlightInbound").value = (meta.flight && meta.flight.inbound) || "";
       document.getElementById("metaFlightNote").value = (meta.flight && meta.flight.note) || "";
       [["Out", "outbound"], ["In", "inbound"]].forEach(([p, key]) => {
+        const line = String((meta.flight && meta.flight[key]) || "").trim();
+        const fields = flightFieldsFromLine(line);
+        FLIGHT_FIELD_KEYS.forEach((k) => {
+          document.getElementById(`meta${p}${k}`).value = fields[k];
+        });
+        // Remember what the fields started as: an untouched leg keeps its original line exactly
+        const fs = document.querySelector(`.flight-leg[data-leg-prefix="${p}"]`);
+        fs.dataset.originalLine = line;
+        fs.dataset.startFields = JSON.stringify(fields);
         const ex = flightLegExtras(key);
         document.getElementById(`meta${p}Airline`).value = AIRLINES[ex.airline] ? ex.airline : "auto";
         document.getElementById(`meta${p}Zone`).value = ex.zone || "";
@@ -10732,8 +10757,12 @@
 
       if (saveFlight) {
         if (!state.meta.flight) state.meta.flight = {};
-        state.meta.flight.outbound = document.getElementById("metaFlightOutbound").value.trim();
-        state.meta.flight.inbound = document.getElementById("metaFlightInbound").value.trim();
+        [["Out", "outbound"], ["In", "inbound"]].forEach(([p, key]) => {
+          const fs = document.querySelector(`.flight-leg[data-leg-prefix="${p}"]`);
+          const fields = readFlightFields(p);
+          const untouched = fs && fs.dataset.startFields === JSON.stringify(fields);
+          state.meta.flight[key] = untouched ? fs.dataset.originalLine || "" : flightLineFromFields(fields);
+        });
         state.meta.flight.note = document.getElementById("metaFlightNote").value.trim();
         state.meta.flight.legs = {};
         [["Out", "outbound"], ["In", "inbound"]].forEach(([p, key]) => {
