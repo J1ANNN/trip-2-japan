@@ -1480,42 +1480,15 @@
 
   // ---------- Flight boarding passes (航班資訊) ----------
 
-  // Airline logos (assets/airlines/*.png, supplied by the trip owner), chosen
-  // from the flight number prefix. Tigerair's file is the tail only, so its
-  // name is set beside it.
+  // Airline logo marks (assets/airlines/*.png, cut from the trip owner's logo
+  // files without the wordmarks), chosen from the flight number prefix.
   const AIRLINES = {
     CI: { zh: "中華航空", en: "China Airlines", logo: "assets/airlines/ci.png" },
     BR: { zh: "長榮航空", en: "EVA Air", logo: "assets/airlines/br.png" },
     JX: { zh: "星宇航空", en: "STARLUX", logo: "assets/airlines/jx.png" },
-    IT: { zh: "台灣虎航", en: "tigerair Taiwan", logo: "assets/airlines/it.png", nameBeside: true }
+    IT: { zh: "台灣虎航", en: "tigerair Taiwan", logo: "assets/airlines/it.png" }
   };
 
-  const AIRPORTS = {
-    TPE: "TAIPEI TAOYUAN",
-    TSA: "TAIPEI SONGSHAN",
-    KHH: "KAOHSIUNG",
-    RMQ: "TAICHUNG",
-    NRT: "TOKYO NARITA",
-    HND: "TOKYO HANEDA",
-    KIX: "OSAKA KANSAI",
-    ITM: "OSAKA ITAMI",
-    NGO: "NAGOYA CHUBU",
-    FUK: "FUKUOKA",
-    CTS: "SAPPORO NEW CHITOSE",
-    OKA: "OKINAWA NAHA",
-    KMJ: "KUMAMOTO",
-    KOJ: "KAGOSHIMA",
-    SDJ: "SENDAI",
-    HIJ: "HIROSHIMA",
-    OKJ: "OKAYAMA",
-    TAK: "TAKAMATSU",
-    KMQ: "KOMATSU",
-    FSZ: "SHIZUOKA",
-    AOJ: "AOMORI",
-    HKD: "HAKODATE",
-    ICN: "SEOUL INCHEON",
-    HKG: "HONG KONG"
-  };
 
   const FLIGHT_LEGS = [
     { key: "outbound", label: "去程" },
@@ -1573,19 +1546,13 @@
     const extras = flightLegExtras(legInfo.key);
     const airline = legAirline(leg, extras);
     const na = (v) => (v ? escapeHtml(v) : '<span class="bp-na">N/A</span>');
-    const city = (end) => (end && end.code ? AIRPORTS[end.code] || end.code : "");
     const endHtml = (end, side) => `
       <div class="bp-end is-${side}">
-        <span class="bp-city">${escapeHtml(city(end)) || "&nbsp;"}</span>
         <span class="bp-code">${end && end.code ? escapeHtml(end.code) : "—"}</span>
         <span class="bp-when tabular">${[end && end.time, end && end.terminal].filter(Boolean).map(escapeHtml).join(" · ") || "&nbsp;"}</span>
       </div>`;
     const logo = airline
-      ? `<span class="bp-airline has-logo is-${airline.code.toLowerCase()}"><span class="bp-logo-plate"><img class="bp-logo" src="${airline.logo}" alt="${escapeHtml(`${airline.zh} ${airline.en}`)}" draggable="false" /></span>${
-          airline.nameBeside
-            ? `<span class="bp-airline-name"><span class="bp-airline-en">${escapeHtml(airline.zh)}</span><span class="bp-airline-zh">${escapeHtml(airline.en)}</span></span>`
-            : ""
-        }</span>`
+      ? `<span class="bp-airline has-logo is-${airline.code.toLowerCase()}"><img class="bp-logo" src="${airline.logo}" alt="${escapeHtml(`${airline.zh} ${airline.en}`)}" title="${escapeHtml(airline.zh)}" draggable="false" /></span>`
       : `<span class="bp-airline is-generic"><svg class="bp-mark" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13.2 21 6.5l-5.2 12.3-3.4-4.7L3 13.2z"></path><path d="M12.4 14.1 21 6.5"></path></svg><span class="bp-airline-name"><span class="bp-airline-en">${leg && leg.carrier ? escapeHtml(leg.carrier) : "FLIGHT"}</span></span></span>`;
     const parsedOk = leg && leg.from && leg.to && (leg.from.code || leg.to.code);
     const editable = !shareView.active;

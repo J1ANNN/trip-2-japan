@@ -13035,17 +13035,6 @@ body.is-share-view .hero-media {
   text-align: right;
 }
 
-.bp-city {
-  font-family: var(--font-sans);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
 
 .bp-code {
   font-family: var(--font-sans);
@@ -13242,50 +13231,19 @@ body.is-share-view .hero-media {
   }
 }
 
-/* Real airline logos on the boarding pass */
-.bp-logo-plate {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-}
-
+/* Airline logo marks on the boarding pass (no wordmark, no plate in dark mode) */
 .bp-logo {
   display: block;
-  height: 26px;
+  height: 32px;
   width: auto;
-  max-width: 150px;
+  max-width: 56px;
   object-fit: contain;
   -webkit-user-drag: none;
 }
 
-.bp-airline.is-ci .bp-logo {
-  height: 30px; /* two-line mark (中華航空 over CHINA AIRLINES) */
-}
-
-.bp-airline.is-it .bp-logo {
-  height: 32px;
-}
-
-.bp-airline.is-it .bp-airline-en {
-  color: var(--text-primary);
-  letter-spacing: 0.08em;
-}
-
-/* Dark mode: navy / grey wordmarks need a light plate to stay readable */
-[data-theme="dark"] .bp-airline.has-logo:not(.is-it) .bp-logo-plate {
-  padding: 5px 9px;
-  border-radius: 8px;
-  background: #fbf8f2;
-}
-
 @media (max-width: 380px) {
   .bp-logo {
-    height: 22px;
-    max-width: 120px;
-  }
-
-  .bp-airline.is-ci .bp-logo {
-    height: 26px;
+    height: 28px;
   }
 }
 
