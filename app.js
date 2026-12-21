@@ -9250,30 +9250,55 @@
     });
   }
 
+  let logisticsEditMode = "all";
+
   function openLogisticsModal(focusSection) {
     const { meta } = state;
-    document.getElementById("metaTripTitle").value = meta.title || "";
-    document.getElementById("metaDateRange").value = meta.dateRange || "";
-    document.getElementById("metaTravelers").value = meta.travelers || "";
-    document.getElementById("metaFlightOutbound").value = (meta.flight && meta.flight.outbound) || "";
-    document.getElementById("metaFlightInbound").value = (meta.flight && meta.flight.inbound) || "";
-    document.getElementById("metaFlightNote").value = (meta.flight && meta.flight.note) || "";
-    [["Out", "outbound"], ["In", "inbound"]].forEach(([p, key]) => {
-      const ex = flightLegExtras(key);
-      document.getElementById(`meta${p}Airline`).value = AIRLINES[ex.airline] ? ex.airline : "auto";
-      document.getElementById(`meta${p}Zone`).value = ex.zone || "";
-      document.getElementById(`meta${p}Seat`).value = ex.seat || "";
-    });
-    document.getElementById("metaHotelFields").innerHTML = (meta.hotels || [])
-      .map((h, i) => hotelFieldHtml(h, i))
-      .join("");
-    openModal("logisticsModal");
-    if (focusSection === "hotels") {
-      const target = document.getElementById("metaHotelFields");
-      if (target) {
-        requestAnimationFrame(() => target.scrollIntoView({ behavior: "smooth", block: "start" }));
-      }
+    logisticsEditMode = focusSection === "flight" || focusSection === "hotels" ? focusSection : "all";
+    const showTrip = logisticsEditMode === "all";
+    const showFlight = logisticsEditMode === "all" || logisticsEditMode === "flight";
+    const showHotels = logisticsEditMode === "all" || logisticsEditMode === "hotels";
+
+    const titleMap = {
+      flight: "編輯航班資訊",
+      hotels: "編輯住宿資訊",
+      all: "編輯旅程與航班飯店"
+    };
+    const modalTitle = document.getElementById("logisticsModalTitle");
+    if (modalTitle) modalTitle.textContent = titleMap[logisticsEditMode];
+
+    const tripFields = document.getElementById("logisticsTripFields");
+    const flightFields = document.getElementById("logisticsFlightFields");
+    const hotelFields = document.getElementById("logisticsHotelFields");
+    if (tripFields) tripFields.hidden = !showTrip;
+    if (flightFields) flightFields.hidden = !showFlight;
+    if (hotelFields) hotelFields.hidden = !showHotels;
+
+    const tripTitleInput = document.getElementById("metaTripTitle");
+    if (tripTitleInput) tripTitleInput.required = showTrip;
+
+    if (showTrip) {
+      tripTitleInput.value = meta.title || "";
+      document.getElementById("metaDateRange").value = meta.dateRange || "";
+      document.getElementById("metaTravelers").value = meta.travelers || "";
     }
+    if (showFlight) {
+      document.getElementById("metaFlightOutbound").value = (meta.flight && meta.flight.outbound) || "";
+      document.getElementById("metaFlightInbound").value = (meta.flight && meta.flight.inbound) || "";
+      document.getElementById("metaFlightNote").value = (meta.flight && meta.flight.note) || "";
+      [["Out", "outbound"], ["In", "inbound"]].forEach(([p, key]) => {
+        const ex = flightLegExtras(key);
+        document.getElementById(`meta${p}Airline`).value = AIRLINES[ex.airline] ? ex.airline : "auto";
+        document.getElementById(`meta${p}Zone`).value = ex.zone || "";
+        document.getElementById(`meta${p}Seat`).value = ex.seat || "";
+      });
+    }
+    if (showHotels) {
+      document.getElementById("metaHotelFields").innerHTML = (meta.hotels || [])
+        .map((h, i) => hotelFieldHtml(h, i))
+        .join("");
+    }
+    openModal("logisticsModal");
   }
 
   // ---------- Event Binding ----------
@@ -10694,47 +10719,64 @@
     });
     document.getElementById("logisticsForm").addEventListener("submit", (e) => {
       e.preventDefault();
-      const nextTitle = document.getElementById("metaTripTitle").value.trim();
-      if (nextTitle) state.meta.title = nextTitle;
-      state.meta.dateRange = document.getElementById("metaDateRange").value.trim();
-      state.meta.travelers = document.getElementById("metaTravelers").value.trim();
-      if (!state.meta.flight) state.meta.flight = {};
-      state.meta.flight.outbound = document.getElementById("metaFlightOutbound").value.trim();
-      state.meta.flight.inbound = document.getElementById("metaFlightInbound").value.trim();
-      state.meta.flight.note = document.getElementById("metaFlightNote").value.trim();
-      state.meta.flight.legs = {};
-      [["Out", "outbound"], ["In", "inbound"]].forEach(([p, key]) => {
-        state.meta.flight.legs[key] = {
-          airline: document.getElementById(`meta${p}Airline`).value,
-          zone: document.getElementById(`meta${p}Zone`).value.trim().toUpperCase().slice(0, 8),
-          seat: document.getElementById(`meta${p}Seat`).value.trim().toUpperCase().slice(0, 8)
-        };
-      });
-      const existingById = new Map((state.meta.hotels || []).map((h) => [String(h.id), h]));
-      const nextHotels = [];
-      document.querySelectorAll("#metaHotelFields .meta-hotel").forEach((fs, idx) => {
-        const read = (key) => fs.querySelector(`[data-hotel-field="${key}"]`).value.trim();
-        const when = read("when");
-        const nights = Number(read("nights")) || 0;
-        const name = read("name");
-        const address = read("address");
-        const note = read("note");
-        const phone = read("phone");
-        if (!name && !address && !when && !note && !phone) return;
-        const id = fs.dataset.hotelId || `h-${Date.now()}-${idx}`;
-        const prev = existingById.get(String(id));
-        const mapQuery =
-          prev && prev.name === name && prev.address === address && prev.mapQuery
-            ? prev.mapQuery
-            : [name, address].filter(Boolean).join(" ");
-        nextHotels.push({ id, when, nights, name, address, note, phone, mapQuery });
-      });
-      state.meta.hotels = nextHotels;
+      const saveTrip = logisticsEditMode === "all";
+      const saveFlight = logisticsEditMode === "all" || logisticsEditMode === "flight";
+      const saveHotels = logisticsEditMode === "all" || logisticsEditMode === "hotels";
+
+      if (saveTrip) {
+        const nextTitle = document.getElementById("metaTripTitle").value.trim();
+        if (nextTitle) state.meta.title = nextTitle;
+        state.meta.dateRange = document.getElementById("metaDateRange").value.trim();
+        state.meta.travelers = document.getElementById("metaTravelers").value.trim();
+      }
+
+      if (saveFlight) {
+        if (!state.meta.flight) state.meta.flight = {};
+        state.meta.flight.outbound = document.getElementById("metaFlightOutbound").value.trim();
+        state.meta.flight.inbound = document.getElementById("metaFlightInbound").value.trim();
+        state.meta.flight.note = document.getElementById("metaFlightNote").value.trim();
+        state.meta.flight.legs = {};
+        [["Out", "outbound"], ["In", "inbound"]].forEach(([p, key]) => {
+          state.meta.flight.legs[key] = {
+            airline: document.getElementById(`meta${p}Airline`).value,
+            zone: document.getElementById(`meta${p}Zone`).value.trim().toUpperCase().slice(0, 8),
+            seat: document.getElementById(`meta${p}Seat`).value.trim().toUpperCase().slice(0, 8)
+          };
+        });
+      }
+
+      if (saveHotels) {
+        const existingById = new Map((state.meta.hotels || []).map((h) => [String(h.id), h]));
+        const nextHotels = [];
+        document.querySelectorAll("#metaHotelFields .meta-hotel").forEach((fs, idx) => {
+          const read = (key) => fs.querySelector(`[data-hotel-field="${key}"]`).value.trim();
+          const when = read("when");
+          const nights = Number(read("nights")) || 0;
+          const name = read("name");
+          const address = read("address");
+          const note = read("note");
+          const phone = read("phone");
+          if (!name && !address && !when && !note && !phone) return;
+          const id = fs.dataset.hotelId || `h-${Date.now()}-${idx}`;
+          const prev = existingById.get(String(id));
+          const mapQuery =
+            prev && prev.name === name && prev.address === address && prev.mapQuery
+              ? prev.mapQuery
+              : [name, address].filter(Boolean).join(" ");
+          nextHotels.push({ id, when, nights, name, address, note, phone, mapQuery });
+        });
+        state.meta.hotels = nextHotels;
+      }
 
       saveState();
       closeModal("logisticsModal");
       renderOverview();
-      showToast("已更新旅程資訊");
+      const toastMap = {
+        flight: "已更新航班資訊",
+        hotels: "已更新住宿資訊",
+        all: "已更新旅程資訊"
+      };
+      showToast(toastMap[logisticsEditMode] || "已更新旅程資訊");
     });
 
     // Close Modal Buttons & Backdrop Click & Escape
