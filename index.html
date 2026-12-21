@@ -41,8 +41,9 @@
   <!-- Sticky Apple Frosted Glass Navigation -->
   <header class="navbar">
     <div class="container navbar-inner">
-      <a href="#overview" class="brand">
-        <span lang="ja" id="brandText" title="長按編輯 Logo 文字">東京、八日間</span>
+      <a href="#overview" class="brand" title="長按自訂 Logo 圖案與文字">
+        <span id="brandMark" class="brand-mark" aria-hidden="true"><svg class="brand-mark-svg is-dot" width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.6" fill="currentColor" /></svg></span>
+        <span lang="ja" id="brandText">東京、八日間</span>
       </a>
 
       <nav class="nav-links" aria-label="主要導覽" role="tablist">
@@ -109,23 +110,23 @@
           </p>
           <div class="hero-title-row">
             <h1 class="hero-title" id="heroTitle" lang="ja" title="長按編輯主題與日期">東京<span class="hero-title-sub">八日間<span class="hero-punct">。</span></span></h1>
-            <div class="hero-landmark-group" title="長按設定倒數日期">
-              <span id="heroCountdown" class="hero-countdown tabular" hidden></span>
-              <!-- Original line drawing: Mt. Fuji on the horizon, Tokyo Tower in front -->
-              <svg class="hero-landmark" viewBox="0 0 140 172" role="img" aria-label="富士山與東京鐵塔">
-                <g class="lm-fuji">
+            <div class="hero-landmark-group">
+              <span id="heroCountdown" class="hero-countdown tabular" title="長按設定倒數日期" hidden></span>
+              <!-- Original line drawing: Mt. Fuji on the horizon, Tokyo Tower in front (swappable via long-press) -->
+              <svg id="heroLandmark" class="hero-landmark" viewBox="0 0 140 172" role="img" aria-label="富士山與東京鐵塔" title="長按自訂城市圖標">
+                <g class="lm-bg lm-fuji">
                   <path d="M2 170 L48 118 Q54 112 60 114 Q66 110 72 113 Q78 112 82 118 L128 170" />
                   <path d="M48 118 L54 127 L60 121 L66 129 L72 121 L77 127 L82 118" />
                 </g>
-                <g class="lm-tower">
+                <g class="lm-fg lm-tower">
                   <path d="M80 170 C 89 140 96 92 98 42 L99 14" />
                   <path d="M120 170 C 111 140 104 92 102 42 L101 14" />
                   <path d="M100 14 V1" />
                   <path d="M85 170 Q100 152 115 170" />
                   <path d="M84 152 H116 M88 134 H112 M95 96 H105 M97 78 H103 M98.5 30 H101.5" />
                   <path d="M84 152 L112 134 M116 152 L88 134 M91 112 L105 96 M109 112 L95 96 M95.5 96 L103 78 M104.5 96 L97 78" />
-                  <rect x="87" y="110" width="26" height="6" rx="1" class="lm-deck" />
-                  <rect x="95" y="56" width="10" height="5" rx="1" class="lm-deck" />
+                  <rect x="87" y="110" width="26" height="6" rx="1" class="lm-fill lm-deck" />
+                  <rect x="95" y="56" width="10" height="5" rx="1" class="lm-fill lm-deck" />
                 </g>
               </svg>
             </div>
@@ -1476,7 +1477,7 @@
     </div>
   </div>
 
-  <!-- Modal: Edit hero title & eyebrow date (opened by long-pressing title or date) -->
+  <!-- Modal: Edit hero title, brand logo & eyebrow date -->
   <div id="titleModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="titleModalTitle">
     <div class="modal-sheet">
       <div class="modal-header">
@@ -1490,9 +1491,24 @@
       </div>
       <form id="titleForm" autocomplete="off">
         <div class="modal-body">
+          <div class="form-group" id="metaBrandIconGroup" hidden>
+            <div class="brand-preview-bar" aria-live="polite">
+              <span class="brand-preview-pill">
+                <span id="brandPreviewMark" class="brand-mark" aria-hidden="true"></span>
+                <span id="brandPreviewText" lang="ja" class="brand-preview-text">東京、八日間</span>
+              </span>
+              <span class="brand-preview-caption">即時預覽</span>
+            </div>
+            <span class="form-label">Logo 圖案</span>
+            <div id="brandIconGrid" class="brand-icon-grid" role="radiogroup" aria-label="選擇 Logo 圖案"></div>
+            <label class="day-shift-check" id="brandHankoAutoWrap" hidden>
+              <input id="brandHankoAutoCheck" type="checkbox" checked />
+              <span>朱印自動取 Logo 首字（取消則顯示「旅」）</span>
+            </label>
+          </div>
           <div class="form-group">
             <label class="form-label" for="metaTitle">主題字</label>
-            <input id="metaTitle" class="input-field" type="text" maxlength="20" placeholder="例如：京都五日、首爾漫遊" required />
+            <input id="metaTitle" class="input-field" type="text" maxlength="20" placeholder="例如：京都五日、大阪行" required />
           </div>
           <div class="form-group" id="metaDateRangeGroup" hidden>
             <label class="form-label" for="metaTitleDateRange">上方日期（小字）<span class="form-label-optional">選填</span></label>
@@ -1508,6 +1524,7 @@
           </div>
         </div>
         <div class="modal-footer">
+          <button id="titleOpenLandmarkBtn" class="btn btn-ghost modal-footer-start" type="button" hidden>設定右側圖標…</button>
           <button class="btn btn-secondary" type="button" data-close-modal="titleModal">取消</button>
           <button class="btn btn-primary" type="submit">儲存</button>
         </div>
@@ -1541,7 +1558,54 @@
         </div>
         <div class="modal-footer">
           <button id="countdownAutoBtn" class="btn btn-ghost modal-footer-start" type="button" hidden>跟隨行程首日</button>
+          <button id="countdownOpenLandmarkBtn" class="btn btn-ghost modal-footer-start" type="button" hidden>自訂圖標…</button>
           <button class="btn btn-secondary" type="button" data-close-modal="countdownModal">取消</button>
+          <button class="btn btn-primary" type="submit">儲存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Customize Hero Landmark (opened by long-pressing the city landmark illustration) -->
+  <div id="landmarkModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="landmarkModalTitle">
+    <div class="modal-sheet landmark-sheet">
+      <div class="modal-header">
+        <h3 id="landmarkModalTitle" class="modal-title">自訂城市圖標</h3>
+        <button class="icon-btn" type="button" data-close-modal="landmarkModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="landmarkForm" autocomplete="off">
+        <div class="modal-body landmark-modal-body">
+          <div class="landmark-preview-stage" id="landmarkPreviewStage">
+            <div class="landmark-preview-copy">
+              <span class="landmark-preview-badge" id="landmarkPreviewBadge">經典</span>
+              <p class="landmark-preview-name" id="landmarkPreviewName">東京・經典</p>
+              <p class="landmark-preview-sub" id="landmarkPreviewSub">東京鐵塔 × 富士山</p>
+            </div>
+            <div class="landmark-preview-art" id="landmarkPreviewArt" aria-hidden="true"></div>
+          </div>
+
+          <div class="landmark-controls-row">
+            <div class="landmark-filter-pills" id="landmarkFilterPills" role="tablist" aria-label="篩選城市圖標">
+              <button type="button" class="filter-pill is-active" data-lm-filter="all" role="tab" aria-selected="true">全部</button>
+              <button type="button" class="filter-pill" data-lm-filter="cities" role="tab" aria-selected="false">日本 10 城</button>
+              <button type="button" class="filter-pill" data-lm-filter="tokyo" role="tab" aria-selected="false">東京分區</button>
+            </div>
+            <label class="day-shift-check landmark-hide-toggle">
+              <input id="landmarkHideCheck" type="checkbox" />
+              <span>不顯示圖標</span>
+            </label>
+          </div>
+
+          <div id="landmarkGridWrap" class="landmark-grid-wrap" role="radiogroup" aria-label="選擇城市圖標"></div>
+        </div>
+        <div class="modal-footer">
+          <button id="landmarkOpenCountdownBtn" class="btn btn-ghost modal-footer-start" type="button">設定倒數…</button>
+          <button class="btn btn-secondary" type="button" data-close-modal="landmarkModal">取消</button>
           <button class="btn btn-primary" type="submit">儲存</button>
         </div>
       </form>
@@ -1707,8 +1771,23 @@
         <div class="modal-body">
           <p class="sheet-lead">建立一份全新空白行程，自由輸入自己的日期與景點。目前資料會先自動備份，隨時可從頁尾「還原備份」找回。</p>
           <div class="form-group">
+            <label class="form-label" for="blankTripCity">目的地城市</label>
+            <select id="blankTripCity" class="input-field">
+              <option value="tokyo">東京都</option>
+              <option value="osaka">大阪市</option>
+              <option value="kyoto">京都市</option>
+              <option value="fukuoka">福岡市</option>
+              <option value="okinawa">沖繩縣</option>
+              <option value="sapporo">札幌市</option>
+              <option value="nagoya">名古屋市</option>
+              <option value="sendai">仙台市</option>
+              <option value="kumamoto">熊本市</option>
+              <option value="kanazawa">金澤市</option>
+            </select>
+          </div>
+          <div class="form-group">
             <label class="form-label" for="blankTripTitle">旅程名稱</label>
-            <input id="blankTripTitle" class="input-field" type="text" maxlength="20" placeholder="例如：京都五日、首爾漫遊" required />
+            <input id="blankTripTitle" class="input-field" type="text" maxlength="20" placeholder="例如：京都五日、大阪行" required />
           </div>
           <div class="form-row">
             <div class="form-group">
@@ -1863,7 +1942,7 @@
       </div>
       <div class="modal-body share-body">
         <p class="cloud-note">
-          建立免登入唯讀連結，朋友打開就能瀏覽你的東京行程與路線地圖，也可以一鍵「另存成我的行程」帶走編輯，完全不會更動你的資料。
+          建立免登入唯讀連結，朋友打開就能瀏覽你的日本行程與路線地圖，也可以一鍵「另存成我的行程」帶走編輯，完全不會更動你的資料。
         </p>
 
         <div class="form-group">
@@ -1956,6 +2035,7 @@
 
   <!-- Leaflet + MapLibre (about 1 MB) are loaded by app.js after the page is up, so they never hold it back -->
   <script src="data.js"></script>
+  <script src="landmarks.js"></script>
   <script src="firebase-config.js"></script>
   <script src="app.js"></script>
   <script type="module" src="cloud.js"></script>

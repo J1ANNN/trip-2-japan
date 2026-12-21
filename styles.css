@@ -2916,7 +2916,33 @@ body {
 
 .brand {
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+}
+
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.brand-mark-svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.brand-mark-svg.is-dot {
+  width: 14px;
+  height: 14px;
+}
+
+.brand-hanko-glyph {
+  font-family: var(--font-jp);
+  fill: var(--bg-page);
 }
 
 .brand > span[lang="ja"] {
@@ -2924,17 +2950,6 @@ body {
   font-size: 17px;
   font-weight: 600;
   letter-spacing: 0.06em;
-}
-
-.brand > span[lang="ja"]::before {
-  content: "";
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 10px;
-  border-radius: 50%;
-  background: var(--accent);
-  vertical-align: 0.12em;
 }
 
 .nav-links {
@@ -3102,7 +3117,8 @@ body {
    press state so the hold is felt before the editor opens. */
 #heroTitle,
 .hero-eyebrow,
-.hero-landmark-group,
+#heroCountdown,
+#heroLandmark,
 #metricDaysItem,
 #dayBanner .day-banner-title,
 .brand {
@@ -3115,7 +3131,8 @@ body {
 
 #heroTitle.is-pressing,
 .hero-eyebrow.is-pressing,
-.hero-landmark-group.is-pressing,
+#heroCountdown.is-pressing,
+#heroLandmark.is-pressing,
 #metricDaysItem.is-pressing,
 #dayBanner .day-banner-title.is-pressing,
 .brand.is-pressing {
@@ -8079,47 +8096,128 @@ body[data-view]:not([data-view="overview"]) .footer {
   height: clamp(92px, 13vw, 170px);
   margin-bottom: 4px;
   overflow: visible;
+  cursor: pointer;
+}
+
+.hero-landmark[hidden] {
+  display: none;
 }
 
 .hero-landmark path,
-.hero-landmark rect {
+.hero-landmark rect,
+.hero-landmark circle,
+.hero-landmark ellipse,
+.hero-landmark line,
+.landmark-svg path,
+.landmark-svg rect,
+.landmark-svg circle,
+.landmark-svg ellipse,
+.landmark-svg line {
   fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
 
-.lm-fuji path {
+.lm-fuji path,
+.lm-bg path,
+.lm-bg rect,
+.lm-bg circle,
+.lm-bg ellipse,
+.lm-bg line {
   stroke: var(--text-tertiary);
   stroke-width: 1.2;
   opacity: 0.55;
 }
 
-.lm-tower path {
+.lm-tower path,
+.lm-fg path,
+.lm-fg rect,
+.lm-fg circle,
+.lm-fg ellipse,
+.lm-fg line {
   stroke: var(--accent);
   stroke-width: 1.4;
 }
 
-.lm-tower .lm-deck {
-  fill: var(--bg-page);
+.lm-tower .lm-deck,
+.lm-fg .lm-fill {
+  fill: var(--lm-surface, var(--bg-page));
   stroke: var(--accent);
   stroke-width: 1.4;
+}
+
+.lm-bg .lm-bg-fill {
+  fill: var(--lm-surface, var(--bg-page));
+  stroke: var(--text-tertiary);
+  stroke-width: 1.2;
+  stroke-opacity: 0.55;
+  opacity: 1;
+}
+
+.lm-fg .lm-white {
+  fill: #ffffff;
+  stroke: var(--text-secondary);
+  stroke-width: 1.25;
+  stroke-opacity: 0.78;
+  opacity: 1;
+}
+
+[data-theme="dark"] .lm-fg .lm-white {
+  fill: #efe9df;
+  stroke: var(--text-tertiary);
+  stroke-opacity: 0.85;
 }
 
 /* Drawn in once, line by line */
-.hero-landmark path {
-  stroke-dasharray: 400;
-  stroke-dashoffset: 400;
-  animation: lm-draw 1.6s var(--ease-apple) forwards;
+.hero-landmark .lm-bg path:not(.lm-bg-fill),
+.hero-landmark .lm-bg rect:not(.lm-bg-fill),
+.hero-landmark .lm-bg circle:not(.lm-bg-fill),
+.hero-landmark .lm-bg ellipse,
+.hero-landmark .lm-bg line,
+.hero-landmark .lm-fg path:not(.lm-fill):not(.lm-white),
+.hero-landmark .lm-fg rect:not(.lm-fill):not(.lm-white),
+.hero-landmark .lm-fg circle:not(.lm-fill):not(.lm-white),
+.hero-landmark .lm-fg ellipse:not(.lm-fill):not(.lm-white),
+.hero-landmark .lm-fg line,
+.landmark-preview-svg .lm-bg path:not(.lm-bg-fill),
+.landmark-preview-svg .lm-bg rect:not(.lm-bg-fill),
+.landmark-preview-svg .lm-bg circle:not(.lm-bg-fill),
+.landmark-preview-svg .lm-bg ellipse,
+.landmark-preview-svg .lm-bg line,
+.landmark-preview-svg .lm-fg path:not(.lm-fill):not(.lm-white),
+.landmark-preview-svg .lm-fg rect:not(.lm-fill):not(.lm-white),
+.landmark-preview-svg .lm-fg circle:not(.lm-fill):not(.lm-white),
+.landmark-preview-svg .lm-fg ellipse:not(.lm-fill):not(.lm-white),
+.landmark-preview-svg .lm-fg line {
+  stroke-dasharray: 420;
+  stroke-dashoffset: 420;
+  animation: lm-draw 1.45s var(--ease-apple) forwards;
 }
 
-.lm-tower path {
-  animation-delay: 0.35s;
+.hero-landmark .lm-fg path:not(.lm-fill):not(.lm-white),
+.hero-landmark .lm-fg rect:not(.lm-fill):not(.lm-white),
+.hero-landmark .lm-fg circle:not(.lm-fill):not(.lm-white),
+.hero-landmark .lm-fg ellipse:not(.lm-fill):not(.lm-white),
+.hero-landmark .lm-fg line,
+.landmark-preview-svg .lm-fg path:not(.lm-fill):not(.lm-white),
+.landmark-preview-svg .lm-fg rect:not(.lm-fill):not(.lm-white),
+.landmark-preview-svg .lm-fg circle:not(.lm-fill):not(.lm-white),
+.landmark-preview-svg .lm-fg ellipse:not(.lm-fill):not(.lm-white),
+.landmark-preview-svg .lm-fg line {
+  animation-delay: 0.28s;
 }
 
-.hero-landmark .lm-deck {
+.hero-landmark .lm-fill,
+.hero-landmark .lm-white,
+.hero-landmark .lm-bg-fill,
+.landmark-preview-svg .lm-fill,
+.landmark-preview-svg .lm-white,
+.landmark-preview-svg .lm-bg-fill {
+  stroke-dasharray: none;
+  stroke-dashoffset: 0;
   opacity: 0;
-  animation: lm-fade 0.6s var(--ease-apple) 1.3s forwards;
+  animation: lm-fade 0.55s var(--ease-apple) 0.8s forwards;
 }
 
 @keyframes lm-draw {
@@ -8135,14 +8233,22 @@ body[data-view]:not([data-view="overview"]) .footer {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-landmark path {
-    stroke-dashoffset: 0;
-    animation: none;
+  .hero-landmark .lm-bg *,
+  .hero-landmark .lm-fg *,
+  .landmark-preview-svg .lm-bg *,
+  .landmark-preview-svg .lm-fg * {
+    stroke-dashoffset: 0 !important;
+    animation: none !important;
   }
 
-  .hero-landmark .lm-deck {
-    opacity: 1;
-    animation: none;
+  .hero-landmark .lm-fill,
+  .hero-landmark .lm-white,
+  .hero-landmark .lm-bg-fill,
+  .landmark-preview-svg .lm-fill,
+  .landmark-preview-svg .lm-white,
+  .landmark-preview-svg .lm-bg-fill {
+    opacity: 1 !important;
+    animation: none !important;
   }
 }
 
@@ -11871,5 +11977,332 @@ body.is-share-view .day-banner-photo {
   line-height: 1;
 }
 
+/* ==========================================================================
+   Custom Brand Logo Picker & Hero Landmark Picker (Phase 1)
+   ========================================================================== */
+.brand-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-page);
+}
 
+.brand-preview-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 
+.brand-preview-text {
+  font-family: var(--font-jp);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brand-preview-caption {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.brand-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.brand-icon-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 11px 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.16s var(--ease-apple), background 0.16s var(--ease-apple), transform 0.12s var(--ease-apple);
+}
+
+.brand-icon-option:hover {
+  border-color: var(--border-strong);
+}
+
+.brand-icon-option:active {
+  transform: scale(0.97);
+}
+
+.brand-icon-option.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.brand-icon-option-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--accent);
+}
+
+.brand-icon-option-mark .brand-mark-svg {
+  width: 20px;
+  height: 20px;
+}
+
+.brand-icon-option-mark .brand-mark-svg.is-dot {
+  width: 16px;
+  height: 16px;
+}
+
+.brand-icon-option-name {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+/* Landmark Picker Modal */
+.landmark-sheet {
+  max-width: 580px;
+}
+
+.landmark-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.landmark-preview-stage {
+  --lm-surface: var(--bg-page);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 18px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-page);
+  min-height: 124px;
+  transition: opacity 0.2s var(--ease-apple);
+}
+
+.landmark-preview-stage.is-hidden-state {
+  opacity: 0.45;
+}
+
+.landmark-preview-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  align-self: center;
+  min-width: 0;
+}
+
+.landmark-preview-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.landmark-preview-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 400;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.landmark-preview-sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.landmark-preview-art {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 102px;
+  flex-shrink: 0;
+}
+
+.landmark-preview-svg {
+  height: 100%;
+  width: auto;
+  overflow: visible;
+  display: block;
+}
+
+.landmark-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.landmark-filter-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.landmark-hide-toggle {
+  margin-top: 0;
+  white-space: nowrap;
+}
+
+.landmark-grid-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-height: 44vh;
+  overflow-y: auto;
+  padding: 2px 2px 4px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.landmark-grid-wrap.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.landmark-group-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text-tertiary);
+  margin: 0 0 8px;
+}
+
+.landmark-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.landmark-card {
+  --lm-surface: var(--bg-page);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s var(--ease-apple), background 0.16s var(--ease-apple), transform 0.12s var(--ease-apple);
+}
+
+.landmark-card:hover {
+  border-color: var(--border-strong);
+}
+
+.landmark-card:active {
+  transform: scale(0.98);
+}
+
+.landmark-card.is-active {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.landmark-card-art {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 82px;
+  padding: 8px 6px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-page);
+  border: 1px solid var(--border-hairline);
+  overflow: hidden;
+}
+
+.landmark-card-art .landmark-svg {
+  height: 68px;
+  width: auto;
+  overflow: visible;
+  display: block;
+}
+
+.landmark-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.landmark-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.landmark-card-sub {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 600px) {
+  .landmark-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .landmark-grid-wrap {
+    max-height: 46vh;
+  }
+
+  .landmark-preview-stage {
+    min-height: 108px;
+    padding: 12px 14px 10px;
+  }
+
+  .landmark-preview-art {
+    height: 86px;
+  }
+
+  .landmark-preview-name {
+    font-size: 18px;
+  }
+}

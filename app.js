@@ -1161,6 +1161,76 @@
     });
   }
 
+  let lastRenderedLandmarkId = "";
+
+  function renderBrandMarkEl(markEl, iconId, brandText, hankoAuto) {
+    if (!markEl) return;
+    const visuals = window.TRIP_VISUALS;
+    if (visuals && typeof visuals.renderBrandMark === "function") {
+      markEl.innerHTML = visuals.renderBrandMark(iconId || visuals.DEFAULT_BRAND_ICON, brandText, hankoAuto);
+    }
+  }
+
+  function getActiveCityInfo() {
+    const visuals = window.TRIP_VISUALS;
+    const fallback = {
+      id: "tokyo",
+      name: "東京都",
+      shortName: "東京",
+      prefecture: "東京都",
+      enName: "Tokyo",
+      lat: 35.6812,
+      lng: 139.7671,
+      defaultLandmark: "tokyo-tower"
+    };
+    if (!visuals || typeof visuals.getCity !== "function") return fallback;
+    const meta = (state && state.meta) || {};
+    if (meta.city) return visuals.getCity(meta.city);
+    if (meta.landmark && typeof visuals.getLandmark === "function") {
+      const lm = visuals.getLandmark(meta.landmark);
+      if (lm && lm.cityId) return visuals.getCity(lm.cityId);
+    }
+    return visuals.getCity(visuals.DEFAULT_CITY);
+  }
+
+  function buildDefaultPlaceQuery(title) {
+    const clean = String(title || "").trim();
+    if (!clean) return "";
+    const city = getActiveCityInfo();
+    return `${clean} ${city.enName}`;
+  }
+
+  function isAutoDefaultPlaceQuery(query, title) {
+    const q = String(query || "").trim();
+    const t = String(title || "").trim();
+    if (!q || !t) return false;
+    if (q === `${t} Tokyo` || q === buildDefaultPlaceQuery(t)) return true;
+    const visuals = window.TRIP_VISUALS;
+    if (visuals && Array.isArray(visuals.CITIES)) {
+      return visuals.CITIES.some((c) => q === `${t} ${c.enName}`);
+    }
+    return false;
+  }
+
+  function renderHeroLandmark(meta) {
+    const svgEl = document.getElementById("heroLandmark");
+    if (!svgEl) return;
+    const hide = Boolean(meta && meta.hideLandmark);
+    svgEl.toggleAttribute("hidden", hide);
+    if (hide) {
+      lastRenderedLandmarkId = "";
+      return;
+    }
+    const visuals = window.TRIP_VISUALS;
+    if (!visuals || typeof visuals.getLandmark !== "function") return;
+    const lm = visuals.getLandmark(meta && meta.landmark);
+    if (lastRenderedLandmarkId !== lm.id) {
+      svgEl.innerHTML = lm.svg;
+      svgEl.setAttribute("aria-label", lm.ariaLabel || lm.name);
+      lastRenderedLandmarkId = lm.id;
+    }
+  }
+
   function renderOverview() {
     const { meta } = state;
     const dateRangeText = String(meta.dateRange || "").trim();
@@ -1169,8 +1239,18 @@
     if (dateRangeEl) dateRangeEl.textContent = dateRangeText;
     if (eyebrowEl) eyebrowEl.hidden = Boolean(meta.hideDateRange) || !dateRangeText;
     renderCountdown();
+    renderHeroLandmark(meta);
     renderHeroTitle(document.getElementById("heroTitle"), meta.title);
-    document.getElementById("brandText").textContent = meta.brand || DEFAULT_BRAND;
+    const brandText = meta.brand || DEFAULT_BRAND;
+    document.getElementById("brandText").textContent = brandText;
+    renderBrandMarkEl(
+      document.getElementById("brandMark"),
+      meta.brandIcon,
+      brandText,
+      meta.brandHankoAuto !== false
+    );
+    const cleanTitle = String(meta.title || DEFAULT_BRAND).replace(/[。.]$/, "").trim();
+    if (cleanTitle) document.title = `${cleanTitle} — 極簡旅程指南 | Trip to Japan`;
     document.getElementById("heroSubtitle").textContent = meta.subtitle;
     const travelersEl = document.getElementById("heroTravelers");
     if (travelersEl) {
@@ -1596,6 +1676,8 @@
     plane: '<path d="M3 13.2 21 6.5l-5.2 12.3-3.4-4.7L3 13.2z"></path><path d="M12.4 14.1 21 6.5"></path>',
     torii:
       '<path d="M3 6.2c3.2 1 14.8 1 18 0"></path><path d="M5 10h14"></path><path d="M7 7v13M17 7v13"></path><path d="M12 7.3V10"></path>',
+    castle:
+      '<path d="M4 20l2-4h12l2 4H4z"></path><path d="M6.5 16v-3.5L5 11.5h14l-1.5 1V16"></path><path d="M8.5 11.5V8.5L7.5 7.5h9l-1 1v3"></path><path d="M9.5 7.5 12 4.5l2.5 3"></path>',
     fuji: '<path d="M2 19 9.6 8h4.8L22 19z"></path><path d="M7.4 11.2 9.6 12.6 12 11l2.4 1.6 2.2-1.4"></path>',
     sun: '<path d="M3 18h18"></path><path d="M7 18a5 5 0 0 1 10 0"></path><path d="M12 6v3M5.6 9.6l1.8 1.8M18.4 9.6l-1.8 1.8"></path>',
     lantern:
@@ -1606,18 +1688,19 @@
   };
 
   const DAY_ICON_RULES = [
-    ["plane", /回台|返台|返國|回程|抵達|機場|成田|羽田/],
+    ["plane", /回台|返台|返國|回程|抵達|機場|成田|羽田|關西|KIX|伊丹|新千歲|那霸機場|中部國際|福岡機場|仙台機場|熊本機場|小松/],
     ["sun", /日出|日落|夕陽|朝陽/],
-    ["torii", /神宮|神社|鳥居|稻荷/],
-    ["fuji", /富士|河口湖|忍野|箱根/],
-    ["lantern", /淺草|浅草|寺|上野|雷門/],
-    ["wave", /江之島|江ノ島|鎌倉|湘南|海/],
-    ["city", /澀谷|渋谷|新宿|銀座|築地|池袋|秋葉原|東京/]
+    ["castle", /大阪城|熊本城|名古屋城|首里城|二條城|二条城|金澤城|金沢城|姫路城|姬路城|松本城|青葉城|天守閣|守禮門/],
+    ["torii", /神宮|神社|鳥居|稻荷|伏見|太宰府|嚴島|熱田|白鳥居|二見浦/],
+    ["fuji", /富士|河口湖|忍野|箱根|阿蘇|嵐山|藏王|蔵王|富良野|美瑛|洞爺|立山/],
+    ["lantern", /淺草|浅草|寺|上野|雷門|清水|金閣|銀閣|祇園|產寧坂|産寧坂|二年坂|道頓堀|屋台|通天閣|大須|茶屋街|兼六園/],
+    ["wave", /江之島|江ノ島|鎌倉|湘南|海|沖繩|沖縄|那霸|那覇|美國村|古宇利|美麗海|小樽|松島|博多灣|糸島|台場/],
+    ["city", /澀谷|渋谷|新宿|銀座|築地|池袋|秋葉原|東京|大阪|梅田|難波|心齋橋|心斎橋|京都|博多|天神|札幌|薄野|大通|名古屋|榮|仙台|金澤|金沢|熊本|國際通/]
   ];
 
   function getDayIconKey(day) {
     if (day.icon && DAY_ICONS[day.icon]) return day.icon;
-    const text = `${day.shortTitle || ""} ${day.title || ""}`;
+    const text = `${day.shortTitle || ""} ${day.title || ""} ${day.area || ""}`;
     const rule = DAY_ICON_RULES.find(([, re]) => re.test(text));
     return rule ? rule[0] : "pin";
   }
@@ -1683,13 +1766,15 @@
     btn.setAttribute("aria-label", open ? "收起備註" : `展開備註（${count} 則）`);
   }
 
-  // "地址：神宮前 4-24-14（…）" → the address part opens Google Maps
+  // "地址：神宮前 4-24-14（…）" → the address part opens Google Maps (prefixed with active city if needed)
   function linkifyAddress(line) {
     const m = /^(地址\s*[:：]\s*)([^（(，,；;]+)(.*)$/.exec(line);
     if (!m) return escapeHtml(line);
     const addr = m[2].trim();
     if (!addr) return escapeHtml(line);
-    const query = /東京|都|県|府|市/.test(addr) ? addr : `東京都 ${addr}`;
+    const hasRegion = /東京|大阪|京都|福岡|沖繩|沖縄|札幌|北海道|名古屋|仙台|熊本|金澤|金沢|都|県|縣|府|市|道/.test(addr);
+    const cityPrefix = getActiveCityInfo().prefecture || "東京都";
+    const query = hasRegion ? addr : `${cityPrefix} ${addr}`;
     const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
     return `${escapeHtml(m[1])}<a class="stop-addr" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="在 Google Maps 開啟 ${escapeHtml(addr)}">${escapeHtml(addr)}</a>${escapeHtml(m[3])}`;
   }
@@ -1724,8 +1809,12 @@
     if (/Busta/.test(t)) return "bus";
     // "TX 淺草站步行約 5 分": walking from a station, not riding (no →, 搭, 轉, 直達)
     if (/步行|走路|徒步/.test(t) && !/→|搭|轉|直達/.test(t)) return "walk";
-    if (/新幹線|特快|特急|N'?EX|Skyliner|快速/.test(t)) return "express";
-    if (/線|JR|TX|電車|地鐵|地下鐵|轉車|小田急|京急|京成|搭/.test(t)) return "train";
+    if (/新幹線|特快|特急|N'?EX|Skyliner|HARUKA|はるか|Rapi:?t|ラピート|雷鳥|サンダーバード|Thunderbird|μSKY|ミュースカイ|ソニック|Sonic|快速/i.test(t)) {
+      return "express";
+    }
+    if (/線|JR|TX|電車|地鐵|地下鐵|單軌|モノレール|ゆいレール|Yui-?Rail|市電|路面電車|嵐電|轉車|小田急|京急|京成|南海|阪急|京阪|近鐵|近鉄|阪神|西鐵|西鉄|名鐵|名鉄|搭/i.test(t)) {
+      return "train";
+    }
     if (/步行|走路|徒步/.test(t)) return "walk";
     return null;
   }
@@ -1735,37 +1824,121 @@
   // Real line colours (official line / livery colours) so each train animation
   // and its badge read like the station signs. shape: "ring" = subway-style
   // circle symbol, "square" = JR / private railway symbol. body: lines whose
-  // trains are painted all over in the line colour (Ginza orange, Marunouchi red).
+  // trains are painted all over in the line colour. Shared line names (東西線,
+  // 南北線, 中央線) use `cities` so the active trip city's livery wins.
   const RAIL_LINES = [
-    { id: "JY", code: "JY", name: "JR 山手線", re: /山手線/, color: "#9ACD32", shape: "square" },
-    { id: "JC", code: "JC", name: "JR 中央線快速", re: /中央線/, color: "#F15A22", shape: "square" },
-    { id: "JB", code: "JB", name: "JR 總武線", re: /總武線|総武線/, color: "#FFD400", shape: "square" },
+    // --- Shinkansen & Airport Expresses ---
+    { id: "SK_H", code: "北", name: "北陸新幹線", re: /北陸新幹線/, color: "#1A4D8F", shape: "square", body: "#FFFFFF", shared: "shinkansen" },
+    { id: "SK_K", code: "九", name: "九州新幹線", re: /九州新幹線/, color: "#C8102E", shape: "square", body: "#FFFFFF", shared: "shinkansen" },
+    { id: "SK_T", code: "東", name: "東北新幹線", re: /東北新幹線|はやぶさ/, color: "#008E62", shape: "square", body: "#FFFFFF", shared: "shinkansen" },
+    { id: "SK", code: "新", name: "新幹線", re: /新幹線/, color: "#1F4FA2", shape: "square", body: "#FFFFFF", shared: "shinkansen", generic: true },
     { id: "NEX", code: "N'EX", name: "成田特快 N'EX", re: /N'?EX|成田特快|成田エクスプレス/, color: "#C8102E", shape: "square", body: "#FFFFFF", ink: "#16120d" },
-    { id: "SK", code: "新", name: "新幹線", re: /新幹線/, color: "#1F4FA2", shape: "square", body: "#FFFFFF" },
+    { id: "HARUKA", code: "遙", name: "JR 關空特急 HARUKA", re: /HARUKA|はるか|關空特急|関空特急/i, color: "#0072BC", shape: "square", body: "#FFFFFF" },
+    { id: "RAPIT", code: "R", name: "南海特急 Rapi:t", re: /Rapi:?t|ラピート/i, color: "#1B3B82", shape: "square", body: "#1B3B82" },
+    { id: "TBIRD", code: "雷", name: "特急雷鳥號 Thunderbird", re: /雷鳥|サンダーバード|Thunderbird/i, color: "#0068B7", shape: "square", body: "#FFFFFF" },
+    { id: "MUSKY", code: "μ", name: "名鐵特急 μSKY", re: /μSKY|ミュースカイ|名鐵特急|名鉄特急/i, color: "#0067B1", shape: "square", body: "#FFFFFF" },
+
+    // --- Tokyo / Kanto ---
+    { id: "JY", code: "JY", name: "JR 山手線", re: /山手線/, color: "#9ACD32", shape: "square" },
+    { id: "JC", code: "JC", name: "JR 中央線快速", re: /中央線/, color: "#F15A22", shape: "square", shared: "chuo", cities: ["tokyo"] },
+    { id: "JB", code: "JB", name: "JR 總武線", re: /總武線|総武線/, color: "#FFD400", shape: "square" },
     { id: "G", code: "G", name: "東京Metro 銀座線", re: /銀座線/, color: "#F39700", shape: "ring", body: "#F39700" },
     { id: "M", code: "M", name: "東京Metro 丸之內線", re: /丸之內線|丸ノ内線|丸の内線/, color: "#E60012", shape: "ring", body: "#E60012" },
     { id: "H", code: "H", name: "東京Metro 日比谷線", re: /日比谷線/, color: "#9CAEB7", shape: "ring" },
-    { id: "T", code: "T", name: "東京Metro 東西線", re: /東西線/, color: "#00A7DB", shape: "ring" },
+    { id: "T", code: "T", name: "東京Metro 東西線", re: /東西線/, color: "#00A7DB", shape: "ring", shared: "tozai", cities: ["tokyo"] },
     { id: "C", code: "C", name: "東京Metro 千代田線", re: /千代田線/, color: "#009944", shape: "ring" },
     { id: "Y", code: "Y", name: "東京Metro 有樂町線", re: /有樂町線|有楽町線/, color: "#D7C447", shape: "ring" },
     { id: "Z", code: "Z", name: "東京Metro 半藏門線", re: /半藏門線|半蔵門線/, color: "#9B7CB6", shape: "ring" },
-    { id: "N", code: "N", name: "東京Metro 南北線", re: /南北線/, color: "#00ADA9", shape: "ring" },
+    { id: "N", code: "N", name: "東京Metro 南北線", re: /南北線/, color: "#00ADA9", shape: "ring", shared: "namboku", cities: ["tokyo"] },
     { id: "F", code: "F", name: "東京Metro 副都心線", re: /副都心線/, color: "#BB641D", shape: "ring" },
     { id: "A", code: "A", name: "都營淺草線", re: /淺草線|浅草線/, color: "#E85298", shape: "ring" },
     { id: "E", code: "E", name: "都營大江戶線", re: /大江戶線|大江戸線/, color: "#B6007A", shape: "ring" },
     { id: "TX", code: "TX", name: "筑波快線 TX", re: /TX|筑波快線|つくばエクスプレス/, color: "#1F4E9A", shape: "square" },
     { id: "OH", code: "OH", name: "小田急線", re: /小田急|片瀨江之島|片瀬江ノ島/, color: "#2288CC", shape: "square" },
-    { id: "KS", code: "KS", name: "京成線／Skyliner", re: /京成|Skyliner/, color: "#005AAA", shape: "square" },
-    { id: "KK", code: "KK", name: "京急線", re: /京急/, color: "#E5171F", shape: "square" }
+    { id: "KS", code: "KS", name: "京成線／Skyliner", re: /京成|Skyliner/i, color: "#005AAA", shape: "square" },
+    { id: "KK", code: "KK", name: "京急線", re: /京急/, color: "#E5171F", shape: "square" },
+
+    // --- Osaka & Kyoto (Kansai) ---
+    { id: "OSK_M", code: "M", name: "大阪Metro 御堂筋線", re: /御堂筋線/, color: "#E5171F", shape: "ring" },
+    { id: "OSK_T", code: "T", name: "大阪Metro 谷町線", re: /谷町線/, color: "#522886", shape: "ring" },
+    { id: "OSK_Y", code: "Y", name: "大阪Metro 四橋線", re: /四橋線|四つ橋線/, color: "#0078BA", shape: "ring" },
+    { id: "OSK_C", code: "C", name: "大阪Metro 中央線", re: /中央線/, color: "#019A66", shape: "ring", shared: "chuo", cities: ["osaka"] },
+    { id: "OSK_K", code: "K", name: "大阪Metro 堺筋線", re: /堺筋線/, color: "#814721", shape: "ring" },
+    { id: "OSK_S", code: "S", name: "大阪Metro 千日前線", re: /千日前線/, color: "#E44D93", shape: "ring" },
+    { id: "OSK_N", code: "N", name: "大阪Metro 長堀鶴見綠地線", re: /長堀鶴見綠地線|長堀鶴見緑地線/, color: "#A9CC51", shape: "ring" },
+    { id: "JR_O", code: "O", name: "JR 大阪環狀線", re: /大阪環狀線|大阪環状線|環狀線|環状線/, color: "#E7342F", shape: "square" },
+    { id: "JR_D", code: "D", name: "JR 奈良線", re: /奈良線/, color: "#A66A2C", shape: "square" },
+    { id: "JR_E", code: "E", name: "JR 嵯峨野線", re: /嵯峨野線/, color: "#8763A3", shape: "square" },
+    { id: "NANKAI", code: "NK", name: "南海電鐵", re: /南海(?!特急)/, color: "#0075C2", shape: "square" },
+    { id: "HANKYU", code: "HK", name: "阪急電鐵", re: /阪急/, color: "#7B2431", shape: "square", body: "#7B2431" },
+    { id: "KEIHAN", code: "KH", name: "京阪電車", re: /京阪/, color: "#008055", shape: "square" },
+    { id: "KINTETSU", code: "KT", name: "近鐵電車", re: /近鐵|近鉄/, color: "#E60012", shape: "square" },
+    { id: "HANSHIN", code: "HS", name: "阪神電車", re: /阪神/, color: "#1A5AA8", shape: "square" },
+    { id: "KYT_K", code: "K", name: "京都市營 烏丸線", re: /烏丸線/, color: "#31A354", shape: "ring" },
+    { id: "KYT_T", code: "T", name: "京都市營 東西線", re: /東西線/, color: "#E8523A", shape: "ring", shared: "tozai", cities: ["kyoto"] },
+    { id: "RANDEN", code: "嵐", name: "嵐電（京福電鐵）", re: /嵐電|京福/, color: "#6A3A8E", shape: "square" },
+
+    // --- Fukuoka & Kumamoto (Kyushu) ---
+    { id: "FUK_K", code: "K", name: "福岡地鐵 機場線", re: /機場線|空港線/, color: "#F06E28", shape: "ring" },
+    { id: "FUK_H", code: "H", name: "福岡地鐵 箱崎線", re: /箱崎線/, color: "#0072BC", shape: "ring" },
+    { id: "FUK_N", code: "N", name: "福岡地鐵 七隈線", re: /七隈線/, color: "#009944", shape: "ring" },
+    { id: "NISHITETSU", code: "西", name: "西鐵電車", re: /西鐵|西鉄/, color: "#0068B7", shape: "square" },
+    { id: "KMT_TRAM", code: "電", name: "熊本市電", re: /熊本市電|市電|路面電車/, color: "#008248", shape: "square" },
+
+    // --- Okinawa ---
+    { id: "YUI", code: "ゆ", name: "沖繩都市單軌 Yui-Rail", re: /ゆいレール|Yui-?Rail|沖繩單軌|沖縄都市モノレール|單軌電車/i, color: "#D62828", shape: "ring" },
+
+    // --- Sapporo (Hokkaido) ---
+    { id: "SAP_N", code: "N", name: "札幌地鐵 南北線", re: /南北線/, color: "#00A968", shape: "ring", shared: "namboku", cities: ["sapporo"] },
+    { id: "SAP_T", code: "T", name: "札幌地鐵 東西線", re: /東西線/, color: "#F39800", shape: "ring", shared: "tozai", cities: ["sapporo"] },
+    { id: "SAP_H", code: "H", name: "札幌地鐵 東豐線", re: /東豐線|東豊線/, color: "#007BC7", shape: "ring" },
+    { id: "JR_AP", code: "AP", name: "JR 快速 Airport", re: /快速\s*Airport|快速エアポート/i, color: "#0072BC", shape: "square" },
+
+    // --- Nagoya (Chubu) ---
+    { id: "NGO_H", code: "H", name: "名古屋地鐵 東山線", re: /東山線/, color: "#F6B319", shape: "ring" },
+    { id: "NGO_M", code: "M", name: "名古屋地鐵 名城線", re: /名城線/, color: "#8B5DA5", shape: "ring" },
+    { id: "NGO_S", code: "S", name: "名古屋地鐵 櫻通線", re: /櫻通線|桜通線/, color: "#C92434", shape: "ring" },
+    { id: "NGO_T", code: "T", name: "名古屋地鐵 鶴舞線", re: /鶴舞線/, color: "#0093D0", shape: "ring" },
+    { id: "MEITETSU", code: "名", name: "名鐵電車", re: /名鐵|名鉄/, color: "#D70C18", shape: "square", body: "#D70C18" },
+
+    // --- Sendai (Tohoku) ---
+    { id: "SDJ_N", code: "N", name: "仙台地鐵 南北線", re: /南北線/, color: "#00894C", shape: "ring", shared: "namboku", cities: ["sendai"] },
+    { id: "SDJ_T", code: "T", name: "仙台地鐵 東西線", re: /東西線/, color: "#008FD5", shape: "ring", shared: "tozai", cities: ["sendai"] },
+    { id: "SDJ_AP", code: "空", name: "仙台機場線", re: /仙台機場線|仙台空港アクセス/, color: "#1C75BC", shape: "square" }
   ];
 
   // Rail lines named in a transit note, in the order they appear.
+  // For shared line names (東西線 / 南北線 / 中央線 / 新幹線), prefer explicit mention or active city.
   function railLinesIn(text) {
     const t = String(text || "");
-    return RAIL_LINES.map((line) => ({ line, at: t.search(line.re) }))
-      .filter((m) => m.at >= 0)
-      .sort((a, b) => a.at - b.at)
-      .map((m) => m.line);
+    const activeCityId = getActiveCityInfo().id;
+    const matches = RAIL_LINES.map((line) => ({ line, at: t.search(line.re) })).filter((m) => m.at >= 0);
+    const byShared = new Map();
+    const result = [];
+    matches.forEach((m) => {
+      if (!m.line.shared) {
+        result.push(m);
+        return;
+      }
+      const key = m.line.shared;
+      const existing = byShared.get(key);
+      let score = m.line.generic ? 0 : 1;
+      if (Array.isArray(m.line.cities)) {
+        const isCityMatch = m.line.cities.includes(activeCityId);
+        const explicitCityPrefix =
+          (m.line.cities.includes("tokyo") && /東京|JR/.test(t)) ||
+          (m.line.cities.includes("osaka") && /大阪/.test(t)) ||
+          (m.line.cities.includes("kyoto") && /京都/.test(t)) ||
+          (m.line.cities.includes("sapporo") && /札幌/.test(t)) ||
+          (m.line.cities.includes("sendai") && /仙台/.test(t));
+        score = (explicitCityPrefix ? 4 : 0) + (isCityMatch ? 2 : 0) + (m.line.cities.includes("tokyo") ? 1 : 0);
+      }
+      if (!existing || score > existing.score) {
+        byShared.set(key, { ...m, score });
+      }
+    });
+    byShared.forEach((m) => result.push(m));
+    return result.sort((a, b) => a.at - b.at).map((m) => m.line);
   }
 
   function lineBadgeHtml(line) {
@@ -2119,7 +2292,10 @@
     const collect = (stops) => stops.filter((s) => typeof s.lat === "number" && typeof s.lng === "number");
     const dayPlotted = day ? collect(day.stops || []) : [];
     const pool = dayPlotted.length ? dayPlotted : collect((state.days || []).flatMap((d) => d.stops || []));
-    if (!pool.length) return { lat: 35.6812, lng: 139.7671 }; // Tokyo Station default
+    if (!pool.length) {
+      const city = getActiveCityInfo();
+      return { lat: city.lat, lng: city.lng };
+    }
     const lat = pool.reduce((sum, s) => sum + s.lat, 0) / pool.length;
     const lng = pool.reduce((sum, s) => sum + s.lng, 0) / pool.length;
     return { lat, lng };
@@ -2146,9 +2322,8 @@
       if (cleaned && !queries.includes(cleaned)) queries.push(cleaned);
     };
 
-    const autoDefaultQuery = `${String(stop.title || "").trim()} Tokyo`;
     const customMapQuery = String(stop.mapQuery || "").trim();
-    if (customMapQuery && customMapQuery !== autoDefaultQuery) {
+    if (customMapQuery && !isAutoDefaultPlaceQuery(customMapQuery, stop.title)) {
       const urlPlace = extractPlaceFromGmapsUrl(customMapQuery);
       if (urlPlace) add(urlPlace);
       else if (!/^https?:\/\//i.test(customMapQuery)) add(customMapQuery);
@@ -2158,7 +2333,11 @@
     if (noteAddr) add(noteAddr);
 
     const cleanTitle = cleanStopPlaceTitle(stop.title);
-    if (cleanTitle) add(cleanTitle);
+    const city = getActiveCityInfo();
+    if (cleanTitle) {
+      add(`${cleanTitle} ${city.shortName}`);
+      add(cleanTitle);
+    }
 
     const areaRaw = String((day && day.area) || "")
       .replace(/[（(][^）)]*[）)]/g, "")
@@ -2347,7 +2526,8 @@
       }
     });
     if (!distinct.length) {
-      return "https://www.google.com/maps/search/?api=1&query=Tokyo+Japan";
+      const city = getActiveCityInfo();
+      return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${city.enName} Japan`)}`;
     }
     if (distinct.length === 1) {
       return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(distinct[0].val)}`;
@@ -2368,7 +2548,7 @@
   function stopPlaceQuery(stop) {
     if (stop.mapQuery && !/^https?:\/\//i.test(stop.mapQuery)) return stop.mapQuery;
     if (typeof stop.lat === "number" && typeof stop.lng === "number") return `${stop.lat},${stop.lng}`;
-    return `${stop.title} Tokyo`;
+    return buildDefaultPlaceQuery(stop.title);
   }
 
   // fromStop null = start from wherever the phone is.
@@ -5318,21 +5498,73 @@
   // brand) and a day's titles (banner title + the short one on the day tabs).
   const DEFAULT_BRAND = "東京、八日間";
   let titleEditTarget = { kind: "trip" };
+  let draftBrandIcon = "dot";
+  let draftBrandHankoAuto = true;
+  let draftLandmarkId = "tokyo-tower";
+  let draftLandmarkFilter = "all";
+
+  function updateBrandPreview() {
+    const visuals = window.TRIP_VISUALS;
+    if (!visuals) return;
+    const textInput = document.getElementById("metaTitle");
+    const previewMark = document.getElementById("brandPreviewMark");
+    const previewText = document.getElementById("brandPreviewText");
+    const hankoWrap = document.getElementById("brandHankoAutoWrap");
+    const txt = (textInput && textInput.value.trim()) || DEFAULT_BRAND;
+    if (previewText) previewText.textContent = txt;
+    renderBrandMarkEl(previewMark, draftBrandIcon, txt, draftBrandHankoAuto);
+    if (hankoWrap) hankoWrap.hidden = draftBrandIcon !== "hanko";
+    const grid = document.getElementById("brandIconGrid");
+    if (grid) {
+      const hankoOptionMark = grid.querySelector('[data-brand-icon="hanko"] .brand-icon-option-mark');
+      if (hankoOptionMark) {
+        renderBrandMarkEl(hankoOptionMark, "hanko", txt, draftBrandHankoAuto);
+      }
+    }
+  }
+
+  function renderBrandIconGrid() {
+    const grid = document.getElementById("brandIconGrid");
+    const visuals = window.TRIP_VISUALS;
+    if (!grid || !visuals) return;
+    const textInput = document.getElementById("metaTitle");
+    const txt = (textInput && textInput.value.trim()) || state.meta.brand || DEFAULT_BRAND;
+    grid.innerHTML = visuals.BRAND_ICONS.map((icon) => {
+      const active = icon.id === draftBrandIcon;
+      const svg = visuals.renderBrandMark(icon.id, txt, draftBrandHankoAuto);
+      return `
+        <button
+          type="button"
+          class="brand-icon-option${active ? " is-active" : ""}"
+          data-brand-icon="${escapeHtml(icon.id)}"
+          role="radio"
+          aria-checked="${active}"
+          title="${escapeHtml(icon.desc || icon.name)}"
+        >
+          <span class="brand-icon-option-mark" aria-hidden="true">${svg}</span>
+          <span class="brand-icon-option-name">${escapeHtml(icon.name)}</span>
+        </button>`;
+    }).join("");
+  }
 
   function openTitleModal(target = { kind: "trip" }) {
     const day = target.kind === "day" ? state.days.find((d) => d.id === target.dayId) : null;
     if (target.kind === "day" && !day) return;
     titleEditTarget = target;
     const input = document.getElementById("metaTitle");
+    const brandGroup = document.getElementById("metaBrandIconGroup");
+    const hankoCheck = document.getElementById("brandHankoAutoCheck");
     const dateGroup = document.getElementById("metaDateRangeGroup");
     const dateInput = document.getElementById("metaTitleDateRange");
     const hideDateCheck = document.getElementById("metaHideDateRange");
     const shortGroup = document.getElementById("metaShortTitleGroup");
     const shortInput = document.getElementById("metaShortTitle");
+    const openLandmarkBtn = document.getElementById("titleOpenLandmarkBtn");
     const isTrip = target.kind === "trip";
+    const isBrand = target.kind === "brand";
     const copy = {
-      trip: { heading: "編輯主題", label: "主題字", placeholder: "例如：京都五日、首爾漫遊", max: 20, value: state.meta.title, required: true },
-      brand: { heading: "編輯 Logo", label: "Logo 文字", placeholder: "旅程名稱", max: 16, value: state.meta.brand || DEFAULT_BRAND, required: true },
+      trip: { heading: "編輯主題", label: "主題字", placeholder: "例如：京都五日、大阪行", max: 20, value: state.meta.title, required: true },
+      brand: { heading: "自訂 Logo", label: "Logo 文字", placeholder: "旅程名稱", max: 16, value: state.meta.brand || DEFAULT_BRAND, required: true },
       travelers: { heading: "編輯同行／備註小字", label: "小字內容（留白即不顯示）", placeholder: "例如：2 人自由行、獨旅", max: 40, value: state.meta.travelers || "", required: false },
       checklistDesc: { heading: "編輯清單說明小字", label: "說明內容（留白即不顯示）", placeholder: "例如：出發前確認票券與行李", max: 120, value: getChecklistDesc(), required: false },
       day: day && { heading: `編輯 Day ${day.id} 標題`, label: "當天標題", placeholder: day.shortTitle || "", max: 40, value: day.title, required: true }
@@ -5343,12 +5575,26 @@
     input.maxLength = copy.max;
     input.required = copy.required !== false;
     input.value = copy.value || "";
+    if (brandGroup) {
+      brandGroup.hidden = !isBrand;
+      if (isBrand) {
+        const visuals = window.TRIP_VISUALS;
+        draftBrandIcon = (state.meta && state.meta.brandIcon) || (visuals ? visuals.DEFAULT_BRAND_ICON : "dot");
+        draftBrandHankoAuto = !(state.meta && state.meta.brandHankoAuto === false);
+        if (hankoCheck) hankoCheck.checked = draftBrandHankoAuto;
+        renderBrandIconGrid();
+        updateBrandPreview();
+      }
+    }
     if (dateGroup && dateInput && hideDateCheck) {
       dateGroup.hidden = !isTrip;
       dateInput.value = isTrip ? state.meta.dateRange || "" : "";
       const isHidden = isTrip && Boolean(state.meta.hideDateRange);
       hideDateCheck.checked = isHidden;
       dateInput.disabled = isHidden;
+    }
+    if (openLandmarkBtn) {
+      openLandmarkBtn.hidden = !(isTrip && state.meta.hideLandmark);
     }
     shortGroup.hidden = !day;
     shortInput.required = Boolean(day);
@@ -5366,7 +5612,7 @@
     if (!dateInput || !hideCheck || !hint) return;
     dateInput.disabled = hideCheck.checked;
     if (hideCheck.checked) {
-      hint.textContent = "將隱藏倒數（之後仍可長按右側圖案重新開啟）";
+      hint.textContent = "將隱藏倒數（之後可長按右側城市圖標，點左下角「設定倒數」重新開啟）";
       return;
     }
     const picked = parseIsoDate(dateInput.value);
@@ -5390,15 +5636,112 @@
     const dateInput = document.getElementById("countdownDateInput");
     const hideCheck = document.getElementById("countdownHideCheck");
     const autoBtn = document.getElementById("countdownAutoBtn");
+    const openLandmarkBtn = document.getElementById("countdownOpenLandmarkBtn");
     if (!dateInput || !hideCheck) return;
     const autoRange = getAutoTripDates();
     const autoIso = autoRange ? formatDateToIso(autoRange.first) : "";
     const currentIso = String(state.meta.countdownDate || "").trim();
     dateInput.value = currentIso || autoIso || todayIso();
     hideCheck.checked = Boolean(state.meta.hideCountdown);
-    if (autoBtn) autoBtn.hidden = !currentIso || !autoIso;
+    const showAuto = Boolean(currentIso && autoIso);
+    if (autoBtn) autoBtn.hidden = !showAuto;
+    if (openLandmarkBtn) openLandmarkBtn.hidden = !(state.meta.hideLandmark && !showAuto);
     updateCountdownPreview();
     openModal("countdownModal");
+  }
+
+  function updateLandmarkPreview() {
+    const visuals = window.TRIP_VISUALS;
+    if (!visuals) return;
+    const lm = visuals.getLandmark(draftLandmarkId);
+    const hideCheck = document.getElementById("landmarkHideCheck");
+    const isHidden = Boolean(hideCheck && hideCheck.checked);
+    const stage = document.getElementById("landmarkPreviewStage");
+    const badge = document.getElementById("landmarkPreviewBadge");
+    const nameEl = document.getElementById("landmarkPreviewName");
+    const subEl = document.getElementById("landmarkPreviewSub");
+    const artEl = document.getElementById("landmarkPreviewArt");
+    const gridWrap = document.getElementById("landmarkGridWrap");
+    if (stage) stage.classList.toggle("is-hidden-state", isHidden);
+    if (gridWrap) gridWrap.classList.toggle("is-disabled", isHidden);
+    if (badge) badge.textContent = isHidden ? "已隱藏" : lm.badge || lm.city;
+    if (nameEl) nameEl.textContent = lm.name;
+    if (subEl) {
+      subEl.textContent = isHidden
+        ? "儲存後將不顯示右側圖標（之後可長按主標題或倒數重新開啟）"
+        : lm.subtitle;
+    }
+    if (artEl) {
+      artEl.innerHTML = `<svg class="landmark-svg landmark-preview-svg" viewBox="0 0 140 172" aria-hidden="true">${lm.svg}</svg>`;
+    }
+  }
+
+  function renderLandmarkGrid() {
+    const wrap = document.getElementById("landmarkGridWrap");
+    const visuals = window.TRIP_VISUALS;
+    if (!wrap || !visuals) return;
+    const list = visuals.LANDMARKS;
+    const renderCards = (items) =>
+      `<div class="landmark-grid">${items
+        .map((lm) => {
+          const active = lm.id === draftLandmarkId;
+          return `
+            <button
+              type="button"
+              class="landmark-card${active ? " is-active" : ""}"
+              data-landmark-id="${escapeHtml(lm.id)}"
+              role="radio"
+              aria-checked="${active}"
+            >
+              <span class="landmark-card-art" aria-hidden="true">
+                <svg class="landmark-svg" viewBox="0 0 140 172">${lm.svg}</svg>
+              </span>
+              <span class="landmark-card-meta">
+                <span class="landmark-card-title">${escapeHtml(lm.name)}</span>
+                <span class="landmark-card-sub">${escapeHtml(lm.subtitle)}</span>
+              </span>
+            </button>`;
+        })
+        .join("")}</div>`;
+
+    if (draftLandmarkFilter === "cities") {
+      wrap.innerHTML = renderCards(list.filter((lm) => lm.group === "city"));
+    } else if (draftLandmarkFilter === "tokyo") {
+      wrap.innerHTML = renderCards(list.filter((lm) => lm.isTokyo));
+    } else {
+      const cities = list.filter((lm) => lm.group === "city");
+      const tokyoAreas = list.filter((lm) => lm.group === "tokyo-area");
+      wrap.innerHTML = `
+        <div>
+          <p class="landmark-group-label">日本 10 大城市</p>
+          ${renderCards(cities)}
+        </div>
+        <div>
+          <p class="landmark-group-label">東京都其他區域</p>
+          ${renderCards(tokyoAreas)}
+        </div>`;
+    }
+
+    const pills = document.getElementById("landmarkFilterPills");
+    if (pills) {
+      pills.querySelectorAll("[data-lm-filter]").forEach((btn) => {
+        const on = btn.dataset.lmFilter === draftLandmarkFilter;
+        btn.classList.toggle("is-active", on);
+        btn.setAttribute("aria-selected", String(on));
+      });
+    }
+  }
+
+  function openLandmarkModal() {
+    const visuals = window.TRIP_VISUALS;
+    if (!visuals) return;
+    draftLandmarkId = visuals.getLandmark(state.meta && state.meta.landmark).id;
+    draftLandmarkFilter = "all";
+    const hideCheck = document.getElementById("landmarkHideCheck");
+    if (hideCheck) hideCheck.checked = Boolean(state.meta && state.meta.hideLandmark);
+    renderLandmarkGrid();
+    updateLandmarkPreview();
+    openModal("landmarkModal");
   }
 
   function openBudgetCapModal() {
@@ -7496,6 +7839,7 @@
     "ledgerBudgetModal",
     "titleModal",
     "countdownModal",
+    "landmarkModal",
     "stayActionModal",
     "cloudModal"
   ]);
@@ -7670,8 +8014,7 @@
     populateDaySelect(day.id);
     document.getElementById("stopTimeInput").value = stop.time || "10:00";
     document.getElementById("stopTitleInput").value = stop.title || "";
-    const autoDefaultQuery = `${String(stop.title || "").trim()} Tokyo`;
-    const customLoc = stop.mapQuery && stop.mapQuery !== autoDefaultQuery ? stop.mapQuery : "";
+    const customLoc = stop.mapQuery && !isAutoDefaultPlaceQuery(stop.mapQuery, stop.title) ? stop.mapQuery : "";
     document.getElementById("stopLocationInput").value = customLoc;
     updateStopLocationHint(stop);
     document.getElementById("stopCategorySelect").value = stop.category || "sight";
@@ -7768,7 +8111,14 @@
   }
 
   function openBlankTripModal() {
-    document.getElementById("blankTripTitle").value = "";
+    const citySelect = document.getElementById("blankTripCity");
+    const titleInput = document.getElementById("blankTripTitle");
+    const activeCity = getActiveCityInfo();
+    if (citySelect) citySelect.value = activeCity.id || "tokyo";
+    if (titleInput) {
+      titleInput.value = "";
+      titleInput.placeholder = `例如：${activeCity.shortName}五日行。`;
+    }
     const firstIso = state.days[0] ? dayIsoDate(state.days[0]) : "";
     document.getElementById("blankTripStart").value = firstIso || todayIso();
     document.getElementById("blankTripDays").value = "5";
@@ -8418,7 +8768,7 @@
       const note = document.getElementById("stopNoteInput").value.trim();
       if (!title) return;
 
-      const autoDefaultQuery = `${title} Tokyo`;
+      const autoDefaultQuery = buildDefaultPlaceQuery(title);
       const stopData = {
         id: editId || makeId("stop"),
         time: document.getElementById("stopTimeInput").value || "10:00",
@@ -8467,8 +8817,7 @@
         stopData.lat = parsedCoords.lat;
         stopData.lng = parsedCoords.lng;
       } else if (existingStop && existingStop.title === stopData.title) {
-        const prevAutoQuery = `${String(existingStop.title || "").trim()} Tokyo`;
-        const hadCustomQuery = Boolean(existingStop.mapQuery && existingStop.mapQuery !== prevAutoQuery);
+        const hadCustomQuery = Boolean(existingStop.mapQuery && !isAutoDefaultPlaceQuery(existingStop.mapQuery, existingStop.title));
         if (!hadCustomQuery) {
           if (existingStop.mapQuery) stopData.mapQuery = existingStop.mapQuery;
           if (typeof existingStop.lat === "number" && typeof existingStop.lng === "number") {
@@ -8570,8 +8919,11 @@
     bindLongPress(heroHeader, ".hero-eyebrow", () => {
       if (!shareView.active) openTitleModal({ kind: "trip", focus: "date" });
     });
-    bindLongPress(heroTitle && heroTitle.parentElement, ".hero-landmark-group", () => {
+    bindLongPress(heroTitle && heroTitle.parentElement, "#heroCountdown", () => {
       if (!shareView.active) openCountdownModal();
+    });
+    bindLongPress(heroTitle && heroTitle.parentElement, "#heroLandmark", () => {
+      if (!shareView.active) openLandmarkModal();
     });
     bindLongPress(heroHeader, "#metricDaysItem", () => {
       if (!shareView.active) openTitleModal({ kind: "travelers" });
@@ -8652,6 +9004,44 @@
       });
     }
 
+    const metaTitleInput = document.getElementById("metaTitle");
+    if (metaTitleInput) {
+      metaTitleInput.addEventListener("input", () => {
+        if (titleEditTarget && titleEditTarget.kind === "brand") updateBrandPreview();
+      });
+    }
+
+    const brandIconGrid = document.getElementById("brandIconGrid");
+    if (brandIconGrid) {
+      brandIconGrid.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-brand-icon]");
+        if (!btn) return;
+        draftBrandIcon = btn.dataset.brandIcon;
+        brandIconGrid.querySelectorAll("[data-brand-icon]").forEach((node) => {
+          const on = node.dataset.brandIcon === draftBrandIcon;
+          node.classList.toggle("is-active", on);
+          node.setAttribute("aria-checked", String(on));
+        });
+        updateBrandPreview();
+      });
+    }
+
+    const brandHankoAutoCheck = document.getElementById("brandHankoAutoCheck");
+    if (brandHankoAutoCheck) {
+      brandHankoAutoCheck.addEventListener("change", () => {
+        draftBrandHankoAuto = brandHankoAutoCheck.checked;
+        updateBrandPreview();
+      });
+    }
+
+    const titleOpenLandmarkBtn = document.getElementById("titleOpenLandmarkBtn");
+    if (titleOpenLandmarkBtn) {
+      titleOpenLandmarkBtn.addEventListener("click", () => {
+        closeModal("titleModal");
+        if (!shareView.active) openLandmarkModal();
+      });
+    }
+
     document.getElementById("titleForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const title = document.getElementById("metaTitle").value.trim();
@@ -8687,6 +9077,8 @@
       }
       if (target.kind === "brand") {
         state.meta.brand = title;
+        state.meta.brandIcon = draftBrandIcon || "dot";
+        state.meta.brandHankoAuto = Boolean(draftBrandHankoAuto);
       } else {
         state.meta.title = title;
         const dateInput = document.getElementById("metaTitleDateRange");
@@ -8724,6 +9116,13 @@
         showToast("倒數已改回跟隨行程首日");
       });
     }
+    const countdownOpenLandmarkBtn = document.getElementById("countdownOpenLandmarkBtn");
+    if (countdownOpenLandmarkBtn) {
+      countdownOpenLandmarkBtn.addEventListener("click", () => {
+        closeModal("countdownModal");
+        if (!shareView.active) openLandmarkModal();
+      });
+    }
     const countdownForm = document.getElementById("countdownForm");
     if (countdownForm) {
       countdownForm.addEventListener("submit", (e) => {
@@ -8740,7 +9139,63 @@
         renderOverview();
         renderDayStrip();
         renderDayBanner();
-        showToast(hide ? "已隱藏倒數（長按右側圖案可重新開啟）" : "已更新倒數日期");
+        showToast(hide ? "已隱藏倒數（長按右側圖標可重新開啟）" : "已更新倒數日期");
+      });
+    }
+
+    // Landmark Picker Modal
+    const landmarkFilterPills = document.getElementById("landmarkFilterPills");
+    if (landmarkFilterPills) {
+      landmarkFilterPills.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-lm-filter]");
+        if (!btn) return;
+        draftLandmarkFilter = btn.dataset.lmFilter;
+        renderLandmarkGrid();
+      });
+    }
+    const landmarkGridWrap = document.getElementById("landmarkGridWrap");
+    if (landmarkGridWrap) {
+      landmarkGridWrap.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-landmark-id]");
+        if (!btn) return;
+        draftLandmarkId = btn.dataset.landmarkId;
+        landmarkGridWrap.querySelectorAll("[data-landmark-id]").forEach((node) => {
+          const on = node.dataset.landmarkId === draftLandmarkId;
+          node.classList.toggle("is-active", on);
+          node.setAttribute("aria-checked", String(on));
+        });
+        updateLandmarkPreview();
+      });
+    }
+    const landmarkHideCheck = document.getElementById("landmarkHideCheck");
+    if (landmarkHideCheck) {
+      landmarkHideCheck.addEventListener("change", updateLandmarkPreview);
+    }
+    const landmarkOpenCountdownBtn = document.getElementById("landmarkOpenCountdownBtn");
+    if (landmarkOpenCountdownBtn) {
+      landmarkOpenCountdownBtn.addEventListener("click", () => {
+        closeModal("landmarkModal");
+        if (!shareView.active) openCountdownModal();
+      });
+    }
+    const landmarkForm = document.getElementById("landmarkForm");
+    if (landmarkForm) {
+      landmarkForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        if (shareView.active) return;
+        const hide = Boolean(landmarkHideCheck && landmarkHideCheck.checked);
+        const visuals = window.TRIP_VISUALS;
+        const lm = visuals ? visuals.getLandmark(draftLandmarkId) : null;
+        state.meta.hideLandmark = hide;
+        if (!hide && lm) {
+          state.meta.landmark = lm.id;
+          if (lm.cityId) state.meta.city = lm.cityId;
+        }
+        saveState();
+        closeModal("landmarkModal");
+        renderOverview();
+        renderTimeline();
+        showToast(hide ? "已隱藏城市圖標（長按主標題可重新開啟）" : `已更換為「${lm ? lm.name : "城市圖標"}」`);
       });
     }
 
@@ -9841,11 +10296,26 @@
       openBlankTripModal();
     });
 
+    const blankTripCitySelect = document.getElementById("blankTripCity");
+    if (blankTripCitySelect) {
+      blankTripCitySelect.addEventListener("change", () => {
+        const visuals = window.TRIP_VISUALS;
+        const city = visuals ? visuals.getCity(blankTripCitySelect.value) : null;
+        const titleInput = document.getElementById("blankTripTitle");
+        if (titleInput && city) {
+          titleInput.placeholder = `例如：${city.shortName}五日行。`;
+        }
+      });
+    }
+
     document.getElementById("blankTripForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const title = document.getElementById("blankTripTitle").value.trim();
       const startIso = document.getElementById("blankTripStart").value;
       const count = Math.min(30, Math.max(1, Number(document.getElementById("blankTripDays").value) || 1));
+      const cityId = (blankTripCitySelect && blankTripCitySelect.value) || "tokyo";
+      const visuals = window.TRIP_VISUALS;
+      const cityInfo = visuals ? visuals.getCity(cityId) : null;
       if (!title || !startIso) return;
 
       writeLocalBackup("before-blank");
@@ -9869,6 +10339,9 @@
       state.days = days;
       state.meta.title = title;
       state.meta.brand = title.replace(/[。.]$/, "").slice(0, 16) || DEFAULT_BRAND;
+      state.meta.city = cityInfo ? cityInfo.id : "tokyo";
+      state.meta.landmark = cityInfo ? cityInfo.defaultLandmark : "tokyo-tower";
+      state.meta.hideLandmark = false;
       state.meta.subtitle = "";
       state.meta.travelers = "";
       state.meta.hideDateRange = false;
@@ -9884,7 +10357,7 @@
       closeModal("blankTripModal");
       renderAll();
       navigateTo("itinerary", { force: true, freshScroll: true });
-      showToast(`已建立 ${count} 日空白行程`);
+      showToast(`已建立${cityInfo ? `「${cityInfo.shortName}」` : ""}${count} 日空白行程`);
     });
 
     document.getElementById("resetDataBtn").addEventListener("click", () => {
