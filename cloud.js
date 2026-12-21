@@ -1,9 +1,10 @@
 /* ==========================================================================
-   Tokyo 8 Days — Optional Firebase Cloud Sync
+   Trip 2 Japan — Optional Firebase Cloud Sync (Multi-Trip)
    --------------------------------------------------------------------------
-   Google sign-in + one Firestore document per user:
-     users/{uid}/trips/tokyo-2027  →  { stateJson, updatedAt, device, schema }
-   The whole app state (itinerary, progress, budget, checklist, ledger) is
+   Google sign-in + one Firestore document per trip under the user:
+     users/{uid}/trips/{tripId}  →  { stateJson, title, ..., updatedAt, device, schema }
+   Existing users' primary trip stays at users/{uid}/trips/tokyo-2027.
+   The whole trip state (itinerary, progress, budget, checklist, ledger) is
    stored as a JSON string, so Firestore's limits on nested arrays and
    undefined values never get in the way.
 
@@ -13,7 +14,7 @@
 
 const SDK_VERSION = "13.5.0";
 const SDK_BASE = `https://www.gstatic.com/firebasejs/${SDK_VERSION}`;
-const TRIP_DOC_ID = "tokyo-2027";
+const DEFAULT_TRIP_ID = "tokyo-2027";
 const META_KEY = "trip2japan_cloud_meta_v1";
 const BACKUP_KEY = "trip2japan_state_backup_v1";
 const EDITED_AT_KEY = "trip2japan_local_edited_at_v1";
@@ -61,17 +62,30 @@ function fingerprint(text) {
   return (h >>> 0).toString(16);
 }
 
-function readMeta() {
+function readMeta(tripId) {
   try {
-    return JSON.parse(localStorage.getItem(META_KEY)) || {};
+    const raw = JSON.parse(localStorage.getItem(META_KEY)) || {};
+    if (!tripId) return raw;
+    const trips = raw.trips && typeof raw.trips === "object" ? raw.trips : {};
+    if (trips[tripId]) {
+      return { uid: raw.uid, hash: trips[tripId].hash, at: trips[tripId].at || raw.at };
+    }
+    if (tripId === DEFAULT_TRIP_ID && raw.hash) {
+      return { uid: raw.uid, hash: raw.hash, at: raw.at };
+    }
+    return { uid: raw.uid, hash: "", at: raw.at };
   } catch {
     return {};
   }
 }
 
-function writeMeta(uid, hash) {
+function writeMeta(uid, hash, tripId = DEFAULT_TRIP_ID) {
   try {
-    localStorage.setItem(META_KEY, JSON.stringify({ uid, hash, at: Date.now() }));
+    const prev = readMeta();
+    const trips = prev.uid === uid && prev.trips && typeof prev.trips === "object" ? { ...prev.trips } : {};
+    const now = Date.now();
+    trips[tripId] = { hash, at: now };
+    localStorage.setItem(META_KEY, JSON.stringify({ uid, hash, at: now, trips }));
   } catch {
     /* storage full or blocked: sync still works, only conflict hints are lost */
   }
@@ -189,10 +203,14 @@ async function main() {
 
   let docRef = null;
   let currentUid = null;
+  let activeTripId = (tripApp.getActiveTripId && tripApp.getActiveTripId()) || DEFAULT_TRIP_ID;
   let unsubscribe = null;
+  let tripListUnsub = null;
   let reconciled = false;
   let pushTimer = null;
   let pendingState = null;
+  let pendingTripId = null;
+  let pendingSummary = null;
   let stallTimer = null;
   let probeMisses = 0; // probes in a row that got no answer at all
 
@@ -356,19 +374,51 @@ async function main() {
 
   // Day photos: one document per day under users/{uid}/photos, kept apart
   // from the trip document so photos never push it past Firestore's 1 MiB cap.
+  // Legacy tokyo-2027 photos stay at day-{N}; other trips use {tripId}--day-{N}.
   let photosUnsub = null;
   let photosUid = null;
 
-  function photoRef(uid, dayId) {
-    return fs.doc(db, "users", uid, "photos", `day-${dayId}`);
+  function photoDocId(dayId, tripId = activeTripId) {
+    const isHero = String(dayId) === "hero";
+    const isDefault = !tripId || tripId === DEFAULT_TRIP_ID;
+    if (isHero) return isDefault ? "hero" : `${tripId}--hero`;
+    return isDefault ? `day-${dayId}` : `${tripId}--day-${dayId}`;
   }
 
-  function pushPhoto(dayId, dataUrl) {
+  function parsePhotoDoc(docSnap) {
+    const id = docSnap.id || "";
+    const explicitTrip = docSnap.get("tripId");
+    const explicitDay = docSnap.get("dayId");
+    if (explicitTrip && explicitDay !== undefined && explicitDay !== null) {
+      return { tripId: String(explicitTrip), dayId: String(explicitDay) };
+    }
+    if (id === "hero") return { tripId: DEFAULT_TRIP_ID, dayId: "hero" };
+    if (id.endsWith("--hero")) return { tripId: id.slice(0, -6), dayId: "hero" };
+    const sep = id.indexOf("--day-");
+    if (sep > 0) {
+      return { tripId: id.slice(0, sep), dayId: String(explicitDay ?? id.slice(sep + 6)) };
+    }
+    return { tripId: DEFAULT_TRIP_ID, dayId: String(explicitDay ?? id.replace(/^day-/, "")) };
+  }
+
+  function photoRef(uid, dayId, tripId = activeTripId) {
+    return fs.doc(db, "users", uid, "photos", photoDocId(dayId, tripId));
+  }
+
+  function pushPhoto(dayId, dataUrl, tripId = activeTripId) {
     const uid = photosUid;
     if (!uid) return Promise.resolve();
-    const ref = photoRef(uid, dayId);
+    const targetTrip = tripId || DEFAULT_TRIP_ID;
+    const isHero = String(dayId) === "hero";
+    const ref = photoRef(uid, dayId, targetTrip);
     const write = dataUrl
-      ? fs.setDoc(ref, { dayId: Number(dayId), dataUrl, updatedAt: fs.serverTimestamp(), device: deviceLabel() })
+      ? fs.setDoc(ref, {
+          dayId: isHero ? "hero" : Number(dayId),
+          tripId: targetTrip,
+          dataUrl,
+          updatedAt: fs.serverTimestamp(),
+          device: deviceLabel()
+        })
       : fs.deleteDoc(ref);
     return write.catch((err) => {
       console.warn("Photo sync failed:", err);
@@ -387,18 +437,26 @@ async function main() {
           if (snap.metadata.fromCache) return;
           first = false;
           // Photos added on this device before signing in go up once.
-          const remote = new Set(snap.docs.map((d) => String(d.get("dayId"))));
-          const local = tripApp.getCustomPhotos ? tripApp.getCustomPhotos() : {};
-          Object.entries(local).forEach(([dayId, dataUrl]) => {
-            if (!remote.has(dayId)) pushPhoto(dayId, dataUrl);
+          const remoteIds = new Set(snap.docs.map((d) => d.id));
+          const localTrips = tripApp.getLocalTripsForUpload ? tripApp.getLocalTripsForUpload() : [{ id: activeTripId }];
+          const seenTripIds = new Set(localTrips.map((t) => t.id));
+          seenTripIds.add(activeTripId);
+          seenTripIds.forEach((tid) => {
+            const local = tripApp.getCustomPhotos ? tripApp.getCustomPhotos(tid) : {};
+            Object.entries(local).forEach(([dayId, dataUrl]) => {
+              if (!remoteIds.has(photoDocId(dayId, tid))) pushPhoto(dayId, dataUrl, tid);
+            });
           });
-          snap.docs.forEach((d) => tripApp.applyRemotePhoto(d.get("dayId"), d.get("dataUrl")));
+          snap.docs.forEach((d) => {
+            const { tripId, dayId } = parsePhotoDoc(d);
+            tripApp.applyRemotePhoto(dayId, d.get("dataUrl"), tripId);
+          });
           return;
         }
         snap.docChanges().forEach((change) => {
           if (change.doc.metadata.hasPendingWrites) return;
-          const dayId = change.doc.get("dayId") || change.doc.id.replace("day-", "");
-          tripApp.applyRemotePhoto(dayId, change.type === "removed" ? null : change.doc.get("dataUrl"));
+          const { tripId, dayId } = parsePhotoDoc(change.doc);
+          tripApp.applyRemotePhoto(dayId, change.type === "removed" ? null : change.doc.get("dataUrl"), tripId);
         });
       },
       (err) => console.warn("Photo listener error:", err)
@@ -449,6 +507,92 @@ async function main() {
     );
   }
 
+  function buildTripPayload(json, summary, tripId = activeTripId) {
+    const s = summary || (tripApp.getTripSummary ? tripApp.getTripSummary(tripId) : null) || {};
+    return {
+      stateJson: json,
+      title: String(s.title || ""),
+      brand: String(s.brand || ""),
+      brandIcon: String(s.brandIcon || "dot"),
+      landmark: String(s.landmark || "tokyo-tower"),
+      hideLandmark: Boolean(s.hideLandmark),
+      city: String(s.city || ""),
+      dateRange: String(s.dateRange || ""),
+      daysCount: Number(s.daysCount) || 0,
+      updatedAt: fs.serverTimestamp(),
+      device: deviceLabel(),
+      schema: 1
+    };
+  }
+
+  function extractTripSummary(docSnap) {
+    const updated = docSnap.get("updatedAt");
+    const updatedAt = updated && typeof updated.toMillis === "function" ? updated.toMillis() : Date.now();
+    let title = docSnap.get("title") || "";
+    let brand = docSnap.get("brand") || "";
+    let brandIcon = docSnap.get("brandIcon") || "dot";
+    let landmark = docSnap.get("landmark") || "tokyo-tower";
+    let hideLandmark = Boolean(docSnap.get("hideLandmark"));
+    let city = docSnap.get("city") || "";
+    let dateRange = docSnap.get("dateRange") || "";
+    let daysCount = Number(docSnap.get("daysCount")) || 0;
+    if (!title) {
+      try {
+        const parsed = JSON.parse(docSnap.get("stateJson") || "null");
+        if (parsed && typeof parsed === "object") {
+          const meta = parsed.meta || {};
+          title = String(meta.title || meta.brand || "");
+          brand = String(meta.brand || title);
+          brandIcon = String(meta.brandIcon || "dot");
+          landmark = String(meta.landmark || "tokyo-tower");
+          hideLandmark = Boolean(meta.hideLandmark);
+          city = String(meta.city || "");
+          dateRange = String(meta.dateRange || "");
+          daysCount = Array.isArray(parsed.days) ? parsed.days.length : 0;
+        }
+      } catch {
+        /* ignore malformed legacy stateJson */
+      }
+    }
+    return {
+      id: docSnap.id,
+      title: title || "東京、八日間",
+      brand: brand || title || "東京、八日間",
+      brandIcon,
+      landmark,
+      hideLandmark,
+      city,
+      dateRange,
+      daysCount,
+      updatedAt
+    };
+  }
+
+  function listenTripList(uid) {
+    let uploadedOffline = false;
+    tripListUnsub = fs.onSnapshot(
+      fs.collection(db, "users", uid, "trips"),
+      (snap) => {
+        if (uid !== currentUid) return;
+        const remoteIds = new Set(snap.docs.map((d) => d.id));
+        if (!uploadedOffline && !snap.metadata.fromCache) {
+          uploadedOffline = true;
+          const locals = tripApp.getLocalTripsForUpload ? tripApp.getLocalTripsForUpload() : [];
+          locals.forEach((item) => {
+            if (!item || !item.id || item.id === activeTripId || remoteIds.has(item.id)) return;
+            const ref = fs.doc(db, "users", uid, "trips", item.id);
+            fs.setDoc(ref, buildTripPayload(item.stateJson, item.summary, item.id)).catch((err) => {
+              console.warn("Uploading offline trip failed:", item.id, err);
+            });
+          });
+        }
+        const entries = snap.docs.map(extractTripSummary);
+        if (tripApp.applyRemoteTripList) tripApp.applyRemoteTripList(entries);
+      },
+      (err) => console.warn("Trip list listener error:", err)
+    );
+  }
+
   function stopListening() {
     if (settingsUnsub) settingsUnsub();
     settingsUnsub = null;
@@ -456,6 +600,8 @@ async function main() {
     if (photosUnsub) photosUnsub();
     photosUnsub = null;
     photosUid = null;
+    if (tripListUnsub) tripListUnsub();
+    tripListUnsub = null;
     if (unsubscribe) unsubscribe();
     unsubscribe = null;
     docRef = null;
@@ -464,19 +610,16 @@ async function main() {
     clearTimeout(pushTimer);
     pushTimer = null;
     pendingState = null;
+    pendingTripId = null;
+    pendingSummary = null;
     clearTimeout(stallTimer);
     stallTimer = null;
   }
 
-  function writeRemote(json) {
-    if (!docRef) return Promise.resolve();
+  function writeRemote(json, targetRef = docRef, summary = null, tripId = activeTripId) {
+    if (!targetRef) return Promise.resolve();
     return fs
-      .setDoc(docRef, {
-        stateJson: json,
-        updatedAt: fs.serverTimestamp(),
-        device: deviceLabel(),
-        schema: 1
-      })
+      .setDoc(targetRef, buildTripPayload(json, summary, tripId))
       .catch((err) => {
         console.warn("Cloud write failed:", err);
         setStatus("error", { message: describeError(err) });
@@ -484,16 +627,26 @@ async function main() {
   }
 
   function flush() {
+    clearTimeout(pushTimer);
     pushTimer = null;
-    if (!pendingState || !docRef) return;
+    if (!pendingState || !currentUid) return;
+    const targetTripId = pendingTripId || activeTripId;
+    const targetRef = targetTripId === activeTripId && docRef
+      ? docRef
+      : fs.doc(db, "users", currentUid, "trips", targetTripId);
     const json = JSON.stringify(pendingState);
+    const summary = pendingSummary;
     pendingState = null;
-    writeRemote(json);
+    pendingTripId = null;
+    pendingSummary = null;
+    writeRemote(json, targetRef, summary, targetTripId);
   }
 
-  function push(state) {
+  function push(state, tripId = activeTripId, summary = null) {
     if (!docRef || !reconciled) return;
     pendingState = state;
+    pendingTripId = tripId || activeTripId;
+    pendingSummary = summary;
     clearTimeout(pushTimer);
     pushTimer = setTimeout(flush, PUSH_DELAY_MS);
     setWaiting("syncing");
@@ -509,33 +662,33 @@ async function main() {
     if (!tripApp.applyRemoteState(parsed)) return false;
     // Migrations in the app may add fields; write the upgraded copy back once.
     const after = JSON.stringify(tripApp.getState());
-    if (after !== json) push(tripApp.getState());
+    if (after !== json) push(tripApp.getState(), activeTripId);
     return true;
   }
 
-  // First snapshot after sign-in: decide whether this device or the cloud wins.
-  function reconcile(snap, uid) {
+  // First snapshot after sign-in or trip switch: decide whether this device or the cloud wins.
+  function reconcile(snap, uid, tripId) {
     const localJson = JSON.stringify(tripApp.getState());
     const localHash = fingerprint(localJson);
-    const meta = readMeta();
-    const syncedBefore = meta.uid === uid;
+    const meta = readMeta(tripId);
+    const syncedBefore = meta.uid === uid && Boolean(meta.hash);
 
     if (!snap.exists()) {
       // Never trust "missing" from the offline cache: the server may have it.
       if (snap.metadata.fromCache) return false;
-      writeRemote(localJson);
-      tripApp.toast("已將這台裝置的資料上傳到雲端");
+      writeRemote(localJson, docRef, null, tripId);
+      if (tripId === DEFAULT_TRIP_ID) tripApp.toast("已將這台裝置的資料上傳到雲端");
       return true;
     }
 
-    // A cached copy is only trusted on a device that has synced this account before.
+    // A cached copy is only trusted on a device that has synced this trip before.
     if (snap.metadata.fromCache && !syncedBefore) return false;
 
     const remoteJson = snap.get("stateJson") || "";
     const remoteHash = fingerprint(remoteJson);
 
     if (remoteHash === localHash) {
-      writeMeta(uid, remoteHash);
+      writeMeta(uid, remoteHash, tripId);
       return true;
     }
 
@@ -547,7 +700,7 @@ async function main() {
 
     if (syncedBefore && meta.hash === remoteHash) {
       // Only this device changed (e.g. edits while the SDK could not load).
-      writeRemote(localJson);
+      writeRemote(localJson, docRef, null, tripId);
       return true;
     }
 
@@ -562,7 +715,7 @@ async function main() {
     }
     if (localAt > remoteAt) {
       backupState(remoteJson, "cloud-overwritten");
-      writeRemote(localJson);
+      writeRemote(localJson, docRef, null, tripId);
       tripApp.toast("已用這台裝置較新的資料更新雲端（舊資料可用「還原備份」找回）");
     } else {
       backupState(localJson, "replaced-by-cloud");
@@ -572,21 +725,25 @@ async function main() {
     return true;
   }
 
-  function listen(user) {
-    currentUid = user.uid;
-    docRef = fs.doc(db, "users", user.uid, "trips", TRIP_DOC_ID);
-    const uid = user.uid;
-    listenPhotos(uid);
-    listenSettings(uid);
+  function listenActiveTripDoc(uid, tripId, options = {}) {
+    if (unsubscribe) {
+      unsubscribe();
+      unsubscribe = null;
+    }
+    activeTripId = tripId || DEFAULT_TRIP_ID;
+    docRef = fs.doc(db, "users", uid, "trips", activeTripId);
+    reconciled = Boolean(options.preReconciled);
+    const targetRef = docRef;
+    const targetTripId = activeTripId;
 
     unsubscribe = fs.onSnapshot(
-      docRef,
+      targetRef,
       { includeMetadataChanges: true },
       (snap) => {
-        if (uid !== currentUid) return;
+        if (uid !== currentUid || targetRef !== docRef) return;
 
         if (!reconciled) {
-          reconciled = reconcile(snap, uid);
+          reconciled = reconcile(snap, uid, targetTripId);
           if (!reconciled) {
             setWaiting("connecting");
             return;
@@ -604,7 +761,7 @@ async function main() {
         } else if (snap.metadata.fromCache) {
           setWaiting("connecting");
         } else {
-          writeMeta(uid, fingerprint(snap.get("stateJson") || ""));
+          writeMeta(uid, fingerprint(snap.get("stateJson") || ""), targetTripId);
           setSettled("synced", { lastSyncedAt: Date.now(), message: "" });
         }
       },
@@ -613,6 +770,68 @@ async function main() {
         setSettled("error", { message: describeError(err) });
       }
     );
+  }
+
+  function listen(user) {
+    currentUid = user.uid;
+    const uid = user.uid;
+    const initialTripId = (tripApp.getActiveTripId && tripApp.getActiveTripId()) || DEFAULT_TRIP_ID;
+    listenPhotos(uid);
+    listenSettings(uid);
+    listenTripList(uid);
+    listenActiveTripDoc(uid, initialTripId);
+  }
+
+  function switchTrip(nextTripId) {
+    flush();
+    activeTripId = nextTripId || DEFAULT_TRIP_ID;
+    if (!currentUid) return;
+    setWaiting("connecting");
+    listenActiveTripDoc(currentUid, activeTripId);
+  }
+
+  function createOrSwitchTrip(newTripId, newState, summary = null) {
+    flush();
+    activeTripId = newTripId || DEFAULT_TRIP_ID;
+    if (!currentUid) return;
+    const nextRef = fs.doc(db, "users", currentUid, "trips", activeTripId);
+    const json = JSON.stringify(newState);
+    setWaiting("syncing");
+    writeRemote(json, nextRef, summary, activeTripId);
+    listenActiveTripDoc(currentUid, activeTripId, { preReconciled: true });
+  }
+
+  function saveTripDoc(tripId, tripState, summary = null) {
+    if (!currentUid || !tripId || !tripState) return Promise.resolve();
+    const ref = fs.doc(db, "users", currentUid, "trips", tripId);
+    return writeRemote(JSON.stringify(tripState), ref, summary, tripId);
+  }
+
+  async function loadTripDoc(tripId) {
+    if (!currentUid || !tripId) return null;
+    const ref = fs.doc(db, "users", currentUid, "trips", tripId);
+    try {
+      const snap = await withTimeout(fs.getDocFromServer(ref), PROBE_TIMEOUT_MS);
+      if (snap && snap.exists()) return snap.get("stateJson") || null;
+    } catch {
+      try {
+        const snap = await fs.getDoc(ref);
+        if (snap && snap.exists()) return snap.get("stateJson") || null;
+      } catch {
+        /* ignore */
+      }
+    }
+    return null;
+  }
+
+  async function deleteTripDoc(tripId) {
+    if (!currentUid || !tripId) return;
+    const ref = fs.doc(db, "users", currentUid, "trips", tripId);
+    try {
+      await fs.deleteDoc(ref);
+    } catch (err) {
+      console.warn("Deleting remote trip failed:", tripId, err);
+    }
   }
 
   async function signIn() {
@@ -827,6 +1046,12 @@ async function main() {
     signIn,
     signOut,
     push,
+    flushNow: flush,
+    switchTrip,
+    createOrSwitchTrip,
+    saveTripDoc,
+    loadTripDoc,
+    deleteTripDoc,
     pushPhoto,
     saveGeminiKey,
     isSettingsSynced: () => Boolean(settingsUid),
