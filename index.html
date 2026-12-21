@@ -1755,11 +1755,11 @@
     </div>
   </div>
 
-  <!-- Modal: Start Blank Custom Trip (建立空白行程) -->
+  <!-- Modal: Start Blank Custom Trip (建立新行程) -->
   <div id="blankTripModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="blankTripModalTitle">
-    <div class="modal-sheet">
+    <div class="modal-sheet blank-trip-sheet">
       <div class="modal-header">
-        <h3 id="blankTripModalTitle" class="modal-title">建立空白行程</h3>
+        <h3 id="blankTripModalTitle" class="modal-title">建立新行程</h3>
         <button class="icon-btn" type="button" data-close-modal="blankTripModal" aria-label="關閉視窗">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -1769,25 +1769,14 @@
       </div>
       <form id="blankTripForm" autocomplete="off">
         <div class="modal-body">
-          <p class="sheet-lead">建立一份全新空白行程，自由輸入自己的日期與景點。目前資料會先自動備份，隨時可從頁尾「還原備份」找回。</p>
+          <p class="sheet-lead">建立一份全新空白行程，原本的行程會自動保留在右上角「雲朵 → 行程清單」，隨時可以切換回來。</p>
           <div class="form-group">
-            <label class="form-label" for="blankTripCity">目的地城市</label>
-            <select id="blankTripCity" class="input-field">
-              <option value="tokyo">東京都</option>
-              <option value="osaka">大阪市</option>
-              <option value="kyoto">京都市</option>
-              <option value="fukuoka">福岡市</option>
-              <option value="okinawa">沖繩縣</option>
-              <option value="sapporo">札幌市</option>
-              <option value="nagoya">名古屋市</option>
-              <option value="sendai">仙台市</option>
-              <option value="kumamoto">熊本市</option>
-              <option value="kanazawa">金澤市</option>
-            </select>
+            <span class="form-label">直接選擇目的地與圖標</span>
+            <div id="blankTripCityGrid" class="blank-city-grid" role="radiogroup" aria-label="選擇目的地城市與圖標"></div>
           </div>
           <div class="form-group">
             <label class="form-label" for="blankTripTitle">旅程名稱</label>
-            <input id="blankTripTitle" class="input-field" type="text" maxlength="20" placeholder="例如：京都五日、大阪行" required />
+            <input id="blankTripTitle" class="input-field" type="text" maxlength="20" placeholder="例如：大阪五日行。" required />
           </div>
           <div class="form-row">
             <div class="form-group">
@@ -1892,7 +1881,7 @@
   <div id="cloudModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cloudModalTitle">
     <div class="modal-sheet cloud-sheet">
       <div class="modal-header">
-        <h3 id="cloudModalTitle" class="modal-title">雲端同步</h3>
+        <h3 id="cloudModalTitle" class="modal-title">行程清單與雲端</h3>
         <button class="icon-btn" type="button" data-close-modal="cloudModal" aria-label="關閉視窗">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>

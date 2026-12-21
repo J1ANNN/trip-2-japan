@@ -58,6 +58,11 @@
   // After the owner edits, wait this long before refreshing the shared copy.
   const SHARE_REPUBLISH_DELAY_MS = 4000;
   const EDITED_AT_KEY = "trip2japan_local_edited_at_v1";
+  const DEFAULT_BRAND = "東京、八日間";
+  const DEFAULT_TRIP_ID = "tokyo-2027";
+  const ACTIVE_TRIP_ID_KEY = "trip2japan_active_trip_v1";
+  const TRIP_INDEX_KEY = "trip2japan_trips_index_v1";
+  const TRIP_STATE_PREFIX = "trip2japan_trip_v1:";
 
   const CATEGORY_LABELS = {
     sight: "景點",
@@ -67,7 +72,10 @@
     stay: "住宿"
   };
 
+  let activeTripId = readActiveTripId();
+  let tripLibraryIndex = readTripIndex();
   let state = loadState();
+  ensureActiveTripInLibrary();
   let activeView = "overview";
   let activeDayId = 1;
   let activeCategory = "all";
@@ -411,6 +419,9 @@
       if ("tags" in x && !Array.isArray(x.tags)) delete x.tags;
     });
     if (!Array.isArray(parsed.checklist)) parsed.checklist = [];
+    if (!Array.isArray(parsed.phrases)) {
+      parsed.phrases = JSON.parse(JSON.stringify((window.DEFAULT_TRIP_DATA && window.DEFAULT_TRIP_DATA.phrases) || []));
+    }
     migrateAsakusaHotel(parsed);
     migrateVerifiedTripDetails(parsed);
     migrateHotelDepartures(parsed);
@@ -420,8 +431,357 @@
     return hydrateCoordinates(parsed);
   }
 
+  function readActiveTripId() {
+    try {
+      const id = String(localStorage.getItem(ACTIVE_TRIP_ID_KEY) || "").trim();
+      if (/^[a-z0-9_-]{3,48}$/i.test(id)) return id;
+    } catch {
+      /* ignore */
+    }
+    return DEFAULT_TRIP_ID;
+  }
+
+  function writeActiveTripId(id) {
+    activeTripId = id || DEFAULT_TRIP_ID;
+    try {
+      localStorage.setItem(ACTIVE_TRIP_ID_KEY, activeTripId);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function readTripIndex() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(TRIP_INDEX_KEY));
+      if (Array.isArray(raw)) {
+        return raw.filter((item) => item && typeof item === "object" && typeof item.id === "string" && item.id);
+      }
+    } catch {
+      /* ignore */
+    }
+    return [];
+  }
+
+  function writeTripIndex(list) {
+    tripLibraryIndex = Array.isArray(list) ? list : [];
+    try {
+      localStorage.setItem(TRIP_INDEX_KEY, JSON.stringify(tripLibraryIndex));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function makeTripSummary(id, tripState, extra = {}) {
+    const meta = (tripState && tripState.meta) || {};
+    const days = (tripState && Array.isArray(tripState.days) && tripState.days) || [];
+    const title = String(meta.title || meta.brand || DEFAULT_BRAND).trim() || DEFAULT_BRAND;
+    return {
+      id: String(id || DEFAULT_TRIP_ID),
+      title,
+      brand: String(meta.brand || title.replace(/[。.]$/, "").slice(0, 16) || DEFAULT_BRAND),
+      brandIcon: String(meta.brandIcon || "dot"),
+      landmark: String(meta.landmark || "tokyo-tower"),
+      hideLandmark: Boolean(meta.hideLandmark),
+      city: String(meta.city || ""),
+      dateRange: String(meta.dateRange || "").trim(),
+      daysCount: days.length,
+      updatedAt: Number(extra.updatedAt) || Date.now(),
+      cloudOnly: Boolean(extra.cloudOnly)
+    };
+  }
+
+  function makeTripId(cityId) {
+    const safeCity = String(cityId || "japan")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "")
+      .slice(0, 12) || "japan";
+    const rand = Math.random().toString(36).slice(2, 6);
+    return `trip-${safeCity}-${Date.now().toString(36)}${rand}`;
+  }
+
+  function readTripState(id) {
+    try {
+      const raw = localStorage.getItem(`${TRIP_STATE_PREFIX}${id}`);
+      if (raw) {
+        const normalized = normalizeState(JSON.parse(raw));
+        if (normalized) return normalized;
+      }
+    } catch (err) {
+      console.warn("Unable to read saved trip:", id, err);
+    }
+    return null;
+  }
+
+  function upsertTripSummary(summary) {
+    const idx = tripLibraryIndex.findIndex((item) => item.id === summary.id);
+    const next = [...tripLibraryIndex];
+    if (idx >= 0) {
+      next[idx] = { ...next[idx], ...summary, cloudOnly: Boolean(summary.cloudOnly) };
+    } else {
+      next.unshift(summary);
+    }
+    writeTripIndex(next);
+  }
+
+  function writeTripState(id, tripState, options = {}) {
+    if (!id || !tripState) return;
+    const json = JSON.stringify(tripState);
+    try {
+      localStorage.setItem(`${TRIP_STATE_PREFIX}${id}`, json);
+    } catch (err) {
+      console.warn("Unable to store trip copy:", id, err);
+    }
+    const existing = tripLibraryIndex.find((item) => item.id === id);
+    const updatedAt = options.touch ? Date.now() : (existing && existing.updatedAt) || Date.now();
+    upsertTripSummary(makeTripSummary(id, tripState, { updatedAt, cloudOnly: false }));
+  }
+
+  function ensureActiveTripInLibrary() {
+    if (!state) return;
+    writeTripState(activeTripId, state, { touch: false });
+  }
+
+  function mergeRemoteTripList(remoteEntries) {
+    if (!Array.isArray(remoteEntries)) return;
+    const byId = new Map(tripLibraryIndex.map((item) => [item.id, { ...item }]));
+    remoteEntries.forEach((entry) => {
+      if (!entry || !entry.id) return;
+      const existing = byId.get(entry.id);
+      const hasLocalCopy = Boolean(localStorage.getItem(`${TRIP_STATE_PREFIX}${entry.id}`));
+      if (!existing) {
+        byId.set(entry.id, {
+          id: entry.id,
+          title: entry.title || DEFAULT_BRAND,
+          brand: entry.brand || entry.title || DEFAULT_BRAND,
+          brandIcon: entry.brandIcon || "dot",
+          landmark: entry.landmark || "tokyo-tower",
+          hideLandmark: Boolean(entry.hideLandmark),
+          city: entry.city || "",
+          dateRange: entry.dateRange || "",
+          daysCount: Number(entry.daysCount) || 0,
+          updatedAt: Number(entry.updatedAt) || Date.now(),
+          cloudOnly: !hasLocalCopy
+        });
+      } else if ((Number(entry.updatedAt) || 0) >= (Number(existing.updatedAt) || 0) && entry.id !== activeTripId) {
+        byId.set(entry.id, {
+          ...existing,
+          ...entry,
+          cloudOnly: !hasLocalCopy
+        });
+      }
+    });
+    writeTripIndex(Array.from(byId.values()));
+    if (document.getElementById("cloudModal")?.classList.contains("is-open")) {
+      renderCloudStatus();
+    }
+  }
+
+  function resetTransientTripUi() {
+    activeDayId = (state.days && state.days[0] && state.days[0].id) || 1;
+    lastRenderedLandmarkId = "";
+    ledgerSplit.ledgerForm = null;
+    ledgerBudgetDate = null;
+    ledgerFilter = { ...EMPTY_LEDGER_FILTER };
+    const searchInput = document.getElementById("ledgerSearchInput");
+    if (searchInput) searchInput.value = "";
+    closeStaleLedgerSheets();
+  }
+
+  async function switchToTrip(targetId, options = {}) {
+    if (shareView.active || !targetId) return;
+    if (targetId === activeTripId && !options.force) {
+      closeModal("cloudModal");
+      return;
+    }
+    // Preserve current trip first before switching (unless we just deleted it)
+    if (!options.skipSaveCurrent) {
+      writeTripState(activeTripId, state, { touch: false });
+      if (window.TripCloud && typeof window.TripCloud.flushNow === "function") {
+        window.TripCloud.flushNow();
+      }
+    }
+
+    let nextState = readTripState(targetId);
+    if (!nextState && window.TripCloud && typeof window.TripCloud.loadTripDoc === "function") {
+      showToast("正在從雲端載入行程…");
+      try {
+        const remoteJson = await window.TripCloud.loadTripDoc(targetId);
+        if (remoteJson) {
+          nextState = normalizeState(JSON.parse(remoteJson));
+        }
+      } catch (err) {
+        console.warn("Unable to load remote trip:", targetId, err);
+      }
+    }
+    if (!nextState) {
+      if (targetId === DEFAULT_TRIP_ID) {
+        nextState = cloneDefault();
+      } else {
+        showToast("找不到這份行程資料，請確認網路連線後再試");
+        return;
+      }
+    }
+
+    writeActiveTripId(targetId);
+    state = nextState;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      /* ignore */
+    }
+    writeTripState(activeTripId, state, { touch: false });
+    resetTransientTripUi();
+    if (window.TripCloud && typeof window.TripCloud.switchTrip === "function") {
+      window.TripCloud.switchTrip(activeTripId, state);
+    }
+    renderAll();
+    closeModal("cloudModal");
+    navigateTo(options.view || "overview", { force: true, freshScroll: true });
+    const label = String((state.meta && state.meta.title) || DEFAULT_BRAND).replace(/[。.]$/, "");
+    showToast(`已切換至「${label}」`);
+  }
+
+  function createNewTrip({ title, startIso, count, cityId, landmarkId, hideLandmark }) {
+    // Keep the current trip safely saved in the Trip Library before creating the new one
+    writeTripState(activeTripId, state, { touch: false });
+    if (window.TripCloud && typeof window.TripCloud.flushNow === "function") {
+      window.TripCloud.flushNow();
+    }
+
+    const days = Array.from({ length: count }, (_, i) => {
+      const iso = shiftIsoDate(startIso, i);
+      return {
+        id: i + 1,
+        date: formatIsoToDayLabel(iso),
+        shortTitle: `Day ${i + 1}`,
+        title: `第 ${i + 1} 天`,
+        area: "",
+        summary: "",
+        highlights: {},
+        photo: "",
+        stops: []
+      };
+    });
+
+    const newId = makeTripId(cityId || "custom");
+    const prevRate = (state && state.meta && Number(state.meta.exchangeRate)) || 0.209;
+    const prevBrandIcon = (state && state.meta && state.meta.brandIcon) || "dot";
+    const prevHankoAuto = !(state && state.meta && state.meta.brandHankoAuto === false);
+    const nextState = {
+      meta: {
+        title,
+        brand: title.replace(/[。.]$/, "").slice(0, 16) || DEFAULT_BRAND,
+        brandIcon: prevBrandIcon,
+        brandHankoAuto: prevHankoAuto,
+        city: cityId || "tokyo",
+        landmark: landmarkId || "tokyo-tower",
+        hideLandmark: Boolean(hideLandmark),
+        subtitle: "",
+        dateRange: "",
+        travelers: "",
+        hideDateRange: false,
+        countdownDate: startIso,
+        hideCountdown: false,
+        exchangeRate: prevRate,
+        budgetCapJpy: 150000,
+        hotelDeparturesAdded: true,
+        flight: { outbound: "", inbound: "", note: "" },
+        hotels: []
+      },
+      days,
+      expenses: [],
+      checklist: [],
+      phrases: JSON.parse(JSON.stringify((window.DEFAULT_TRIP_DATA && window.DEFAULT_TRIP_DATA.phrases) || [])),
+      ledger: {
+        members: [{ id: "m1", name: "我" }],
+        entries: []
+      },
+      transitStations: [],
+      transitGuide: []
+    };
+
+    writeActiveTripId(newId);
+    state = nextState;
+    syncDateRangeFromDays(Number(startIso.slice(0, 4)));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(EDITED_AT_KEY, String(Date.now()));
+    } catch {
+      /* ignore */
+    }
+    writeTripState(newId, state, { touch: true });
+    resetTransientTripUi();
+    if (window.TripCloud && typeof window.TripCloud.createOrSwitchTrip === "function") {
+      window.TripCloud.createOrSwitchTrip(newId, state, makeTripSummary(newId, state));
+    }
+    renderAll();
+    closeModal("blankTripModal");
+    navigateTo("overview", { force: true, freshScroll: true });
+    showToast(`已建立新行程（原行程已保留在雲朵清單）`);
+  }
+
+  function duplicateTrip(sourceId) {
+    if (shareView.active || !sourceId) return;
+    const src = sourceId === activeTripId ? state : readTripState(sourceId);
+    if (!src) {
+      showToast("請先切換載入這份行程後再複製");
+      return;
+    }
+    const copy = JSON.parse(JSON.stringify(src));
+    if (copy.meta) {
+      delete copy.meta.shareLink;
+      const baseTitle = String(copy.meta.title || DEFAULT_BRAND).replace(/[。.]$/, "").trim();
+      copy.meta.title = `${baseTitle.slice(0, 16)} 副本`;
+      copy.meta.brand = copy.meta.title.slice(0, 16);
+    }
+    const newId = makeTripId((copy.meta && copy.meta.city) || "copy");
+    writeTripState(newId, copy, { touch: true });
+    if (window.TripCloud && typeof window.TripCloud.saveTripDoc === "function") {
+      window.TripCloud.saveTripDoc(newId, copy, makeTripSummary(newId, copy));
+    }
+    renderCloudStatus();
+    showToast(`已另存「${copy.meta.title}」到行程清單`);
+  }
+
+  async function deleteTrip(targetId) {
+    if (shareView.active || !targetId) return;
+    if (tripLibraryIndex.length <= 1) {
+      showToast("至少需保留一份行程");
+      return;
+    }
+    const entry = tripLibraryIndex.find((item) => item.id === targetId);
+    const name = (entry && entry.title) || "這份行程";
+    if (!confirm(`確定要刪除「${name}」嗎？\n刪除前會先在本機留存一份備份。`)) return;
+
+    const rawCopy = targetId === activeTripId ? JSON.stringify(state) : localStorage.getItem(`${TRIP_STATE_PREFIX}${targetId}`);
+    if (rawCopy) {
+      pushBackup(rawCopy, "before-delete-trip");
+    }
+
+    const remaining = tripLibraryIndex.filter((item) => item.id !== targetId);
+    writeTripIndex(remaining);
+    try {
+      localStorage.removeItem(`${TRIP_STATE_PREFIX}${targetId}`);
+    } catch {
+      /* ignore */
+    }
+    if (window.TripCloud && typeof window.TripCloud.deleteTripDoc === "function") {
+      window.TripCloud.deleteTripDoc(targetId);
+    }
+
+    if (targetId === activeTripId && remaining.length) {
+      await switchToTrip(remaining[0].id, { force: true, skipSaveCurrent: true });
+      showToast(`已刪除「${name}」，並切換至「${remaining[0].title}」`);
+      return;
+    }
+    renderCloudStatus();
+    showToast(`已刪除「${name}」`);
+  }
+
   function loadState() {
     try {
+      const fromLibrary = readTripState(activeTripId);
+      if (fromLibrary) return fromLibrary;
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const normalized = normalizeState(JSON.parse(saved));
@@ -448,8 +808,9 @@
     } catch (err) {
       console.warn("Unable to persist trip state:", err);
     }
+    writeTripState(activeTripId, state, { touch: !options.skipCloud });
     if (!options.skipCloud && window.TripCloud && typeof window.TripCloud.push === "function") {
-      window.TripCloud.push(state);
+      window.TripCloud.push(state, activeTripId, makeTripSummary(activeTripId, state));
     }
     if (!options.skipCloud) scheduleShareRepublish();
   }
@@ -477,11 +838,32 @@
   // ---------- Day photos chosen by the user ----------
   // Kept out of the trip state on purpose: the whole state is one Firestore
   // document (1 MiB cap), so each photo lives in IndexedDB on this device and,
-  // when signed in, in its own users/{uid}/photos/day-N document.
+  // when signed in, in its own users/{uid}/photos document (isolated per trip).
   const PHOTO_DB_NAME = "trip2japan_photos_v1";
   const PHOTO_MAX_EDGE = 1600;
   const PHOTO_MAX_CHARS = 700000;
   let customPhotos = {};
+
+  function photoStorageKey(dayId, tripId = activeTripId) {
+    const id = String(tripId || DEFAULT_TRIP_ID);
+    return id === DEFAULT_TRIP_ID ? String(dayId) : `${id}::${dayId}`;
+  }
+
+  function getCustomPhotosForTrip(tripId = activeTripId) {
+    const id = String(tripId || DEFAULT_TRIP_ID);
+    const out = {};
+    if (id === DEFAULT_TRIP_ID) {
+      Object.entries(customPhotos).forEach(([k, v]) => {
+        if (!k.includes("::")) out[k] = v;
+      });
+      return out;
+    }
+    const prefix = `${id}::`;
+    Object.entries(customPhotos).forEach(([k, v]) => {
+      if (k.startsWith(prefix)) out[k.slice(prefix.length)] = v;
+    });
+    return out;
+  }
 
   function openPhotoDb() {
     return new Promise((resolve, reject) => {
@@ -531,8 +913,8 @@
     }
   }
 
-  function storeCustomPhoto(dayId, dataUrl) {
-    const key = String(dayId);
+  function storeCustomPhoto(dayId, dataUrl, tripId = activeTripId) {
+    const key = photoStorageKey(dayId, tripId);
     if (dataUrl) customPhotos[key] = dataUrl;
     else delete customPhotos[key];
     return photoDbRun("readwrite", (store) => (dataUrl ? store.put(dataUrl, key) : store.delete(key))).catch((err) =>
@@ -541,7 +923,7 @@
   }
 
   function getDayPhoto(day) {
-    if (!shareView.active && customPhotos[String(day.id)]) return customPhotos[String(day.id)];
+    if (!shareView.active && customPhotos[photoStorageKey(day.id)]) return customPhotos[photoStorageKey(day.id)];
     return day.photo || "";
   }
 
@@ -599,7 +981,7 @@
     }
     await storeCustomPhoto(dayId, dataUrl);
     if (window.TripCloud && typeof window.TripCloud.pushPhoto === "function") {
-      window.TripCloud.pushPhoto(dayId, dataUrl);
+      window.TripCloud.pushPhoto(dayId, dataUrl, activeTripId);
     }
     renderDayBanner();
     showToast(`已設定 Day ${dayId} 的照片`);
@@ -616,30 +998,31 @@
     );
     const keep = new Set(valid.map(([dayId]) => String(dayId)));
     const push = window.TripCloud && typeof window.TripCloud.pushPhoto === "function" ? window.TripCloud.pushPhoto : null;
-    Object.keys(customPhotos)
+    const currentTripPhotos = getCustomPhotosForTrip(activeTripId);
+    Object.keys(currentTripPhotos)
       .filter((dayId) => !keep.has(dayId))
       .forEach((dayId) => {
         storeCustomPhoto(dayId, null);
-        if (push) push(dayId, null);
+        if (push) push(dayId, null, activeTripId);
       });
     valid.forEach(([dayId, url]) => {
-      if (customPhotos[String(dayId)] === url) return;
+      if (currentTripPhotos[String(dayId)] === url) return;
       storeCustomPhoto(dayId, url);
-      if (push) push(dayId, url);
+      if (push) push(dayId, url, activeTripId);
     });
     return valid.length;
   }
 
   async function removeDayPhoto(dayId) {
     const day = state.days.find((d) => d.id === Number(dayId));
-    const hasCustom = Boolean(customPhotos[String(dayId)]);
+    const hasCustom = Boolean(customPhotos[photoStorageKey(dayId)]);
     const hasDefault = Boolean(day && day.photo);
     if (!hasCustom && !hasDefault) return;
     if (!confirm(`確定要刪除 Day ${dayId} 的封面照片嗎？`)) return;
     if (hasCustom) {
       await storeCustomPhoto(dayId, null);
       if (window.TripCloud && typeof window.TripCloud.pushPhoto === "function") {
-        window.TripCloud.pushPhoto(dayId, null);
+        window.TripCloud.pushPhoto(dayId, null, activeTripId);
       }
     }
     if (day && (day.photo || day.photoCaption)) {
@@ -1140,7 +1523,7 @@
 
   // Renumber day.id sequentially (1..N) and keep customPhotos paired with their day.
   function renumberDaysAndPhotos() {
-    const oldPhotos = { ...customPhotos };
+    const oldPhotos = getCustomPhotosForTrip(activeTripId);
     const nextPhotos = {};
     state.days.forEach((day, idx) => {
       const oldId = String(day.id);
@@ -1155,8 +1538,8 @@
     allKeys.forEach((k) => {
       const nextVal = nextPhotos[k] || null;
       if ((oldPhotos[k] || null) !== nextVal) {
-        storeCustomPhoto(k, nextVal);
-        if (push) push(k, nextVal);
+        storeCustomPhoto(k, nextVal, activeTripId);
+        if (push) push(k, nextVal, activeTripId);
       }
     });
   }
@@ -1410,7 +1793,7 @@
     const doneCount = day.stops.filter((s) => s.done).length;
     const photoSrc = getDayPhoto(day);
     const hasPhoto = Boolean(photoSrc);
-    const isCustomPhoto = !shareView.active && Boolean(customPhotos[String(day.id)]);
+    const isCustomPhoto = !shareView.active && Boolean(customPhotos[photoStorageKey(day.id)]);
     const isToday = day.id === getTodayTripDayId();
     // DAY + date repeat the day row above, so phones hide that part (.day-meta-when)
     const whenText = [`DAY ${day.id}`, day.date].filter(Boolean).map(escapeHtml).join(" · ");
@@ -5496,7 +5879,6 @@
 
   // One sheet edits three things: the trip title (hero), the logo text (top-left
   // brand) and a day's titles (banner title + the short one on the day tabs).
-  const DEFAULT_BRAND = "東京、八日間";
   let titleEditTarget = { kind: "trip" };
   let draftBrandIcon = "dot";
   let draftBrandHankoAuto = true;
@@ -6513,23 +6895,37 @@
     error: "同步發生錯誤"
   };
 
+  function renderTripThumbSvg(item) {
+    const visuals = window.TRIP_VISUALS;
+    if (visuals && !item.hideLandmark) {
+      const lm = visuals.getLandmark(item.landmark || "tokyo-tower");
+      if (lm) {
+        return `<svg class="landmark-svg trip-lib-thumb-svg" viewBox="0 0 140 172" aria-hidden="true">${lm.svg}</svg>`;
+      }
+    }
+    return `<svg class="trip-lib-thumb-svg is-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.6 13.6 8.5 15.5 10.4 10.4 15.5 8.5"/></svg>`;
+  }
+
   function renderCloudStatus() {
     const status = cloudInfo.status || "local";
     const text = CLOUD_STATUS_TEXT[status] || status;
     const btn = document.getElementById("cloudBtn");
     if (btn) {
       btn.dataset.status = status;
-      btn.setAttribute("aria-label", `雲端同步：${text}`);
-      btn.title = `雲端同步：${text}`;
+      btn.setAttribute("aria-label", `行程清單與雲端：${text}`);
+      btn.title = `行程清單與雲端：${text}`;
     }
 
     const footer = document.getElementById("footerSyncText");
     if (footer) {
+      const footerTitle = String((state && state.meta && (state.meta.brand || state.meta.title)) || DEFAULT_BRAND)
+        .replace(/[。.]$/, "")
+        .trim();
       footer.textContent = shareView.active
         ? "正在檢視唯讀分享行程 · 不會影響你的本機與雲端資料"
         : status === "synced" || status === "syncing" || status === "connecting" || status === "offline"
-          ? "東京八日旅程指南 · 已與 Firebase 雲端同步，本機也保留一份"
-          : "東京八日旅程指南 · 所有修改自動儲存於本機瀏覽器";
+          ? `${footerTitle} · 已與 Firebase 雲端同步，本機也保留一份`
+          : `${footerTitle} · 所有修改自動儲存於本機瀏覽器`;
     }
 
     const body = document.getElementById("cloudModalBody");
@@ -6539,19 +6935,84 @@
       ? new Date(cloudInfo.lastSyncedAt).toLocaleString("zh-TW", { hour12: false })
       : "";
 
+    const visuals = window.TRIP_VISUALS;
+    const sortedTrips = [...tripLibraryIndex].sort((a, b) => {
+      if (a.id === activeTripId) return -1;
+      if (b.id === activeTripId) return 1;
+      return (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0);
+    });
+    const canDelete = sortedTrips.length > 1;
+    const tripsHtml = sortedTrips
+      .map((item) => {
+        const isActive = item.id === activeTripId;
+        const cleanTitle = String(item.title || DEFAULT_BRAND).replace(/[。.]$/, "").trim();
+        const cityInfo = visuals && item.city ? visuals.getCity(item.city) : null;
+        const metaParts = [];
+        if (item.daysCount) metaParts.push(`${item.daysCount} 天`);
+        if (item.dateRange) metaParts.push(item.dateRange);
+        else if (cityInfo) metaParts.push(cityInfo.shortName);
+        return `
+          <div class="trip-lib-card${isActive ? " is-active" : ""}" data-trip-id="${escapeHtml(item.id)}">
+            <button type="button" class="trip-lib-main" data-trip-switch="${escapeHtml(item.id)}" aria-current="${isActive ? "true" : "false"}">
+              <span class="trip-lib-thumb">${renderTripThumbSvg(item)}</span>
+              <span class="trip-lib-info">
+                <span class="trip-lib-title-row">
+                  <span class="trip-lib-title">${escapeHtml(cleanTitle)}</span>
+                  ${isActive ? `<span class="trip-lib-badge">使用中</span>` : ""}
+                  ${item.cloudOnly ? `<span class="trip-lib-badge is-cloud">雲端</span>` : ""}
+                </span>
+                <span class="trip-lib-meta tabular">${escapeHtml(metaParts.join(" · ") || "日本行程")}</span>
+              </span>
+            </button>
+            ${
+              shareView.active
+                ? ""
+                : `<div class="trip-lib-actions">
+                    <button type="button" class="trip-lib-icon-btn" data-trip-duplicate="${escapeHtml(item.id)}" aria-label="複製行程「${escapeHtml(cleanTitle)}」" title="另存副本">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    </button>
+                    ${
+                      canDelete
+                        ? `<button type="button" class="trip-lib-icon-btn is-danger" data-trip-delete="${escapeHtml(item.id)}" aria-label="刪除行程「${escapeHtml(cleanTitle)}」" title="刪除行程">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+                          </button>`
+                        : ""
+                    }
+                  </div>`
+            }
+          </div>`;
+      })
+      .join("");
+
+    const tripLibrarySection = `
+      <section class="cloud-trips-section" aria-label="我的行程清單">
+        <div class="cloud-trips-head">
+          <span class="cloud-section-label">我的行程（${sortedTrips.length}）</span>
+          ${
+            shareView.active
+              ? ""
+              : `<button type="button" class="btn btn-primary btn-sm" id="cloudNewTripBtn">＋ 建立新行程</button>`
+          }
+        </div>
+        <div class="trip-lib-list" id="tripLibraryList">
+          ${tripsHtml}
+        </div>
+      </section>
+    `;
+
     let detail = "";
     if (status === "disabled" || status === "local") {
-      detail = `<p class="cloud-note">要在手機與電腦之間同步，請先在 <code>firebase-config.js</code> 填入 Firebase 專案設定（步驟見 README）。在那之前，所有資料只存在這台裝置。</p>`;
+      detail = `<p class="cloud-note">要在手機與電腦之間同步，請先在 <code>firebase-config.js</code> 填入 Firebase 專案設定（步驟見 README）。在那之前，清單裡的所有行程都安全儲存在這台裝置。</p>`;
     } else if (status === "unavailable") {
       detail = `<p class="cloud-note">${escapeHtml(cloudInfo.message || "雲端模組無法載入，可能是目前離線。")}修改會先存在本機，恢復連線後重新開啟即可同步。</p>`;
     } else if (status === "signed-out") {
-      detail = `<p class="cloud-note">用 Google 帳號登入後，行程、勾選進度、預算、清單與記帳都會同步到你的 Firebase，換手機或電腦也看得到。</p>`;
+      detail = `<p class="cloud-note">用 Google 帳號登入後，清單裡的所有行程、勾選進度、預算與記帳都會同步到你的 Firebase，換手機或電腦也能切換使用。</p>`;
     } else if (status === "connecting") {
       detail = `<p class="cloud-note">已登入，正在向雲端確認最新的資料，通常幾秒內就會變成「已同步」。這段期間照常使用沒關係，修改會先存在這台裝置。</p>`;
     } else if (status === "syncing") {
       detail = `<p class="cloud-note">剛才的修改已存在這台裝置，正在上傳到雲端。</p>`;
     } else if (status === "synced") {
-      detail = `<p class="cloud-note">這台裝置和雲端是同一份資料。在其他手機或電腦用同一個 Google 帳號登入，就會看到一樣的行程與記帳，任一邊修改都會自動更新到另一邊。</p>`;
+      detail = `<p class="cloud-note">清單裡的行程與雲端已同步。在其他手機或電腦用同一個 Google 帳號登入，都能看到並切換所有已儲存的旅程。</p>`;
     } else if (status === "offline") {
       detail = `<p class="cloud-note">目前沒有網路。修改會先存在這台裝置，恢復連線後自動上傳。</p>`;
     } else if (status === "stalled") {
@@ -6563,23 +7024,27 @@
     }
 
     body.innerHTML = `
-      <div class="cloud-status-line">
-        <span class="cloud-dot" data-status="${escapeHtml(status)}"></span>
-        <span class="cloud-status-text">${escapeHtml(text)}</span>
-        ${lastSync && user ? `<span class="cloud-last tabular">上次和雲端同步：${escapeHtml(lastSync)}</span>` : ""}
-      </div>
-      ${
-        user
-          ? `<div class="cloud-account">
-              ${user.photoURL ? `<img class="cloud-avatar" src="${escapeHtml(user.photoURL)}" alt="" referrerpolicy="no-referrer" />` : `<span class="cloud-avatar is-fallback">${escapeHtml((user.displayName || user.email || "?").slice(0, 1))}</span>`}
-              <div class="cloud-account-text">
-                <span class="cloud-account-name">${escapeHtml(user.displayName || "Google 帳號")}</span>
-                <span class="cloud-account-email">${escapeHtml(user.email || "")}</span>
-              </div>
-            </div>`
-          : ""
-      }
-      ${detail}
+      ${tripLibrarySection}
+      <section class="cloud-sync-section" aria-label="雲端同步狀態">
+        <span class="cloud-section-label">雲端同步</span>
+        <div class="cloud-status-line">
+          <span class="cloud-dot" data-status="${escapeHtml(status)}"></span>
+          <span class="cloud-status-text">${escapeHtml(text)}</span>
+          ${lastSync && user ? `<span class="cloud-last tabular">上次和雲端同步：${escapeHtml(lastSync)}</span>` : ""}
+        </div>
+        ${
+          user
+            ? `<div class="cloud-account">
+                ${user.photoURL ? `<img class="cloud-avatar" src="${escapeHtml(user.photoURL)}" alt="" referrerpolicy="no-referrer" />` : `<span class="cloud-avatar is-fallback">${escapeHtml((user.displayName || user.email || "?").slice(0, 1))}</span>`}
+                <div class="cloud-account-text">
+                  <span class="cloud-account-name">${escapeHtml(user.displayName || "Google 帳號")}</span>
+                  <span class="cloud-account-email">${escapeHtml(user.email || "")}</span>
+                </div>
+              </div>`
+            : ""
+        }
+        ${detail}
+      </section>
     `;
 
     const signInBtn = document.getElementById("cloudSignInBtn");
@@ -8110,14 +8575,57 @@
     openModal("dayModal");
   }
 
-  function openBlankTripModal() {
-    const citySelect = document.getElementById("blankTripCity");
+  let draftBlankCityId = "tokyo";
+
+  function renderBlankCityGrid() {
+    const grid = document.getElementById("blankTripCityGrid");
+    if (!grid) return;
+    const visuals = window.TRIP_VISUALS;
+    const cities = visuals && Array.isArray(visuals.CITIES) ? visuals.CITIES : [];
+    const cityCards = cities
+      .map((city) => {
+        const lm = visuals ? visuals.getLandmark(city.defaultLandmark) : null;
+        const isActive = draftBlankCityId === city.id;
+        return `
+          <button type="button" class="blank-city-option${isActive ? " is-active" : ""}" role="radio" aria-checked="${isActive ? "true" : "false"}" data-blank-city="${escapeHtml(city.id)}">
+            <span class="blank-city-thumb">
+              ${lm ? `<svg class="landmark-svg blank-city-svg" viewBox="0 0 140 172" aria-hidden="true">${lm.svg}</svg>` : ""}
+            </span>
+            <span class="blank-city-name">${escapeHtml(city.shortName)}</span>
+          </button>`;
+      })
+      .join("");
+    const isCustom = draftBlankCityId === "custom";
+    const customCard = `
+      <button type="button" class="blank-city-option is-custom${isCustom ? " is-active" : ""}" role="radio" aria-checked="${isCustom ? "true" : "false"}" data-blank-city="custom">
+        <span class="blank-city-thumb">
+          <svg class="blank-city-svg is-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.6 13.6 8.5 15.5 10.4 10.4 15.5 8.5"/></svg>
+        </span>
+        <span class="blank-city-name">其他</span>
+      </button>`;
+    grid.innerHTML = cityCards + customCard;
+  }
+
+  function syncBlankTitlePlaceholder() {
     const titleInput = document.getElementById("blankTripTitle");
+    if (!titleInput) return;
+    if (draftBlankCityId === "custom") {
+      titleInput.placeholder = "例如：日本自駕五日行。";
+      return;
+    }
+    const visuals = window.TRIP_VISUALS;
+    const city = visuals ? visuals.getCity(draftBlankCityId) : null;
+    titleInput.placeholder = city ? `例如：${city.shortName}五日行。` : "例如：日本五日行。";
+  }
+
+  function openBlankTripModal() {
     const activeCity = getActiveCityInfo();
-    if (citySelect) citySelect.value = activeCity.id || "tokyo";
+    draftBlankCityId = activeCity.id || "tokyo";
+    renderBlankCityGrid();
+    const titleInput = document.getElementById("blankTripTitle");
     if (titleInput) {
       titleInput.value = "";
-      titleInput.placeholder = `例如：${activeCity.shortName}五日行。`;
+      syncBlankTitlePlaceholder();
     }
     const firstIso = state.days[0] ? dayIsoDate(state.days[0]) : "";
     document.getElementById("blankTripStart").value = firstIso || todayIso();
@@ -10148,16 +10656,48 @@
       }
     });
 
+    const cloudModalBody = document.getElementById("cloudModalBody");
+    if (cloudModalBody) {
+      cloudModalBody.addEventListener("click", (e) => {
+        if (shareView.active) return;
+        const newBtn = e.target.closest("#cloudNewTripBtn");
+        if (newBtn) {
+          closeModal("cloudModal");
+          openBlankTripModal();
+          return;
+        }
+        const dupBtn = e.target.closest("[data-trip-duplicate]");
+        if (dupBtn) {
+          e.stopPropagation();
+          duplicateTrip(dupBtn.dataset.tripDuplicate);
+          return;
+        }
+        const delBtn = e.target.closest("[data-trip-delete]");
+        if (delBtn) {
+          e.stopPropagation();
+          deleteTrip(delBtn.dataset.tripDelete);
+          return;
+        }
+        const switchBtn = e.target.closest("[data-trip-switch]");
+        if (switchBtn) {
+          switchToTrip(switchBtn.dataset.tripSwitch);
+        }
+      });
+    }
+
     // Export / Import / Reset
     document.getElementById("exportJsonBtn").addEventListener("click", () => {
       // Day photos live outside the state; carry them in the backup file too.
-      const photos = { ...customPhotos };
+      const photos = getCustomPhotosForTrip(activeTripId);
       const backup = Object.keys(photos).length ? { ...state, customPhotos: photos } : state;
       const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "tokyo-8-days-backup.json";
+      const safeName = String((state.meta && state.meta.brand) || activeTripId || "trip-backup")
+        .replace(/[\\/:*?"<>|。.\s]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "trip-backup";
+      a.download = `${safeName}-backup.json`;
       a.click();
       URL.revokeObjectURL(url);
       showToast("已匯出旅程備份檔");
@@ -10205,6 +10745,7 @@
       "cloud-overwritten": "雲端被這台裝置覆蓋前的雲端資料",
       "replaced-by-shared-copy": "另存分享行程前",
       "before-blank": "建立空白行程前",
+      "before-delete-trip": "刪除行程前",
       "before-reset": "重設為預設行程前",
       "before-restore": "上次還原備份前"
     };
@@ -10296,15 +10837,18 @@
       openBlankTripModal();
     });
 
-    const blankTripCitySelect = document.getElementById("blankTripCity");
-    if (blankTripCitySelect) {
-      blankTripCitySelect.addEventListener("change", () => {
-        const visuals = window.TRIP_VISUALS;
-        const city = visuals ? visuals.getCity(blankTripCitySelect.value) : null;
-        const titleInput = document.getElementById("blankTripTitle");
-        if (titleInput && city) {
-          titleInput.placeholder = `例如：${city.shortName}五日行。`;
-        }
+    const blankCityGrid = document.getElementById("blankTripCityGrid");
+    if (blankCityGrid) {
+      blankCityGrid.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-blank-city]");
+        if (!btn) return;
+        draftBlankCityId = btn.dataset.blankCity || "tokyo";
+        blankCityGrid.querySelectorAll("[data-blank-city]").forEach((el) => {
+          const active = el.dataset.blankCity === draftBlankCityId;
+          el.classList.toggle("is-active", active);
+          el.setAttribute("aria-checked", active ? "true" : "false");
+        });
+        syncBlankTitlePlaceholder();
       });
     }
 
@@ -10313,51 +10857,19 @@
       const title = document.getElementById("blankTripTitle").value.trim();
       const startIso = document.getElementById("blankTripStart").value;
       const count = Math.min(30, Math.max(1, Number(document.getElementById("blankTripDays").value) || 1));
-      const cityId = (blankTripCitySelect && blankTripCitySelect.value) || "tokyo";
-      const visuals = window.TRIP_VISUALS;
-      const cityInfo = visuals ? visuals.getCity(cityId) : null;
       if (!title || !startIso) return;
 
-      writeLocalBackup("before-blank");
-      refreshRestoreBtn();
-
-      const days = Array.from({ length: count }, (_, i) => {
-        const iso = shiftIsoDate(startIso, i);
-        return {
-          id: i + 1,
-          date: formatIsoToDayLabel(iso),
-          shortTitle: `Day ${i + 1}`,
-          title: `第 ${i + 1} 天`,
-          area: "",
-          summary: "",
-          highlights: {},
-          photo: "",
-          stops: []
-        };
+      const isCustom = draftBlankCityId === "custom";
+      const visuals = window.TRIP_VISUALS;
+      const cityInfo = !isCustom && visuals ? visuals.getCity(draftBlankCityId) : null;
+      createNewTrip({
+        title,
+        startIso,
+        count,
+        cityId: cityInfo ? cityInfo.id : "tokyo",
+        landmarkId: cityInfo ? cityInfo.defaultLandmark : "tokyo-tower",
+        hideLandmark: isCustom
       });
-
-      state.days = days;
-      state.meta.title = title;
-      state.meta.brand = title.replace(/[。.]$/, "").slice(0, 16) || DEFAULT_BRAND;
-      state.meta.city = cityInfo ? cityInfo.id : "tokyo";
-      state.meta.landmark = cityInfo ? cityInfo.defaultLandmark : "tokyo-tower";
-      state.meta.hideLandmark = false;
-      state.meta.subtitle = "";
-      state.meta.travelers = "";
-      state.meta.hideDateRange = false;
-      state.meta.countdownDate = startIso;
-      state.meta.hideCountdown = false;
-      state.meta.flight = { outbound: "", inbound: "", note: "" };
-      state.meta.hotels = [];
-      state.meta.hotelDeparturesAdded = true;
-      syncDateRangeFromDays(Number(startIso.slice(0, 4)));
-      restoreBackupPhotos({});
-      activeDayId = 1;
-      saveState();
-      closeModal("blankTripModal");
-      renderAll();
-      navigateTo("itinerary", { force: true, freshScroll: true });
-      showToast(`已建立${cityInfo ? `「${cityInfo.shortName}」` : ""}${count} 日空白行程`);
     });
 
     document.getElementById("resetDataBtn").addEventListener("click", () => {
@@ -10395,15 +10907,41 @@
     getState() {
       return state;
     },
-    getCustomPhotos() {
-      return { ...customPhotos };
+    getActiveTripId() {
+      return activeTripId;
+    },
+    getTripSummary(id = activeTripId) {
+      const targetState = id === activeTripId ? state : readTripState(id) || state;
+      return makeTripSummary(id, targetState);
+    },
+    getLocalTripsForUpload() {
+      return tripLibraryIndex
+        .filter((item) => item && item.id)
+        .map((item) => {
+          const tripState = item.id === activeTripId ? state : readTripState(item.id);
+          if (!tripState) return null;
+          return {
+            id: item.id,
+            stateJson: JSON.stringify(tripState),
+            summary: makeTripSummary(item.id, tripState, { updatedAt: item.updatedAt })
+          };
+        })
+        .filter(Boolean);
+    },
+    applyRemoteTripList(entries) {
+      mergeRemoteTripList(entries);
+    },
+    getCustomPhotos(tripId = activeTripId) {
+      return getCustomPhotosForTrip(tripId);
     },
     // A day photo added, changed or removed on another device.
-    applyRemotePhoto(dayId, dataUrl) {
-      const key = String(dayId);
+    applyRemotePhoto(dayId, dataUrl, tripId = DEFAULT_TRIP_ID) {
+      const key = photoStorageKey(dayId, tripId);
       if ((customPhotos[key] || null) === (dataUrl || null)) return;
-      storeCustomPhoto(key, dataUrl || null);
-      if (String(activeDayId) === key) renderDayBanner();
+      storeCustomPhoto(dayId, dataUrl || null, tripId);
+      if (tripId === activeTripId && String(activeDayId) === String(dayId)) {
+        renderDayBanner();
+      }
     },
     isShareView() {
       return shareView.active;
