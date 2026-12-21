@@ -11704,35 +11704,35 @@ body.is-share-view .day-banner-photo {
   padding: 0;
 }
 
+/* 字／圖 toggle: same pill as the ledger's currency switch (.lt-currency-btn) */
 .chk-tag-mode-btn {
   flex-shrink: 0;
-  width: 34px;
-  height: 34px;
-  border-radius: var(--radius-pill);
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
   border: 1px solid var(--btn-edge);
+  border-radius: var(--radius-pill);
   background: var(--btn-face);
   box-shadow: var(--btn-shadow);
   color: var(--text-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: transform 0.14s, background-color 0.16s, color 0.16s, border-color 0.16s;
+  transition: transform 0.14s, box-shadow 0.2s;
+}
+
+.chk-tag-mode-btn svg {
+  opacity: 0.6;
 }
 
 .chk-tag-mode-btn:active {
   transform: translateY(1px);
   box-shadow: var(--btn-shadow-pressed);
 }
-
-.chk-tag-mode-btn.is-text-mode {
-  border-color: var(--text-primary);
-  color: var(--text-primary);
-}
-
 
 /* Ledger toolbar alignment & member filter: minimalist friends icon matching search height */
 .ledger-toolbar {
