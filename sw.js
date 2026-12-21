@@ -2,7 +2,7 @@
    Tokyo 8 Days — Service Worker (network-first code, offline fallback)
    ========================================================================== */
 
-const CACHE_NAME = "tokyo-8-days-v127";
+const CACHE_NAME = "tokyo-8-days-v128";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -17,7 +17,11 @@ const CORE_ASSETS = [
   "./assets/icon-512.png",
   "./assets/tokyo-hero.jpg",
   "./assets/tokyo-shrine.jpg",
-  "./assets/tokyo-fuji.jpg"
+  "./assets/tokyo-fuji.jpg",
+  "./assets/airlines/ci.png",
+  "./assets/airlines/br.png",
+  "./assets/airlines/jx.png",
+  "./assets/airlines/it.png"
 ];
 
 self.addEventListener("install", (event) => {

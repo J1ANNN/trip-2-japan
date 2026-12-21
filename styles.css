@@ -12445,3 +12445,391 @@ body.is-share-view .day-banner-photo {
   font-size: 12.5px;
   color: var(--text-tertiary);
 }
+
+/* ==========================================================================
+   航班資訊 → boarding passes (swipe between 去程 / 回程)
+   ========================================================================== */
+
+/* Grid / flex children default to min-width:auto, which lets the swipe track's
+   full scroll width stretch the card past the screen: pin them to the column. */
+#flightCard,
+.bp-wrap,
+.bp-track,
+.bp {
+  min-width: 0;
+}
+
+.bp-wrap {
+  margin: 2px 0 0;
+  width: 100%;
+}
+
+.bp-track {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.bp-track::-webkit-scrollbar {
+  display: none;
+}
+
+.bp {
+  --bp-bg: var(--bg-page);
+  --bp-cut: var(--bg-elevated); /* the card behind the ticket, for the notches */
+  position: relative;
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 16px;
+  background: var(--bp-bg);
+}
+
+.bp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bp-airline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--al, var(--text-secondary));
+  min-width: 0;
+}
+
+.bp-mark {
+  flex-shrink: 0;
+}
+
+.bp-airline-name {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  min-width: 0;
+}
+
+.bp-airline-en {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+
+.bp-airline-zh {
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--text-tertiary);
+}
+
+.bp-term {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+}
+
+.bp-term-value {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.bp-label {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.bp-route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.bp-end {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bp-end.is-to {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.bp-city {
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.bp-code {
+  font-family: var(--font-sans);
+  font-size: clamp(30px, 10.5vw, 46px);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
+}
+
+.bp-when {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.bp-plane {
+  color: var(--text-primary);
+  margin-top: 6px;
+}
+
+.bp-raw {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+/* Perforated tear line with half-moon notches cut into both edges */
+.bp-tear {
+  position: relative;
+  height: 0;
+  margin: 0 -18px;
+  border-top: 1.5px dashed var(--border-strong);
+}
+
+.bp-tear::before,
+.bp-tear::after {
+  content: "";
+  position: absolute;
+  top: -9px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--bp-cut);
+  border: 1px solid var(--border-hairline);
+}
+
+.bp-tear::before {
+  left: -9px;
+  clip-path: inset(0 0 0 50%);
+}
+
+.bp-tear::after {
+  right: -9px;
+  clip-path: inset(0 50% 0 0);
+}
+
+.bp-grid {
+  display: grid;
+  /* FLIGHT | DATE take what they need; ZONE sits right in the free space; SEAT last */
+  grid-template-columns: max-content max-content minmax(0, 1fr) max-content;
+  gap: 4px 16px;
+  margin: 0;
+}
+
+.bp-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.bp-grid > div:nth-child(3),
+.bp-grid > div:nth-child(4) {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.bp-grid dd {
+  margin: 0;
+}
+
+.bp-value {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.bp-na {
+  color: var(--text-tertiary);
+  font-weight: 500;
+}
+
+/* Zone / seat: tap to type */
+.bp-edit {
+  padding: 0 0 1px;
+  border-bottom: 1px dashed var(--border-strong);
+  border-radius: 0;
+  line-height: 1.2;
+}
+
+@media (hover: hover) {
+  .bp-edit:hover {
+    border-bottom-color: var(--text-primary);
+  }
+}
+
+.bp-empty {
+  margin: 0;
+}
+
+/* 去程 / 回程 switch under the passes */
+.bp-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.bp-dot {
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hairline);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-tertiary);
+  transition: background-color 0.2s var(--ease-apple), color 0.2s var(--ease-apple);
+}
+
+.bp-dot.is-active {
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+  color: var(--bg-page);
+}
+
+/* Edit form: airline / zone / seat per leg */
+.bp-fields {
+  display: grid;
+  grid-template-columns: 1fr 72px 72px;
+  gap: 6px;
+}
+
+.bp-fields-hint {
+  margin: -4px 0 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 768px) {
+  .bp-grid {
+    column-gap: 12px;
+  }
+
+  .bp-value {
+    font-size: 15.5px;
+  }
+}
+
+@media (max-width: 380px) {
+  .bp {
+    padding: 14px 14px 16px;
+  }
+
+  .bp-tear {
+    margin: 0 -14px;
+  }
+
+  .bp-value {
+    font-size: 14.5px;
+  }
+}
+
+/* Very narrow phones (< 360px): FLIGHT · DATE, then ZONE · SEAT */
+@media (max-width: 359px) {
+  .bp-grid {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    row-gap: 10px;
+  }
+
+  .bp-grid > div:nth-child(2) {
+    align-items: flex-end;
+    text-align: right;
+  }
+
+  .bp-grid > div:nth-child(3) {
+    align-items: flex-start;
+    text-align: left;
+  }
+}
+
+/* Real airline logos on the boarding pass */
+.bp-logo-plate {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.bp-logo {
+  display: block;
+  height: 26px;
+  width: auto;
+  max-width: 150px;
+  object-fit: contain;
+  -webkit-user-drag: none;
+}
+
+.bp-airline.is-ci .bp-logo {
+  height: 30px; /* two-line mark (中華航空 over CHINA AIRLINES) */
+}
+
+.bp-airline.is-it .bp-logo {
+  height: 32px;
+}
+
+.bp-airline.is-it .bp-airline-en {
+  color: var(--text-primary);
+  letter-spacing: 0.08em;
+}
+
+/* Dark mode: navy / grey wordmarks need a light plate to stay readable */
+[data-theme="dark"] .bp-airline.has-logo:not(.is-it) .bp-logo-plate {
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: #fbf8f2;
+}
+
+@media (max-width: 380px) {
+  .bp-logo {
+    height: 22px;
+    max-width: 120px;
+  }
+
+  .bp-airline.is-ci .bp-logo {
+    height: 26px;
+  }
+}
+
