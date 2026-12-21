@@ -408,6 +408,31 @@
 
   // Shared by local load, JSON import and Firebase sync so every source of
   // state goes through the same migrations.
+  // 實用資訊 cards: older saves have none (the page used to be fixed HTML).
+  function ensureEssentials(parsed) {
+    const str = (v, max) => String(v ?? "").slice(0, max);
+    if (!Array.isArray(parsed.essentials)) {
+      parsed.essentials = JSON.parse(JSON.stringify(window.DEFAULT_TRIP_DATA.essentials || []));
+    }
+    parsed.essentials = parsed.essentials
+      .filter((c) => c && typeof c === "object" && c.id)
+      .map((c) => ({
+        id: str(c.id, 60),
+        title: str(c.title, 30),
+        short: str(c.short || c.title, 8),
+        tag: str(c.tag, 24),
+        ...(c.kind === "phrases" ? { kind: "phrases" } : {}),
+        dials: (Array.isArray(c.dials) ? c.dials : [])
+          .filter((d) => d && typeof d === "object")
+          .map((d) => ({ label: str(d.label, 20), number: str(d.number, 24), urgent: Boolean(d.urgent) })),
+        rows: (Array.isArray(c.rows) ? c.rows : [])
+          .filter((r) => r && typeof r === "object")
+          .map((r) => ({ k: str(r.k, 30), v: str(r.v, 300) }))
+      }));
+    if (!Array.isArray(parsed.phrases)) parsed.phrases = JSON.parse(JSON.stringify(window.DEFAULT_TRIP_DATA.phrases || []));
+    return parsed;
+  }
+
   function normalizeState(parsed) {
     if (!parsed || !parsed.meta || !Array.isArray(parsed.days)) return null;
     if (parsed.meta.title === "東京八日。") {
@@ -426,6 +451,7 @@
     migrateVerifiedTripDetails(parsed);
     migrateHotelDepartures(parsed);
     ensureLedger(parsed);
+    ensureEssentials(parsed);
     ensureHotels(parsed);
     migrateHaostayStops(parsed);
     return hydrateCoordinates(parsed);
@@ -695,6 +721,7 @@
       expenses: [],
       checklist: [],
       phrases: JSON.parse(JSON.stringify((window.DEFAULT_TRIP_DATA && window.DEFAULT_TRIP_DATA.phrases) || [])),
+      essentials: JSON.parse(JSON.stringify((window.DEFAULT_TRIP_DATA && window.DEFAULT_TRIP_DATA.essentials) || [])),
       ledger: {
         members: [{ id: "m1", name: "我" }],
         entries: []
@@ -8058,10 +8085,209 @@
       .join("");
   }
 
+  // ---------- Rendering: 實用資訊 (long-press any card to edit it) ----------
+
+  let essFilter = "all";
+
+  function telHref(number) {
+    return `tel:${String(number).replace(/[^\d+]/g, "")}`;
+  }
+
+  function renderEssCard(raw, hidden) {
+    const card = { ...raw, dials: raw.dials || [], rows: raw.rows || [] };
+    const id = escapeHtml(card.id);
+    const tag = card.tag ? `<span class="ess-card-tag">${escapeHtml(card.tag)}</span>` : "";
+    const dials = card.dials.length
+      ? `<div class="ess-quick-dials tabular">${card.dials
+          .map(
+            (d, i) => `<a class="ess-dial-chip${d.urgent ? " is-urgent" : ""}" href="${escapeHtml(telHref(d.number))}" data-ess-part="dials" data-ess-idx="${i}"><span class="ess-dial-k">${escapeHtml(d.label)}</span><span class="ess-dial-v">${escapeHtml(d.number)}</span></a>`
+          )
+          .join("")}</div>`
+      : "";
+    const rows = card.rows.length
+      ? `<dl class="ess-kv-list tabular">${card.rows
+          .map(
+            (r, i) => `<div class="ess-kv" data-ess-part="rows" data-ess-idx="${i}"><dt>${escapeHtml(r.k)}</dt><dd>${escapeHtml(r.v)}</dd></div>`
+          )
+          .join("")}</dl>`
+      : "";
+    const phrases = card.kind === "phrases" ? `<div id="phraseList" class="essential-list ess-phrase-list"></div>` : "";
+    const empty = !dials && !rows && !phrases ? `<p class="ess-card-empty">長按這裡加入內容</p>` : "";
+    return `
+      <article class="essential-card ess-compact-card" id="${id}" data-ess-id="${id}"${hidden ? " hidden" : ""}>
+        <header class="ess-card-head" data-ess-part="head">
+          <span class="card-title">${escapeHtml(card.title)}</span>
+          ${tag}
+        </header>
+        ${dials}${rows}${phrases}${empty}
+      </article>`;
+  }
+
+  function renderEssentials() {
+    const grid = document.getElementById("essentialsGrid");
+    const index = document.getElementById("essIndex");
+    if (!grid || !index) return;
+    const cards = state.essentials || [];
+    if (essFilter !== "all" && !cards.some((c) => c.id === essFilter)) essFilter = "all";
+    const tab = (value, label) => {
+      const on = essFilter === value;
+      return `<button class="ess-index-link${on ? " is-active" : ""}" type="button" role="tab" aria-selected="${on}" data-ess-filter="${escapeHtml(value)}">${escapeHtml(label)}</button>`;
+    };
+    index.innerHTML = tab("all", "全部") + cards.map((c) => tab(c.id, c.short || c.title)).join("");
+    const isSingle = essFilter !== "all";
+    grid.classList.toggle("is-single", isSingle);
+    grid.innerHTML =
+      cards.map((c) => renderEssCard(c, isSingle && c.id !== essFilter)).join("") +
+      (shareView.active || isSingle
+        ? ""
+        : `<button type="button" class="ess-add-card" data-action="ess-add-card">＋ 新增區塊</button>`);
+  }
+
+  // ---------- 實用資訊 editor ----------
+
+  let essDraft = null; // working copy while the sheet is open; saved only on 儲存
+
+  function essDraftFrom(card) {
+    return {
+      id: card.id,
+      isNew: false,
+      kind: card.kind,
+      title: card.title,
+      tag: card.tag,
+      short: card.short,
+      dials: (card.dials || []).map((d) => ({ ...d })),
+      rows: (card.rows || []).map((r) => ({ ...r })),
+      phrases: card.kind === "phrases" ? state.phrases.map((p) => ({ ...p })) : []
+    };
+  }
+
+  const ESS_FIELDS = {
+    dials: [
+      { f: "label", ph: "名稱（例如 警察）", max: 20 },
+      { f: "number", ph: "電話號碼", max: 24, type: "tel" }
+    ],
+    rows: [
+      { f: "k", ph: "小標（例如 1/6 進市區）", max: 30 },
+      { f: "v", ph: "內容", max: 300, area: true }
+    ],
+    phrases: [
+      { f: "jp", ph: "日文", max: 60 },
+      { f: "romaji", ph: "拼音", max: 80 },
+      { f: "zh", ph: "中文意思", max: 60 }
+    ]
+  };
+
+  function renderEssEditorLists() {
+    const form = document.getElementById("essEditForm");
+    form.querySelector('[data-ess-section="phrases"]').hidden = essDraft.kind !== "phrases";
+    form.querySelector('[data-ess-section="dials"]').hidden = essDraft.kind === "phrases";
+    form.querySelector('[data-ess-section="rows"]').hidden = essDraft.kind === "phrases";
+    Object.keys(ESS_FIELDS).forEach((list) => {
+      const items = essDraft[list];
+      const el = form.querySelector(`[data-ess-list="${list}"]`);
+      el.innerHTML = items.length
+        ? items
+            .map((item, i) => {
+              const inputs = ESS_FIELDS[list]
+                .map(({ f, ph, max, type, area }) =>
+                  area
+                    ? `<textarea class="input-field" rows="2" maxlength="${max}" placeholder="${ph}" data-list="${list}" data-idx="${i}" data-field="${f}">${escapeHtml(item[f] || "")}</textarea>`
+                    : `<input class="input-field" type="${type || "text"}" maxlength="${max}" placeholder="${ph}" data-list="${list}" data-idx="${i}" data-field="${f}" value="${escapeHtml(item[f] || "")}" />`
+                )
+                .join("");
+              const urgent =
+                list === "dials"
+                  ? `<label class="ess-edit-urgent"><input type="checkbox" data-list="dials" data-idx="${i}" data-field="urgent"${item.urgent ? " checked" : ""} /> 紅色緊急</label>`
+                  : "";
+              return `
+                <div class="ess-edit-item" data-item="${list}-${i}">
+                  <div class="ess-edit-fields">${inputs}${urgent}</div>
+                  <div class="ess-edit-tools">
+                    <button type="button" class="icon-btn" data-ess-move="-1" data-list="${list}" data-idx="${i}" aria-label="上移"${i === 0 ? " disabled" : ""}>↑</button>
+                    <button type="button" class="icon-btn" data-ess-move="1" data-list="${list}" data-idx="${i}" aria-label="下移"${i === items.length - 1 ? " disabled" : ""}>↓</button>
+                    <button type="button" class="icon-btn ess-edit-del" data-ess-del data-list="${list}" data-idx="${i}" aria-label="刪除這一項">×</button>
+                  </div>
+                </div>`;
+            })
+            .join("")
+        : `<p class="ess-edit-empty">還沒有${list === "dials" ? "電話" : list === "rows" ? "內容" : "句子"}</p>`;
+    });
+  }
+
+  function fillEssEditor() {
+    document.getElementById("essEditTitle").textContent = essDraft.isNew ? "新增區塊" : "編輯區塊";
+    document.getElementById("essEditCardTitle").value = essDraft.title;
+    document.getElementById("essEditTag").value = essDraft.tag;
+    document.getElementById("essEditShort").value = essDraft.short;
+    const hasDefault = (window.DEFAULT_TRIP_DATA.essentials || []).some((c) => c.id === essDraft.id);
+    document.getElementById("essEditRestore").hidden = essDraft.isNew || !hasDefault;
+    document.getElementById("essEditDelete").hidden = essDraft.isNew;
+    renderEssEditorLists();
+  }
+
+  // focus: { part: "rows" | "dials" | "phrases" | "head", idx }
+  function openEssEditor(cardId, focus = null) {
+    const card = (state.essentials || []).find((c) => c.id === cardId);
+    if (!card) return;
+    essDraft = essDraftFrom(card);
+    fillEssEditor();
+    openModal("essEditModal");
+    const part = focus && focus.part === "phrases" ? "phrases" : focus && focus.part;
+    if (part && part !== "head" && Number.isInteger(focus.idx)) {
+      const target = document.querySelector(`#essEditForm [data-item="${part}-${focus.idx}"]`);
+      if (target) {
+        target.classList.add("is-focus");
+        setTimeout(() => target.scrollIntoView({ block: "center", behavior: "smooth" }), 220);
+      }
+    }
+  }
+
+  function openNewEssCard() {
+    essDraft = { id: makeId("ess"), isNew: true, title: "", tag: "", short: "", dials: [], rows: [{ k: "", v: "" }], phrases: [] };
+    fillEssEditor();
+    openModal("essEditModal");
+    setTimeout(() => document.getElementById("essEditCardTitle").focus(), 260);
+  }
+
+  function saveEssEditor() {
+    const title = document.getElementById("essEditCardTitle").value.trim();
+    if (!title) {
+      document.getElementById("essEditCardTitle").focus();
+      showToast("請輸入標題");
+      return;
+    }
+    const card = {
+      id: essDraft.id,
+      title,
+      tag: document.getElementById("essEditTag").value.trim(),
+      short: document.getElementById("essEditShort").value.trim() || title.slice(0, 8),
+      ...(essDraft.kind === "phrases" ? { kind: "phrases" } : {}),
+      dials: essDraft.dials
+        .map((d) => ({ label: d.label.trim(), number: d.number.trim(), urgent: Boolean(d.urgent) }))
+        .filter((d) => d.number),
+      rows: essDraft.rows.map((r) => ({ k: r.k.trim(), v: r.v.trim() })).filter((r) => r.k || r.v)
+    };
+    if (essDraft.kind === "phrases") {
+      state.phrases = essDraft.phrases
+        .map((p) => ({ jp: (p.jp || "").trim(), romaji: (p.romaji || "").trim(), zh: (p.zh || "").trim() }))
+        .filter((p) => p.jp);
+    }
+    const idx = state.essentials.findIndex((c) => c.id === card.id);
+    if (idx >= 0) state.essentials[idx] = card;
+    else state.essentials.push(card);
+    saveState();
+    closeModal("essEditModal");
+    renderEssentials();
+    renderPhrases();
+    showToast(essDraft.isNew ? "已新增區塊" : "已更新");
+    essDraft = null;
+  }
+
   // ---------- Rendering: Phrases ----------
 
   function renderPhrases() {
     const container = document.getElementById("phraseList");
+    if (!container) return;
     container.innerHTML = state.phrases
       .map(
         (p, idx) => `
@@ -8334,6 +8560,7 @@
     renderLedger();
     syncConverterFromJpy();
     renderChecklist();
+    renderEssentials();
     renderPhrases();
     renderCloudStatus();
   }
@@ -8355,6 +8582,7 @@
     "countdownModal",
     "landmarkModal",
     "stayActionModal",
+    "essEditModal",
     "cloudModal"
   ]);
 
@@ -8946,35 +9174,93 @@
     });
 
     // 實用資訊 category filter (all cards open & scannable)
+    // 實用資訊: category tabs, long-press any card (or a line inside it) to edit
     const essGrid = document.getElementById("essentialsGrid");
-    const essIndex = document.querySelector(".ess-index");
-    let activeEssFilter = "all";
-    const applyEssFilter = (filterId) => {
-      if (!essGrid || !essIndex) return;
-      activeEssFilter = filterId || "all";
-      const isSingle = activeEssFilter !== "all";
-      essGrid.classList.toggle("is-single", isSingle);
-      essIndex.querySelectorAll("[data-ess-filter]").forEach((btn) => {
-        const active = btn.dataset.essFilter === activeEssFilter;
-        btn.classList.toggle("is-active", active);
-        btn.setAttribute("aria-selected", String(active));
-      });
-      essGrid.querySelectorAll(".essential-card").forEach((card) => {
-        card.hidden = isSingle && card.id !== activeEssFilter;
-      });
+    document.getElementById("essIndex").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-ess-filter]");
+      if (!btn) return;
+      const next = btn.dataset.essFilter;
+      essFilter = next !== "all" && next === essFilter ? "all" : next;
+      renderEssentials();
+      renderPhrases();
+    });
+    bindLongPress(
+      essGrid,
+      ".phrase-btn, .ess-kv, .ess-dial-chip, .ess-card-head, .essential-card",
+      (node) => {
+        const card = node.closest(".essential-card");
+        if (!card) return;
+        const part = node.classList.contains("phrase-btn") ? "phrases" : node.dataset.essPart;
+        const idx = node.classList.contains("phrase-btn") ? Number(node.dataset.phraseIndex) : Number(node.dataset.essIdx);
+        openEssEditor(card.dataset.essId, part ? { part, idx } : null);
+      }
+    );
+    essGrid.addEventListener("click", (e) => {
+      if (e.target.closest('[data-action="ess-add-card"]') && !shareView.active) openNewEssCard();
+    });
+
+    const essForm = document.getElementById("essEditForm");
+    const syncEssField = (el) => {
+      if (!essDraft || !el.dataset.list) return;
+      const item = essDraft[el.dataset.list][Number(el.dataset.idx)];
+      if (!item) return;
+      item[el.dataset.field] = el.type === "checkbox" ? el.checked : el.value;
     };
-    if (essIndex) {
-      essIndex.addEventListener("click", (e) => {
-        const btn = e.target.closest("[data-ess-filter]");
-        if (!btn) return;
-        const targetFilter = btn.dataset.essFilter;
-        if (targetFilter !== "all" && targetFilter === activeEssFilter) {
-          applyEssFilter("all");
-        } else {
-          applyEssFilter(targetFilter);
-        }
-      });
-    }
+    essForm.addEventListener("input", (e) => syncEssField(e.target));
+    essForm.addEventListener("change", (e) => syncEssField(e.target));
+    essForm.addEventListener("click", (e) => {
+      if (!essDraft) return;
+      const add = e.target.closest("[data-ess-add]");
+      if (add) {
+        const list = add.dataset.essAdd;
+        const blank = list === "dials" ? { label: "", number: "", urgent: false } : list === "rows" ? { k: "", v: "" } : { jp: "", romaji: "", zh: "" };
+        essDraft[list].push(blank);
+        renderEssEditorLists();
+        const fresh = essForm.querySelector(`[data-item="${list}-${essDraft[list].length - 1}"] .input-field`);
+        if (fresh) fresh.focus();
+        return;
+      }
+      const move = e.target.closest("[data-ess-move]");
+      if (move) {
+        const list = essDraft[move.dataset.list];
+        const i = Number(move.dataset.idx);
+        const j = i + Number(move.dataset.essMove);
+        if (j < 0 || j >= list.length) return;
+        [list[i], list[j]] = [list[j], list[i]];
+        renderEssEditorLists();
+        return;
+      }
+      const del = e.target.closest("[data-ess-del]");
+      if (del) {
+        essDraft[del.dataset.list].splice(Number(del.dataset.idx), 1);
+        renderEssEditorLists();
+      }
+    });
+    essForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      saveEssEditor();
+    });
+    document.getElementById("essEditDelete").addEventListener("click", () => {
+      if (!essDraft) return;
+      const card = state.essentials.find((c) => c.id === essDraft.id);
+      if (!card || !confirm(`刪除「${card.title}」這個區塊？`)) return;
+      state.essentials = state.essentials.filter((c) => c.id !== card.id);
+      saveState();
+      closeModal("essEditModal");
+      essDraft = null;
+      renderEssentials();
+      showToast("已刪除區塊");
+    });
+    document.getElementById("essEditRestore").addEventListener("click", () => {
+      if (!essDraft) return;
+      const def = (window.DEFAULT_TRIP_DATA.essentials || []).find((c) => c.id === essDraft.id);
+      if (!def) return;
+      const draft = essDraftFrom({ dials: [], rows: [], ...JSON.parse(JSON.stringify(def)) });
+      if (draft.kind === "phrases") draft.phrases = JSON.parse(JSON.stringify(window.DEFAULT_TRIP_DATA.phrases || []));
+      essDraft = draft;
+      fillEssEditor();
+      showToast("已帶入預設內容，按「儲存」套用");
+    });
 
     // Arrow keys move between days inside the tab strip
     dayStripEl.addEventListener("keydown", (e) => {
@@ -9486,6 +9772,14 @@
       });
       ["pointerup", "pointercancel", "pointerleave"].forEach((type) =>
         container.addEventListener(type, cancelPress)
+      );
+      // The click that follows releasing a long press is swallowed above; if the
+      // release produced no click (common on touch), forget it so the next real
+      // tap still works.
+      ["pointerup", "pointercancel"].forEach((type) =>
+        container.addEventListener(type, () => {
+          if (suppressClick) setTimeout(() => (suppressClick = false), 60);
+        })
       );
       // Stop the OS long-press menu (iOS callout / Android context menu)
       container.addEventListener("contextmenu", (e) => {
@@ -10295,8 +10589,9 @@
     });
 
     // Phrase Show-to-Staff Modal & Copy
-    document.getElementById("phraseList").addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-phrase-index]");
+    // Delegated: the phrase list is re-rendered with the 實用資訊 cards
+    document.getElementById("essentialsGrid").addEventListener("click", (e) => {
+      const btn = e.target.closest("#phraseList [data-phrase-index]");
       if (!btn) return;
       openPhraseModal(Number(btn.dataset.phraseIndex));
     });
