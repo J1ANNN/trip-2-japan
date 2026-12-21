@@ -379,7 +379,10 @@ async function main() {
   let photosUid = null;
 
   function photoDocId(dayId, tripId = activeTripId) {
-    return !tripId || tripId === DEFAULT_TRIP_ID ? `day-${dayId}` : `${tripId}--day-${dayId}`;
+    const isHero = String(dayId) === "hero";
+    const isDefault = !tripId || tripId === DEFAULT_TRIP_ID;
+    if (isHero) return isDefault ? "hero" : `${tripId}--hero`;
+    return isDefault ? `day-${dayId}` : `${tripId}--day-${dayId}`;
   }
 
   function parsePhotoDoc(docSnap) {
@@ -389,6 +392,8 @@ async function main() {
     if (explicitTrip && explicitDay !== undefined && explicitDay !== null) {
       return { tripId: String(explicitTrip), dayId: String(explicitDay) };
     }
+    if (id === "hero") return { tripId: DEFAULT_TRIP_ID, dayId: "hero" };
+    if (id.endsWith("--hero")) return { tripId: id.slice(0, -6), dayId: "hero" };
     const sep = id.indexOf("--day-");
     if (sep > 0) {
       return { tripId: id.slice(0, sep), dayId: String(explicitDay ?? id.slice(sep + 6)) };
@@ -404,10 +409,11 @@ async function main() {
     const uid = photosUid;
     if (!uid) return Promise.resolve();
     const targetTrip = tripId || DEFAULT_TRIP_ID;
+    const isHero = String(dayId) === "hero";
     const ref = photoRef(uid, dayId, targetTrip);
     const write = dataUrl
       ? fs.setDoc(ref, {
-          dayId: Number(dayId),
+          dayId: isHero ? "hero" : Number(dayId),
           tripId: targetTrip,
           dataUrl,
           updatedAt: fs.serverTimestamp(),

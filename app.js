@@ -676,6 +676,9 @@
         city: cityId || "tokyo",
         landmark: landmarkId || "tokyo-tower",
         hideLandmark: Boolean(hideLandmark),
+        hideHeroPhoto: true,
+        heroPhoto: "",
+        heroCaption: "",
         subtitle: "",
         dateRange: "",
         travelers: "",
@@ -842,6 +845,9 @@
   const PHOTO_DB_NAME = "trip2japan_photos_v1";
   const PHOTO_MAX_EDGE = 1600;
   const PHOTO_MAX_CHARS = 700000;
+  const HERO_PHOTO_KEY = "hero";
+  const DEFAULT_HERO_PHOTO = "assets/tokyo-hero.jpg";
+  const DEFAULT_HERO_CAPTION = "Tokyo Winter 2027 · Sony a7C II + Tamron 28-75mm";
   let customPhotos = {};
 
   function photoStorageKey(dayId, tripId = activeTripId) {
@@ -908,6 +914,7 @@
       db.close();
       customPhotos = { ...photos, ...customPhotos };
       renderDayBanner();
+      renderHeroMedia();
     } catch (err) {
       console.warn("Unable to read saved photos:", err);
     }
@@ -925,6 +932,45 @@
   function getDayPhoto(day) {
     if (!shareView.active && customPhotos[photoStorageKey(day.id)]) return customPhotos[photoStorageKey(day.id)];
     return day.photo || "";
+  }
+
+  function getHeroPhotoSrc() {
+    const meta = (state && state.meta) || {};
+    if (meta.hideHeroPhoto) return "";
+    if (!shareView.active && customPhotos[photoStorageKey(HERO_PHOTO_KEY)]) {
+      return customPhotos[photoStorageKey(HERO_PHOTO_KEY)];
+    }
+    if (typeof meta.heroPhoto === "string") return meta.heroPhoto;
+    return DEFAULT_HERO_PHOTO;
+  }
+
+  function getHeroCaptionText() {
+    const meta = (state && state.meta) || {};
+    if (typeof meta.heroCaption === "string") return meta.heroCaption.trim();
+    return DEFAULT_HERO_CAPTION;
+  }
+
+  function renderHeroMedia() {
+    const mediaEl = document.getElementById("heroMedia");
+    const imgEl = document.getElementById("heroMediaImg");
+    const capEl = document.getElementById("heroCaption");
+    const editBtn = document.getElementById("heroMediaEditBtn");
+    const addBar = document.getElementById("heroMediaAddBar");
+    if (!mediaEl || !imgEl) return;
+
+    const src = getHeroPhotoSrc();
+    const hasPhoto = Boolean(src) && !(state && state.meta && state.meta.hideHeroPhoto);
+    mediaEl.hidden = !hasPhoto;
+    if (hasPhoto) {
+      if (imgEl.getAttribute("src") !== src) imgEl.src = src;
+      const cap = getHeroCaptionText();
+      if (capEl) {
+        capEl.textContent = cap;
+        capEl.hidden = !cap;
+      }
+    }
+    if (editBtn) editBtn.hidden = Boolean(shareView.active);
+    if (addBar) addBar.hidden = hasPhoto || Boolean(shareView.active);
   }
 
   function loadImageFile(file) {
@@ -987,14 +1033,14 @@
     showToast(`已設定 Day ${dayId} 的照片`);
   }
 
-  // Backups made after photos were added carry { dayId: dataUrl }. When the
-  // file has that field it becomes the full set; older backups leave photos as they are.
+  // Backups made after photos were added carry { dayId: dataUrl } (plus optional "hero").
+  // When the file has that field it becomes the full set; older backups leave photos as they are.
   function restoreBackupPhotos(photos) {
     if (!photos || typeof photos !== "object" || Array.isArray(photos)) return 0;
-    const dayIds = new Set(state.days.map((d) => String(d.id)));
+    const validIds = new Set([...state.days.map((d) => String(d.id)), HERO_PHOTO_KEY]);
     const valid = Object.entries(photos).filter(
       ([dayId, url]) =>
-        dayIds.has(String(dayId)) && typeof url === "string" && url.startsWith("data:image/") && url.length <= 1000000
+        validIds.has(String(dayId)) && typeof url === "string" && url.startsWith("data:image/") && url.length <= 1000000
     );
     const keep = new Set(valid.map(([dayId]) => String(dayId)));
     const push = window.TripCloud && typeof window.TripCloud.pushPhoto === "function" ? window.TripCloud.pushPhoto : null;
@@ -1536,6 +1582,7 @@
       : null;
     const allKeys = new Set([...Object.keys(oldPhotos), ...Object.keys(nextPhotos)]);
     allKeys.forEach((k) => {
+      if (k === HERO_PHOTO_KEY) return;
       const nextVal = nextPhotos[k] || null;
       if ((oldPhotos[k] || null) !== nextVal) {
         storeCustomPhoto(k, nextVal, activeTripId);
@@ -1623,6 +1670,7 @@
     if (eyebrowEl) eyebrowEl.hidden = Boolean(meta.hideDateRange) || !dateRangeText;
     renderCountdown();
     renderHeroLandmark(meta);
+    renderHeroMedia();
     renderHeroTitle(document.getElementById("heroTitle"), meta.title);
     const brandText = meta.brand || DEFAULT_BRAND;
     document.getElementById("brandText").textContent = brandText;
@@ -8296,6 +8344,7 @@
     "stopModal",
     "dayModal",
     "photoActionModal",
+    "heroPhotoModal",
     "blankTripModal",
     "logisticsModal",
     "ledgerSheet",
@@ -8311,6 +8360,32 @@
 
   let photoActionDayId = null;
   let stayActionDayId = null;
+  let draftHeroPhotoDataUrl = undefined;
+
+  function updateHeroPhotoModalPreview() {
+    const imgEl = document.getElementById("heroPhotoPreviewImg");
+    const emptyEl = document.getElementById("heroPhotoPreviewEmpty");
+    const removeBtn = document.getElementById("heroPhotoRemoveBtn");
+    const src = draftHeroPhotoDataUrl !== undefined ? draftHeroPhotoDataUrl || "" : getHeroPhotoSrc();
+    const hasPhoto = Boolean(src);
+    if (imgEl) {
+      imgEl.hidden = !hasPhoto;
+      if (hasPhoto) imgEl.src = src;
+      else imgEl.removeAttribute("src");
+    }
+    if (emptyEl) emptyEl.hidden = hasPhoto;
+    if (removeBtn) removeBtn.hidden = !hasPhoto;
+  }
+
+  function openHeroPhotoModal() {
+    draftHeroPhotoDataUrl = undefined;
+    const capInput = document.getElementById("heroPhotoCaptionInput");
+    if (capInput) capInput.value = getHeroCaptionText();
+    const fileInput = document.getElementById("heroPhotoFileInput");
+    if (fileInput) fileInput.value = "";
+    updateHeroPhotoModalPreview();
+    openModal("heroPhotoModal");
+  }
 
   function openPhotoActionModal(dayId) {
     photoActionDayId = dayId;
@@ -9484,6 +9559,102 @@
       if (shareView.active) return;
       removeDayPhoto(targetId);
     });
+
+    // Overview Hero Cover Photo: click edit pill, click add bar, or long-press photo
+    const heroMediaEl = document.getElementById("heroMedia");
+    if (heroMediaEl && heroMediaEl.parentElement) {
+      bindLongPress(
+        heroMediaEl.parentElement,
+        "#heroMedia",
+        () => {
+          if (!shareView.active) openHeroPhotoModal();
+        },
+        { ignore: "#heroMediaEditBtn" }
+      );
+    }
+    const heroMediaEditBtn = document.getElementById("heroMediaEditBtn");
+    if (heroMediaEditBtn) {
+      heroMediaEditBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (!shareView.active) openHeroPhotoModal();
+      });
+    }
+    const heroMediaAddBtn = document.getElementById("heroMediaAddBtn");
+    if (heroMediaAddBtn) {
+      heroMediaAddBtn.addEventListener("click", () => {
+        if (!shareView.active) openHeroPhotoModal();
+      });
+    }
+    const heroPhotoUploadBtn = document.getElementById("heroPhotoUploadBtn");
+    const heroPhotoFileInput = document.getElementById("heroPhotoFileInput");
+    if (heroPhotoUploadBtn && heroPhotoFileInput) {
+      heroPhotoUploadBtn.addEventListener("click", () => {
+        if (shareView.active) return;
+        heroPhotoFileInput.value = "";
+        heroPhotoFileInput.click();
+      });
+      heroPhotoFileInput.addEventListener("change", async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        if (file.type && !file.type.startsWith("image/")) {
+          showToast("請選擇圖片檔");
+          return;
+        }
+        showToast("照片處理中…");
+        try {
+          draftHeroPhotoDataUrl = await compressPhoto(file);
+          updateHeroPhotoModalPreview();
+          showToast("已載入預覽，按「儲存」套用");
+        } catch (err) {
+          console.warn("Hero photo compress failed:", err);
+          showToast("無法讀取這張照片，請換一張（建議 JPG／PNG）");
+        }
+      });
+    }
+    const heroPhotoRemoveBtn = document.getElementById("heroPhotoRemoveBtn");
+    if (heroPhotoRemoveBtn) {
+      heroPhotoRemoveBtn.addEventListener("click", async () => {
+        if (shareView.active) return;
+        const hasCustom = Boolean(customPhotos[photoStorageKey(HERO_PHOTO_KEY)]);
+        if (hasCustom) {
+          await storeCustomPhoto(HERO_PHOTO_KEY, null);
+          if (window.TripCloud && typeof window.TripCloud.pushPhoto === "function") {
+            window.TripCloud.pushPhoto(HERO_PHOTO_KEY, null, activeTripId);
+          }
+        }
+        state.meta.hideHeroPhoto = true;
+        state.meta.heroPhoto = "";
+        state.meta.heroCaption = "";
+        draftHeroPhotoDataUrl = undefined;
+        saveState();
+        renderHeroMedia();
+        closeModal("heroPhotoModal");
+        showToast("已移除封面照片");
+      });
+    }
+    const heroPhotoForm = document.getElementById("heroPhotoForm");
+    if (heroPhotoForm) {
+      heroPhotoForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (shareView.active) return;
+        const caption = (document.getElementById("heroPhotoCaptionInput")?.value || "").trim();
+        if (typeof draftHeroPhotoDataUrl === "string" && draftHeroPhotoDataUrl) {
+          await storeCustomPhoto(HERO_PHOTO_KEY, draftHeroPhotoDataUrl);
+          if (window.TripCloud && typeof window.TripCloud.pushPhoto === "function") {
+            window.TripCloud.pushPhoto(HERO_PHOTO_KEY, draftHeroPhotoDataUrl, activeTripId);
+          }
+          state.meta.hideHeroPhoto = false;
+          state.meta.heroPhoto = "";
+        }
+        state.meta.heroCaption = caption;
+        draftHeroPhotoDataUrl = undefined;
+        saveState();
+        renderHeroMedia();
+        closeModal("heroPhotoModal");
+        showToast("已更新封面照片");
+      });
+    }
+
     bindLongPress(document.querySelector(".brand"), ".brand", () => {
       if (!shareView.active) openTitleModal({ kind: "brand" });
     });
@@ -10934,13 +11105,14 @@
     getCustomPhotos(tripId = activeTripId) {
       return getCustomPhotosForTrip(tripId);
     },
-    // A day photo added, changed or removed on another device.
+    // A day or hero cover photo added, changed or removed on another device.
     applyRemotePhoto(dayId, dataUrl, tripId = DEFAULT_TRIP_ID) {
       const key = photoStorageKey(dayId, tripId);
       if ((customPhotos[key] || null) === (dataUrl || null)) return;
       storeCustomPhoto(dayId, dataUrl || null, tripId);
-      if (tripId === activeTripId && String(activeDayId) === String(dayId)) {
-        renderDayBanner();
+      if (tripId === activeTripId) {
+        if (String(dayId) === HERO_PHOTO_KEY) renderHeroMedia();
+        else if (String(activeDayId) === String(dayId)) renderDayBanner();
       }
     },
     isShareView() {
