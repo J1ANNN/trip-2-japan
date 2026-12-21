@@ -2,7 +2,7 @@
    Tokyo 8 Days — Service Worker (network-first code, offline fallback)
    ========================================================================== */
 
-const CACHE_NAME = "tokyo-8-days-v126";
+const CACHE_NAME = "tokyo-8-days-v127";
 const CORE_ASSETS = [
   "./",
   "./index.html",
