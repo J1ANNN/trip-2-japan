@@ -1811,48 +1811,108 @@
           </div>
 
           <div id="logisticsFlightFields">
-            <div class="form-row">
-              <div class="form-group">
-                <label class="form-label" for="metaFlightOutbound">去程航班</label>
-                <input id="metaFlightOutbound" class="input-field" type="text" placeholder="例如：1/7 TPE → NRT" />
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="metaFlightInbound">回程航班</label>
-                <input id="metaFlightInbound" class="input-field" type="text" placeholder="例如：1/13 NRT → TPE" />
-              </div>
-            </div>
-
-            <div class="form-row">
-              <div class="form-group">
-                <span class="form-label">去程登機證</span>
-                <div class="bp-fields">
-                  <select id="metaOutAirline" class="input-field" aria-label="去程航空公司">
-                    <option value="auto">航空公司：依航班代碼</option>
-                    <option value="CI">中華航空 China Airlines</option>
-                    <option value="BR">長榮航空 EVA Air</option>
-                    <option value="JX">星宇航空 STARLUX</option>
-                    <option value="IT">台灣虎航 Tigerair Taiwan</option>
+            <fieldset class="flight-leg" data-leg-prefix="Out">
+              <legend class="flight-leg-title">去程</legend>
+              <div class="flight-grid">
+                <div class="form-group">
+                  <label class="form-label" for="metaOutDate">日期</label>
+                  <input id="metaOutDate" class="input-field tabular" type="date" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="metaOutFlightNo">航班號碼</label>
+                  <input id="metaOutFlightNo" class="input-field tabular" type="text" maxlength="8" autocapitalize="characters" placeholder="例如 JX804" />
+                </div>
+                <div class="form-group flight-span-2">
+                  <label class="form-label" for="metaOutAirline">航空公司</label>
+                  <select id="metaOutAirline" class="input-field">
+                  <option value="auto">依航班代碼自動判斷</option>
+                  <option value="CI">中華航空</option>
+                  <option value="BR">長榮航空</option>
+                  <option value="JX">星宇航空</option>
+                  <option value="IT">台灣虎航</option>
                   </select>
-                  <input id="metaOutZone" class="input-field" type="text" maxlength="8" placeholder="Zone" aria-label="去程登機區 Zone" />
-                  <input id="metaOutSeat" class="input-field" type="text" maxlength="8" placeholder="座位" aria-label="去程座位" />
                 </div>
               </div>
-              <div class="form-group">
-                <span class="form-label">回程登機證</span>
-                <div class="bp-fields">
-                  <select id="metaInAirline" class="input-field" aria-label="回程航空公司">
-                    <option value="auto">航空公司：依航班代碼</option>
-                    <option value="CI">中華航空 China Airlines</option>
-                    <option value="BR">長榮航空 EVA Air</option>
-                    <option value="JX">星宇航空 STARLUX</option>
-                    <option value="IT">台灣虎航 Tigerair Taiwan</option>
-                  </select>
-                  <input id="metaInZone" class="input-field" type="text" maxlength="8" placeholder="Zone" aria-label="回程登機區 Zone" />
-                  <input id="metaInSeat" class="input-field" type="text" maxlength="8" placeholder="座位" aria-label="回程座位" />
+              <div class="flight-ends">
+                <div class="flight-end">
+                  <span class="flight-end-title">出發</span>
+                  <div class="flight-end-grid">
+                    <input id="metaOutFromCode" class="input-field tabular" type="text" maxlength="3" autocapitalize="characters" placeholder="TPE" aria-label="去程出發機場代碼" />
+                    <input id="metaOutFromTerm" class="input-field tabular" type="text" maxlength="3" autocapitalize="characters" placeholder="航廈 T1" aria-label="去程出發航廈" />
+                    <input id="metaOutFromTime" class="input-field tabular" type="time" aria-label="去程起飛時間" />
+                  </div>
+                </div>
+                <div class="flight-end">
+                  <span class="flight-end-title">抵達</span>
+                  <div class="flight-end-grid">
+                    <input id="metaOutToCode" class="input-field tabular" type="text" maxlength="3" autocapitalize="characters" placeholder="NRT" aria-label="去程抵達機場代碼" />
+                    <input id="metaOutToTerm" class="input-field tabular" type="text" maxlength="3" autocapitalize="characters" placeholder="航廈 T2" aria-label="去程抵達航廈" />
+                    <input id="metaOutToTime" class="input-field tabular" type="time" aria-label="去程抵達時間" />
+                  </div>
                 </div>
               </div>
-            </div>
-            <p class="form-hint bp-fields-hint">Zone、座位留白時登機證顯示 N/A；也可以直接點登機證上的 ZONE／SEAT 修改。</p>
+              <div class="flight-grid">
+                <div class="form-group">
+                  <label class="form-label" for="metaOutZone">Zone</label>
+                  <input id="metaOutZone" class="input-field tabular" type="text" maxlength="8" autocapitalize="characters" placeholder="例如 4" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="metaOutSeat">座位</label>
+                  <input id="metaOutSeat" class="input-field tabular" type="text" maxlength="8" autocapitalize="characters" placeholder="例如 43H" />
+                </div>
+              </div>
+            </fieldset>
+            <fieldset class="flight-leg" data-leg-prefix="In">
+              <legend class="flight-leg-title">回程</legend>
+              <div class="flight-grid">
+                <div class="form-group">
+                  <label class="form-label" for="metaInDate">日期</label>
+                  <input id="metaInDate" class="input-field tabular" type="date" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="metaInFlightNo">航班號碼</label>
+                  <input id="metaInFlightNo" class="input-field tabular" type="text" maxlength="8" autocapitalize="characters" placeholder="例如 JX801" />
+                </div>
+                <div class="form-group flight-span-2">
+                  <label class="form-label" for="metaInAirline">航空公司</label>
+                  <select id="metaInAirline" class="input-field">
+                  <option value="auto">依航班代碼自動判斷</option>
+                  <option value="CI">中華航空</option>
+                  <option value="BR">長榮航空</option>
+                  <option value="JX">星宇航空</option>
+                  <option value="IT">台灣虎航</option>
+                  </select>
+                </div>
+              </div>
+              <div class="flight-ends">
+                <div class="flight-end">
+                  <span class="flight-end-title">出發</span>
+                  <div class="flight-end-grid">
+                    <input id="metaInFromCode" class="input-field tabular" type="text" maxlength="3" autocapitalize="characters" placeholder="NRT" aria-label="回程出發機場代碼" />
+                    <input id="metaInFromTerm" class="input-field tabular" type="text" maxlength="3" autocapitalize="characters" placeholder="航廈 T2" aria-label="回程出發航廈" />
+                    <input id="metaInFromTime" class="input-field tabular" type="time" aria-label="回程起飛時間" />
+                  </div>
+                </div>
+                <div class="flight-end">
+                  <span class="flight-end-title">抵達</span>
+                  <div class="flight-end-grid">
+                    <input id="metaInToCode" class="input-field tabular" type="text" maxlength="3" autocapitalize="characters" placeholder="TPE" aria-label="回程抵達機場代碼" />
+                    <input id="metaInToTerm" class="input-field tabular" type="text" maxlength="3" autocapitalize="characters" placeholder="航廈 T1" aria-label="回程抵達航廈" />
+                    <input id="metaInToTime" class="input-field tabular" type="time" aria-label="回程抵達時間" />
+                  </div>
+                </div>
+              </div>
+              <div class="flight-grid">
+                <div class="form-group">
+                  <label class="form-label" for="metaInZone">Zone</label>
+                  <input id="metaInZone" class="input-field tabular" type="text" maxlength="8" autocapitalize="characters" placeholder="例如 4" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="metaInSeat">座位</label>
+                  <input id="metaInSeat" class="input-field tabular" type="text" maxlength="8" autocapitalize="characters" placeholder="例如 43H" />
+                </div>
+              </div>
+            </fieldset>
 
             <div class="form-group">
               <label class="form-label" for="metaFlightNote">航班備註</label>

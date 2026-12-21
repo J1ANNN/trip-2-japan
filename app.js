@@ -1521,6 +1521,57 @@
     };
   }
 
+  // Edit form ⇄ flight line. Fields per leg: date, flight no., airline, from / to
+  // airport + terminal + time. Saved back as the one-line form the pass reads.
+  const FLIGHT_FIELD_KEYS = ["Date", "FlightNo", "FromCode", "FromTerm", "FromTime", "ToCode", "ToTerm", "ToTime"];
+
+  function flightFieldsFromLine(text) {
+    const leg = parseFlightLeg(text);
+    const pad = (n) => String(n).padStart(2, "0");
+    let date = "";
+    if (leg && leg.month) {
+      const trip = getTripDates();
+      let year = trip ? trip.first.getFullYear() : new Date().getFullYear();
+      if (trip && leg.month < trip.first.getMonth() + 1) year += 1;
+      date = `${year}-${pad(leg.month)}-${pad(leg.day)}`;
+    }
+    const time = (t) => (t ? t.padStart(5, "0") : "");
+    return {
+      Date: date,
+      FlightNo: leg && leg.carrier ? `${leg.carrier}${leg.number}` : "",
+      FromCode: (leg && leg.from && leg.from.code) || "",
+      FromTerm: (leg && leg.from && leg.from.terminal) || "",
+      FromTime: time(leg && leg.from && leg.from.time),
+      ToCode: (leg && leg.to && leg.to.code) || "",
+      ToTerm: (leg && leg.to && leg.to.terminal) || "",
+      ToTime: time(leg && leg.to && leg.to.time)
+    };
+  }
+
+  function flightLineFromFields(f) {
+    const up = (v) => String(v || "").trim().toUpperCase().replace(/\s+/g, "");
+    const term = (v) => {
+      const t = up(v).replace(/^T/, "");
+      return t ? `T${t}` : "";
+    };
+    const md = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f.Date || "");
+    const date = md ? `${Number(md[2])}/${Number(md[3])}` : "";
+    const end = (code, t, time) => [up(code).slice(0, 3), term(t), time || ""].filter(Boolean).join(" ");
+    const from = end(f.FromCode, f.FromTerm, f.FromTime);
+    const to = end(f.ToCode, f.ToTerm, f.ToTime);
+    const head = [date, up(f.FlightNo)].filter(Boolean).join(" ");
+    const route = from || to ? `${from}${from && to ? " → " : to ? "→ " : ""}${to}` : "";
+    return [head, route].filter(Boolean).join(" · ");
+  }
+
+  function readFlightFields(prefix) {
+    const out = {};
+    FLIGHT_FIELD_KEYS.forEach((k) => {
+      out[k] = document.getElementById(`meta${prefix}${k}`).value;
+    });
+    return out;
+  }
+
   function flightLegExtras(key) {
     const legs = (state.meta.flight && state.meta.flight.legs) || {};
     return legs[key] || {};
@@ -9250,10 +9301,17 @@
       document.getElementById("metaTravelers").value = meta.travelers || "";
     }
     if (showFlight) {
-      document.getElementById("metaFlightOutbound").value = (meta.flight && meta.flight.outbound) || "";
-      document.getElementById("metaFlightInbound").value = (meta.flight && meta.flight.inbound) || "";
       document.getElementById("metaFlightNote").value = (meta.flight && meta.flight.note) || "";
       [["Out", "outbound"], ["In", "inbound"]].forEach(([p, key]) => {
+        const line = String((meta.flight && meta.flight[key]) || "").trim();
+        const fields = flightFieldsFromLine(line);
+        FLIGHT_FIELD_KEYS.forEach((k) => {
+          document.getElementById(`meta${p}${k}`).value = fields[k];
+        });
+        // Remember what the fields started as: an untouched leg keeps its original line exactly
+        const fs = document.querySelector(`.flight-leg[data-leg-prefix="${p}"]`);
+        fs.dataset.originalLine = line;
+        fs.dataset.startFields = JSON.stringify(fields);
         const ex = flightLegExtras(key);
         document.getElementById(`meta${p}Airline`).value = AIRLINES[ex.airline] ? ex.airline : "auto";
         document.getElementById(`meta${p}Zone`).value = ex.zone || "";
@@ -10699,8 +10757,12 @@
 
       if (saveFlight) {
         if (!state.meta.flight) state.meta.flight = {};
-        state.meta.flight.outbound = document.getElementById("metaFlightOutbound").value.trim();
-        state.meta.flight.inbound = document.getElementById("metaFlightInbound").value.trim();
+        [["Out", "outbound"], ["In", "inbound"]].forEach(([p, key]) => {
+          const fs = document.querySelector(`.flight-leg[data-leg-prefix="${p}"]`);
+          const fields = readFlightFields(p);
+          const untouched = fs && fs.dataset.startFields === JSON.stringify(fields);
+          state.meta.flight[key] = untouched ? fs.dataset.originalLine || "" : flightLineFromFields(fields);
+        });
         state.meta.flight.note = document.getElementById("metaFlightNote").value.trim();
         state.meta.flight.legs = {};
         [["Out", "outbound"], ["In", "inbound"]].forEach(([p, key]) => {
