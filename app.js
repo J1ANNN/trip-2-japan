@@ -118,6 +118,8 @@
   let shareRepublishTimer = null;
   let lastGeneratedShareUrl = "";
   let lastGeneratedShareMode = ""; // "cloud" | "hash"
+  let lastGeneratedShareAt = 0; // when the (hash) link in the sheet was made
+  const shareOwnershipChecked = new Set(); // trip ids whose share link was reconciled this session
 
   // Daily Map State
   let selectedStopId = null;
@@ -603,6 +605,9 @@
   }
 
   function resetTransientTripUi() {
+    lastGeneratedShareUrl = "";
+    lastGeneratedShareMode = "";
+    lastGeneratedShareAt = 0;
     activeDayId = (state.days && state.days[0] && state.days[0].id) || 1;
     lastRenderedLandmarkId = "";
     ledgerSplit.ledgerForm = null;
@@ -621,6 +626,7 @@
     }
     // Preserve current trip first before switching (unless we just deleted it)
     if (!options.skipSaveCurrent) {
+      flushShareRepublish(); // a pending update of this trip's shared copy goes out before we leave
       writeTripState(activeTripId, state, { touch: false });
       if (window.TripCloud && typeof window.TripCloud.flushNow === "function") {
         window.TripCloud.flushNow();
@@ -669,6 +675,7 @@
 
   function createNewTrip({ title, startIso, count, cityId, landmarkId, hideLandmark }) {
     // Keep the current trip safely saved in the Trip Library before creating the new one
+    flushShareRepublish();
     writeTripState(activeTripId, state, { touch: false });
     if (window.TripCloud && typeof window.TripCloud.flushNow === "function") {
       window.TripCloud.flushNow();
@@ -7592,7 +7599,14 @@
     }
 
     badgeEl.textContent = "唯讀分享";
-    const ownerLabel = shareView.ownerName ? `來自 ${shareView.ownerName} 的東京行程` : "朋友分享的東京行程";
+    const sharedName = shareView.loading
+      ? ""
+      : String((state.meta && state.meta.title) || "").replace(/[。.]$/, "").trim();
+    const ownerLabel = shareView.ownerName
+      ? `來自 ${shareView.ownerName} 的${sharedName ? `「${sharedName}」` : "行程"}`
+      : sharedName
+        ? `朋友分享的「${sharedName}」`
+        : "朋友分享的行程";
     titleEl.textContent = ownerLabel;
 
     const parts = [];
@@ -7606,7 +7620,21 @@
   }
 
   function renderShareModal() {
-    const meta = { ...readShareMeta(), ...(getActiveShareLink() || {}) };
+    // A share link belongs to one trip: only this trip's own link is shown here.
+    // The saved owner name is a shared preference; the budget switch starts off for a trip with no link yet.
+    const link = getActiveShareLink();
+    const prefs = readShareMeta();
+    const meta = {
+      ownerName: (link && link.ownerName) || prefs.ownerName || "",
+      includeBudget: Boolean(link && link.includeBudget),
+      updatedAt: link ? link.updatedAt : lastGeneratedShareAt
+    };
+    const tripNameEl = document.getElementById("shareTripName");
+    if (tripNameEl) {
+      const title = String((state.meta && state.meta.title) || DEFAULT_BRAND).replace(/[。.]$/, "").trim();
+      const nDays = (state.days || []).length;
+      tripNameEl.textContent = `分享的行程：${title}${nDays ? `（${nDays} 天）` : ""}`;
+    }
     const ownerInput = document.getElementById("shareOwnerInput");
     const budgetToggle = document.getElementById("shareIncludeBudgetToggle");
     const linkBox = document.getElementById("shareLinkBox");
@@ -7703,7 +7731,9 @@
 
     const ownerName = (ownerInput.value || "").trim().slice(0, 24) || "旅人";
     const includeBudget = Boolean(budgetToggle.checked);
-    const prevMeta = { ...readShareMeta(), ...(getActiveShareLink() || {}) };
+    const prevLink = getActiveShareLink();
+    const prevMeta = { shareId: prevLink ? prevLink.shareId : "" };
+    const publishingTripId = activeTripId;
     const snapshot = buildShareSnapshot(state, includeBudget);
     const signedIn = Boolean(window.TripCloud && typeof window.TripCloud.isSignedIn === "function" && window.TripCloud.isSignedIn());
 
@@ -7721,14 +7751,10 @@
             includeBudget,
             existingShareId: prevMeta.shareId || ""
           });
-          writeShareMeta({
-            shareId: res.shareId,
-            ownerName,
-            includeBudget,
-            updatedAt: res.updatedAt
-          });
+          writeShareMeta({ ownerName, includeBudget });
+          if (publishingTripId !== activeTripId) return; // switched trips meanwhile: don't tag the wrong one
           // Kept in the trip itself, so edits on any of the owner's signed-in devices refresh it.
-          state.meta.shareLink = { shareId: res.shareId, ownerName, includeBudget };
+          state.meta.shareLink = { shareId: res.shareId, ownerName, includeBudget, updatedAt: res.updatedAt };
           saveState();
           clearTimeout(shareRepublishTimer); // just published; no need to send it again
           shareRepublishTimer = null;
@@ -7740,7 +7766,8 @@
         } catch (err) {
           console.warn("Cloud share fallback to hash:", err);
           const hashPayload = await encodeShareHash(snapshot, { ownerName, includeBudget });
-          writeShareMeta({ ...prevMeta, ownerName, includeBudget, updatedAt: Date.now() });
+          writeShareMeta({ ownerName, includeBudget });
+          lastGeneratedShareAt = Date.now();
           lastGeneratedShareMode = "hash";
           lastGeneratedShareUrl = buildShareUrl({ mode: "hash", hashPayload });
           renderShareModal();
@@ -7755,7 +7782,8 @@
       }
 
       const hashPayload = await encodeShareHash(snapshot, { ownerName, includeBudget });
-      writeShareMeta({ ...prevMeta, ownerName, includeBudget, updatedAt: Date.now() });
+      writeShareMeta({ ownerName, includeBudget });
+      lastGeneratedShareAt = Date.now();
       lastGeneratedShareMode = "hash";
       lastGeneratedShareUrl = buildShareUrl({ mode: "hash", hashPayload });
       renderShareModal();
@@ -7772,7 +7800,7 @@
   }
 
   async function revokeShareLink() {
-    const meta = { ...readShareMeta(), ...(getActiveShareLink() || {}) };
+    const meta = getActiveShareLink() || {};
     if (!meta.shareId) return;
     if (!confirm("確定要停用這條雲端分享連結嗎？原本的連結將會失效，朋友無法再打開。")) return;
     const revokeBtn = document.getElementById("shareRevokeBtn");
@@ -7781,7 +7809,7 @@
       if (window.TripCloud && typeof window.TripCloud.revokeShare === "function") {
         await window.TripCloud.revokeShare(meta.shareId);
       }
-      writeShareMeta({ ownerName: meta.ownerName || "", includeBudget: Boolean(meta.includeBudget) });
+      writeShareMeta({ ownerName: meta.ownerName || "" });
       clearTimeout(shareRepublishTimer);
       shareRepublishTimer = null;
       if (state.meta.shareLink) {
@@ -8021,11 +8049,89 @@
 
   // ---------- Owner: keep the shared copy in step with the trip ----------
 
+  // Each trip has its own share link, kept in that trip (state.meta.shareLink).
+  // Older versions kept one link in a global slot and showed it on every trip, so
+  // sharing or updating from a second trip overwrote the first trip's shared copy.
+  // This hands such a link back to the trip it belongs to (once per trip per visit).
+  function ensureShareLinkOwnership() {
+    if (shareView.active || !state || !state.meta || shareOwnershipChecked.has(activeTripId)) return;
+    shareOwnershipChecked.add(activeTripId);
+
+    const claimedBy = new Map(); // shareId -> other trip id
+    tripLibraryIndex.forEach((item) => {
+      if (item.id === activeTripId) return;
+      const other = readTripState(item.id);
+      const otherLink = other && other.meta && other.meta.shareLink;
+      if (otherLink && otherLink.shareId) claimedBy.set(otherLink.shareId, item.id);
+    });
+
+    const link = state.meta.shareLink;
+    const legacy = readShareMeta();
+    let republish = false;
+
+    if (link && link.shareId && claimedBy.has(link.shareId)) {
+      // Two trips ended up with one link. The original trip keeps it; otherwise the smaller id does.
+      const other = claimedBy.get(link.shareId);
+      const keeper = [activeTripId, other].sort((x, y) =>
+        x === DEFAULT_TRIP_ID ? -1 : y === DEFAULT_TRIP_ID ? 1 : x.localeCompare(y)
+      )[0];
+      if (keeper === activeTripId) {
+        republish = true; // its shared copy may hold the other trip's content: put this trip's back
+      } else {
+        delete state.meta.shareLink;
+        saveState();
+      }
+    } else if (!(link && link.shareId) && legacy.shareId && activeTripId === DEFAULT_TRIP_ID && !claimedBy.has(legacy.shareId)) {
+      state.meta.shareLink = {
+        shareId: legacy.shareId,
+        ownerName: legacy.ownerName || "",
+        includeBudget: Boolean(legacy.includeBudget),
+        updatedAt: legacy.updatedAt || 0
+      };
+      saveState();
+    }
+
+    if (legacy.shareId) writeShareMeta({ ownerName: legacy.ownerName || "" });
+    if (republish) scheduleShareRepublish();
+  }
+
   function getActiveShareLink() {
-    const link = state.meta && state.meta.shareLink;
-    if (link && link.shareId) return link;
-    const meta = readShareMeta();
-    return meta.shareId ? meta : null;
+    ensureShareLinkOwnership();
+    const link = state && state.meta && state.meta.shareLink;
+    return link && link.shareId ? link : null;
+  }
+
+  // Send the current trip's content to its shared copy. The snapshot is taken now,
+  // so a trip switch right after can't change what gets sent.
+  function publishShareUpdate() {
+    const current = getActiveShareLink();
+    const cloud = window.TripCloud;
+    if (!current || shareView.active || !cloud || typeof cloud.publishShare !== "function" || !cloud.isSignedIn()) {
+      return Promise.resolve();
+    }
+    const tripId = activeTripId;
+    return cloud
+      .publishShare({
+        stateJson: JSON.stringify(buildShareSnapshot(state, current.includeBudget)),
+        ownerName: current.ownerName || "",
+        includeBudget: Boolean(current.includeBudget),
+        existingShareId: current.shareId
+      })
+      .then((res) => {
+        if (tripId !== activeTripId || !state.meta.shareLink) return;
+        state.meta.shareLink.updatedAt = res.updatedAt;
+        writeTripState(activeTripId, state, { touch: false });
+      })
+      .catch((err) => {
+        console.warn("Auto share update failed:", err);
+      });
+  }
+
+  function flushShareRepublish() {
+    if (!shareRepublishTimer) return;
+    clearTimeout(shareRepublishTimer);
+    shareRepublishTimer = null;
+    publishShareUpdate();
   }
 
   function scheduleShareRepublish() {
@@ -8035,21 +8141,9 @@
     const link = getActiveShareLink();
     const cloud = window.TripCloud;
     if (!link || !cloud || typeof cloud.publishShare !== "function" || !cloud.isSignedIn()) return;
-    shareRepublishTimer = setTimeout(async () => {
+    shareRepublishTimer = setTimeout(() => {
       shareRepublishTimer = null;
-      const current = getActiveShareLink();
-      if (!current || shareView.active || !window.TripCloud.isSignedIn()) return;
-      try {
-        const res = await window.TripCloud.publishShare({
-          stateJson: JSON.stringify(buildShareSnapshot(state, current.includeBudget)),
-          ownerName: current.ownerName || "",
-          includeBudget: Boolean(current.includeBudget),
-          existingShareId: current.shareId
-        });
-        writeShareMeta({ ...readShareMeta(), shareId: res.shareId, updatedAt: res.updatedAt });
-      } catch (err) {
-        console.warn("Auto share update failed:", err);
-      }
+      publishShareUpdate();
     }, SHARE_REPUBLISH_DELAY_MS);
   }
 
