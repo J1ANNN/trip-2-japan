@@ -221,10 +221,8 @@
                 <span>航班資訊</span>
               </span>
             </div>
-            <div class="flight-main-group">
-              <p class="logistics-main tabular" id="flightOutbound">1/6 JX804 · TPE T1 15:00 → NRT T2 19:00</p>
-              <p class="logistics-main logistics-main-sub tabular" id="flightInbound">1/13 JX801 · NRT T2 13:45 → TPE T1 16:50</p>
-            </div>
+            <!-- Boarding passes: one per leg, swipe left / right between 去程 and 回程 -->
+            <div id="flightPasses" class="bp-wrap"></div>
             <div id="flightNoteWrap" class="stop-notes logistics-notes">
               <button id="flightNoteToggle" type="button" class="stop-notes-toggle" aria-expanded="false" aria-controls="flightNoteBody" aria-label="展開航班備註">
                 <span class="stop-notes-chevron" aria-hidden="true"></span>
@@ -1820,6 +1818,38 @@
               <input id="metaFlightInbound" class="input-field" type="text" placeholder="例如：1/13 NRT → TPE" />
             </div>
           </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <span class="form-label">去程登機證</span>
+              <div class="bp-fields">
+                <select id="metaOutAirline" class="input-field" aria-label="去程航空公司">
+                  <option value="auto">航空公司：依航班代碼</option>
+                  <option value="CI">中華航空 China Airlines</option>
+                  <option value="BR">長榮航空 EVA Air</option>
+                  <option value="JX">星宇航空 STARLUX</option>
+                  <option value="IT">台灣虎航 Tigerair Taiwan</option>
+                </select>
+                <input id="metaOutZone" class="input-field" type="text" maxlength="8" placeholder="Zone" aria-label="去程登機區 Zone" />
+                <input id="metaOutSeat" class="input-field" type="text" maxlength="8" placeholder="座位" aria-label="去程座位" />
+              </div>
+            </div>
+            <div class="form-group">
+              <span class="form-label">回程登機證</span>
+              <div class="bp-fields">
+                <select id="metaInAirline" class="input-field" aria-label="回程航空公司">
+                  <option value="auto">航空公司：依航班代碼</option>
+                  <option value="CI">中華航空 China Airlines</option>
+                  <option value="BR">長榮航空 EVA Air</option>
+                  <option value="JX">星宇航空 STARLUX</option>
+                  <option value="IT">台灣虎航 Tigerair Taiwan</option>
+                </select>
+                <input id="metaInZone" class="input-field" type="text" maxlength="8" placeholder="Zone" aria-label="回程登機區 Zone" />
+                <input id="metaInSeat" class="input-field" type="text" maxlength="8" placeholder="座位" aria-label="回程座位" />
+              </div>
+            </div>
+          </div>
+          <p class="form-hint bp-fields-hint">Zone、座位留白時登機證顯示 N/A；也可以直接點登機證上的 ZONE／SEAT 修改。</p>
 
           <div class="form-group">
             <label class="form-label" for="metaFlightNote">航班備註</label>

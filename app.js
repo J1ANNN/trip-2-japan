@@ -1471,6 +1471,189 @@
     return `DAY ${startDay}`;
   }
 
+  // ---------- Flight boarding passes (航班資訊) ----------
+
+  // Airline logos (assets/airlines/*.png, supplied by the trip owner), chosen
+  // from the flight number prefix. Tigerair's file is the tail only, so its
+  // name is set beside it.
+  const AIRLINES = {
+    CI: { zh: "中華航空", en: "China Airlines", logo: "assets/airlines/ci.png" },
+    BR: { zh: "長榮航空", en: "EVA Air", logo: "assets/airlines/br.png" },
+    JX: { zh: "星宇航空", en: "STARLUX", logo: "assets/airlines/jx.png" },
+    IT: { zh: "台灣虎航", en: "tigerair Taiwan", logo: "assets/airlines/it.png", nameBeside: true }
+  };
+
+  const AIRPORTS = {
+    TPE: "TAIPEI TAOYUAN",
+    TSA: "TAIPEI SONGSHAN",
+    KHH: "KAOHSIUNG",
+    RMQ: "TAICHUNG",
+    NRT: "TOKYO NARITA",
+    HND: "TOKYO HANEDA",
+    KIX: "OSAKA KANSAI",
+    ITM: "OSAKA ITAMI",
+    NGO: "NAGOYA CHUBU",
+    FUK: "FUKUOKA",
+    CTS: "SAPPORO NEW CHITOSE",
+    OKA: "OKINAWA NAHA",
+    KMJ: "KUMAMOTO",
+    KOJ: "KAGOSHIMA",
+    SDJ: "SENDAI",
+    HIJ: "HIROSHIMA",
+    OKJ: "OKAYAMA",
+    TAK: "TAKAMATSU",
+    KMQ: "KOMATSU",
+    FSZ: "SHIZUOKA",
+    AOJ: "AOMORI",
+    HKD: "HAKODATE",
+    ICN: "SEOUL INCHEON",
+    HKG: "HONG KONG"
+  };
+
+  const FLIGHT_LEGS = [
+    { key: "outbound", label: "去程" },
+    { key: "inbound", label: "回程" }
+  ];
+
+  // "1/6 JX804 · TPE T1 15:00 → NRT T2 19:00" → structured leg (any piece may be missing)
+  function parseFlightLeg(text) {
+    const t = String(text || "").trim();
+    if (!t) return null;
+    const date = /(\d{1,2})\s*\/\s*(\d{1,2})/.exec(t);
+    const flight = /\b([A-Z]{2}|[A-Z]\d|\d[A-Z])\s?(\d{1,4})\b/.exec(t.replace(/\b[A-Z]{3}\b/g, " "));
+    const [left, right] = t.split(/→|->|—>|＞|>/);
+    const end = (part) => {
+      if (!part) return null;
+      const codes = [...part.matchAll(/\b([A-Z]{3})\b/g)];
+      const code = codes.length ? codes[codes.length - 1][1] : "";
+      const term = /\bT\s?(\d)\b/i.exec(part);
+      const time = /(\d{1,2}:\d{2})/.exec(part);
+      return code || time ? { code, terminal: term ? `T${term[1]}` : "", time: time ? time[1] : "" } : null;
+    };
+    return {
+      raw: t,
+      month: date ? Number(date[1]) : null,
+      day: date ? Number(date[2]) : null,
+      carrier: flight ? flight[1] : "",
+      number: flight ? flight[2] : "",
+      from: end(left),
+      to: right !== undefined ? end(right) : null
+    };
+  }
+
+  function flightLegExtras(key) {
+    const legs = (state.meta.flight && state.meta.flight.legs) || {};
+    return legs[key] || {};
+  }
+
+  function legAirline(leg, extras) {
+    const pick = extras.airline && extras.airline !== "auto" ? extras.airline : leg && leg.carrier;
+    return AIRLINES[pick] ? { code: pick, ...AIRLINES[pick] } : null;
+  }
+
+  function passDateText(leg) {
+    if (!leg || !leg.month) return "N/A";
+    const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const trip = getTripDates();
+    let year = trip ? trip.first.getFullYear() : null;
+    // a return flight in January after a December departure belongs to the next year
+    if (year && trip && leg.month < trip.first.getMonth() + 1) year += 1;
+    return `${leg.day} ${MONTHS[leg.month - 1]}${year ? ` ${year}` : ""}`;
+  }
+
+  function boardingPassHtml(text, legInfo, index, total) {
+    const leg = parseFlightLeg(text);
+    const extras = flightLegExtras(legInfo.key);
+    const airline = legAirline(leg, extras);
+    const na = (v) => (v ? escapeHtml(v) : '<span class="bp-na">N/A</span>');
+    const city = (end) => (end && end.code ? AIRPORTS[end.code] || end.code : "");
+    const endHtml = (end, side) => `
+      <div class="bp-end is-${side}">
+        <span class="bp-city">${escapeHtml(city(end)) || "&nbsp;"}</span>
+        <span class="bp-code">${end && end.code ? escapeHtml(end.code) : "—"}</span>
+        <span class="bp-when tabular">${[end && end.time, end && end.terminal].filter(Boolean).map(escapeHtml).join(" · ") || "&nbsp;"}</span>
+      </div>`;
+    const logo = airline
+      ? `<span class="bp-airline has-logo is-${airline.code.toLowerCase()}"><span class="bp-logo-plate"><img class="bp-logo" src="${airline.logo}" alt="${escapeHtml(`${airline.zh} ${airline.en}`)}" draggable="false" /></span>${
+          airline.nameBeside
+            ? `<span class="bp-airline-name"><span class="bp-airline-en">${escapeHtml(airline.zh)}</span><span class="bp-airline-zh">${escapeHtml(airline.en)}</span></span>`
+            : ""
+        }</span>`
+      : `<span class="bp-airline is-generic"><svg class="bp-mark" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13.2 21 6.5l-5.2 12.3-3.4-4.7L3 13.2z"></path><path d="M12.4 14.1 21 6.5"></path></svg><span class="bp-airline-name"><span class="bp-airline-en">${leg && leg.carrier ? escapeHtml(leg.carrier) : "FLIGHT"}</span></span></span>`;
+    const parsedOk = leg && leg.from && leg.to && (leg.from.code || leg.to.code);
+    const editable = !shareView.active;
+    const editBtn = (field, value, label) =>
+      editable
+        ? `<button type="button" class="bp-value bp-edit" data-action="edit-pass" data-leg="${legInfo.key}" data-field="${field}" aria-label="編輯${label}">${na(value)}</button>`
+        : `<span class="bp-value">${na(value)}</span>`;
+    return `
+      <article class="bp" data-leg="${legInfo.key}" aria-label="${legInfo.label}登機證" aria-roledescription="slide">
+        <header class="bp-head">
+          ${logo}
+          <div class="bp-term">
+            <span class="bp-label">${legInfo.label}${total > 1 ? ` · ${index + 1}/${total}` : ""}</span>
+            <span class="bp-term-value tabular">${leg && leg.from && leg.from.terminal ? escapeHtml(leg.from.terminal.replace("T", "TERMINAL ")) : "TERMINAL N/A"}</span>
+          </div>
+        </header>
+        ${
+          parsedOk
+            ? `<div class="bp-route">
+                ${endHtml(leg.from, "from")}
+                <svg class="bp-plane" viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M21.5 13.4 13 9.6V4.2a1.6 1.6 0 0 0-3.2 0v5.4l-7.6 3.8v1.9l7.6-1.9v4.1l-2 1.4v1.5l3.6-.9 3.6.9v-1.5l-2-1.4v-4.1l8.5 1.9z" transform="rotate(90 12 12)"/></svg>
+                ${endHtml(leg.to, "to")}
+              </div>`
+            : `<p class="bp-raw">${escapeHtml(text)}</p>`
+        }
+        <div class="bp-tear" aria-hidden="true"></div>
+        <dl class="bp-grid">
+          <div><dt class="bp-label">FLIGHT</dt><dd class="bp-value tabular">${leg && leg.carrier ? escapeHtml(leg.carrier + leg.number) : na("")}</dd></div>
+          <div><dt class="bp-label">DATE</dt><dd class="bp-value tabular">${passDateText(leg).replace("N/A", '<span class="bp-na">N/A</span>')}</dd></div>
+          <div><dt class="bp-label">ZONE</dt><dd>${editBtn("zone", extras.zone, "登機區（Zone）")}</dd></div>
+          <div><dt class="bp-label">SEAT</dt><dd>${editBtn("seat", extras.seat, "座位")}</dd></div>
+        </dl>
+      </article>`;
+  }
+
+  // Distance between two passes in the swipe track (pass width + gap)
+  function passStep(track) {
+    const passes = track.querySelectorAll(".bp");
+    return passes.length > 1 ? passes[1].offsetLeft - passes[0].offsetLeft : Math.max(1, track.clientWidth);
+  }
+
+  function renderFlightPasses() {
+    const wrap = document.getElementById("flightPasses");
+    if (!wrap) return;
+    const flight = state.meta.flight || {};
+    const legs = FLIGHT_LEGS.map((l) => ({ ...l, text: String(flight[l.key] || "").trim() })).filter((l) => l.text);
+    if (!legs.length) {
+      wrap.innerHTML = `<p class="logistics-main bp-empty">尚未填寫航班</p>`;
+      return;
+    }
+    const prevIndex = Number(wrap.dataset.index) || 0;
+    const index = Math.min(prevIndex, legs.length - 1);
+    wrap.innerHTML = `
+      <div class="bp-track" role="region" aria-label="登機證${legs.length > 1 ? "，左右滑動切換去回程" : ""}">
+        ${legs.map((l, i) => boardingPassHtml(l.text, l, i, legs.length)).join("")}
+      </div>
+      ${
+        legs.length > 1
+          ? `<div class="bp-dots" role="tablist" aria-label="切換航段">${legs
+              .map(
+                (l, i) =>
+                  `<button type="button" class="bp-dot${i === index ? " is-active" : ""}" role="tab" aria-selected="${i === index}" data-pass-index="${i}">${l.label}</button>`
+              )
+              .join("")}</div>`
+          : ""
+      }`;
+    wrap.dataset.index = String(index);
+    if (index) {
+      const track = wrap.querySelector(".bp-track");
+      requestAnimationFrame(() => {
+        track.scrollLeft = index * passStep(track);
+      });
+    }
+  }
+
   function renderHotels() {
     const hotels = state.meta.hotels || [];
     const nights = hotels.reduce((sum, h) => sum + (Number(h.nights) || 0), 0);
@@ -1737,16 +1920,11 @@
     const outbound = (meta.flight && meta.flight.outbound) || "";
     const inbound = (meta.flight && meta.flight.inbound) || "";
     const flightNote = (meta.flight && meta.flight.note) || "";
-    const outEl = document.getElementById("flightOutbound");
-    const inEl = document.getElementById("flightInbound");
     const noteEl = document.getElementById("flightNote");
     const noteWrap = document.getElementById("flightNoteWrap");
     const noteToggle = document.getElementById("flightNoteToggle");
     const flightCard = document.getElementById("flightCard");
-    outEl.textContent = outbound || (inbound ? "" : "尚未填寫航班");
-    outEl.hidden = !outEl.textContent;
-    inEl.textContent = inbound;
-    inEl.hidden = !inbound;
+    renderFlightPasses();
     const isEmptyFlight = !outbound && !inbound;
     const noteText = flightNote || (isEmptyFlight ? "長按此區輸入去回程班機。" : "");
     noteEl.textContent = noteText;
@@ -8986,6 +9164,12 @@
     document.getElementById("metaFlightOutbound").value = (meta.flight && meta.flight.outbound) || "";
     document.getElementById("metaFlightInbound").value = (meta.flight && meta.flight.inbound) || "";
     document.getElementById("metaFlightNote").value = (meta.flight && meta.flight.note) || "";
+    [["Out", "outbound"], ["In", "inbound"]].forEach(([p, key]) => {
+      const ex = flightLegExtras(key);
+      document.getElementById(`meta${p}Airline`).value = AIRLINES[ex.airline] ? ex.airline : "auto";
+      document.getElementById(`meta${p}Zone`).value = ex.zone || "";
+      document.getElementById(`meta${p}Seat`).value = ex.seat || "";
+    });
     document.getElementById("metaHotelFields").innerHTML = (meta.hotels || [])
       .map((h, i) => hotelFieldHtml(h, i))
       .join("");
@@ -9958,7 +10142,7 @@
       () => {
         if (!shareView.active) openLogisticsModal("flight");
       },
-      { ignore: "a" }
+      { ignore: "a, .bp-edit, .bp-dot" }
     );
     bindLongPress(
       document.getElementById("hotelsCard"),
@@ -10333,10 +10517,45 @@
     };
     const flightCardEl = document.getElementById("flightCard");
     if (flightCardEl) {
+      flightCardEl.addEventListener(
+        "scroll",
+        (e) => {
+          const track = e.target;
+          if (!track.classList || !track.classList.contains("bp-track")) return;
+          const i = Math.round(track.scrollLeft / passStep(track));
+          const wrap = document.getElementById("flightPasses");
+          if (wrap) wrap.dataset.index = String(i);
+          flightCardEl.querySelectorAll(".bp-dot").forEach((d, j) => {
+            d.classList.toggle("is-active", j === i);
+            d.setAttribute("aria-selected", String(j === i));
+          });
+        },
+        true
+      );
       flightCardEl.addEventListener("click", (e) => {
         if (e.target.closest("a")) return;
-        if (e.target.closest("#flightNoteToggle") || (!window.getSelection().toString() && e.target.closest(".flight-main-group"))) {
+        if (e.target.closest("#flightNoteToggle")) {
           toggleFlightNotes();
+          return;
+        }
+        const dot = e.target.closest("[data-pass-index]");
+        if (dot) {
+          const track = flightCardEl.querySelector(".bp-track");
+          if (track) track.scrollTo({ left: Number(dot.dataset.passIndex) * passStep(track), behavior: "smooth" });
+          return;
+        }
+        const edit = e.target.closest('[data-action="edit-pass"]');
+        if (edit && !shareView.active) {
+          const { leg, field } = edit.dataset;
+          const current = flightLegExtras(leg)[field] || "";
+          const label = field === "seat" ? "座位（例如 43H）" : "登機區 Zone（例如 4）";
+          const next = prompt(`${label}，留白則顯示 N/A：`, current);
+          if (next === null) return;
+          if (!state.meta.flight) state.meta.flight = {};
+          if (!state.meta.flight.legs) state.meta.flight.legs = {};
+          state.meta.flight.legs[leg] = { ...flightLegExtras(leg), [field]: next.trim().toUpperCase().slice(0, 8) };
+          saveState();
+          renderFlightPasses();
         }
       });
     }
@@ -10389,6 +10608,14 @@
       state.meta.flight.outbound = document.getElementById("metaFlightOutbound").value.trim();
       state.meta.flight.inbound = document.getElementById("metaFlightInbound").value.trim();
       state.meta.flight.note = document.getElementById("metaFlightNote").value.trim();
+      state.meta.flight.legs = {};
+      [["Out", "outbound"], ["In", "inbound"]].forEach(([p, key]) => {
+        state.meta.flight.legs[key] = {
+          airline: document.getElementById(`meta${p}Airline`).value,
+          zone: document.getElementById(`meta${p}Zone`).value.trim().toUpperCase().slice(0, 8),
+          seat: document.getElementById(`meta${p}Seat`).value.trim().toUpperCase().slice(0, 8)
+        };
+      });
       const existingById = new Map((state.meta.hotels || []).map((h) => [String(h.id), h]));
       const nextHotels = [];
       document.querySelectorAll("#metaHotelFields .meta-hotel").forEach((fs, idx) => {
