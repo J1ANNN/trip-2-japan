@@ -213,6 +213,45 @@ test("主要流程", opts, async (group) => {
       assert.match(text, /DTSTART:20261227T150000Z[\s\S]*?澀谷 Sky[\s\S]*?TRIGGER:-PT30M/);
     }),
 
+    check("設定：打開就看得到登入與登出", async (open) => {
+      const page = await open();
+      await page.evaluate(() => {
+        window.calls = [];
+        window.confirm = () => true;
+        window.TripCloud = { signIn: () => window.calls.push("in"), signOut: () => window.calls.push("out"), reconnect: () => window.calls.push("again") };
+        window.TripApp.setCloudStatus({ status: "signed-out", user: null });
+      });
+      const inView = (selector) =>
+        page.locator(selector).evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        });
+      // 上次捲到最下面，再打開也要從帳號開始
+      await page.click("#cloudBtn");
+      await page.click(".setting-more > summary");
+      await page.locator("#resetDataBtn").scrollIntoViewIfNeeded();
+      await page.click('[data-close-modal="cloudModal"]');
+      await page.click("#cloudBtn");
+      await page.waitForTimeout(350);
+      assert.equal(await inView("#cloudSignInBtn"), true);
+      assert.equal(await page.isVisible("#cloudSignOutBtn"), false);
+      await page.click("#cloudSignInBtn");
+
+      const user = { uid: "u1", displayName: "旅人", email: "traveler@example.com", photoURL: "" };
+      const set = (status, more = {}) => page.evaluate((info) => window.TripApp.setCloudStatus(info), { status, user, ...more });
+      await set("synced", { lastSyncedAt: Date.parse("2026-12-20T09:58:00+08:00") });
+      assert.match(await page.innerText(".account-card"), /旅人[\s\S]*traveler@example\.com[\s\S]*已同步[\s\S]*今天 09:58/);
+      assert.equal(await page.isVisible("#cloudSignInBtn"), false);
+      assert.equal(await page.isVisible("#cloudReconnectBtn"), false);
+      assert.equal(await inView("#cloudSignOutBtn"), true);
+      await page.click("#cloudSignOutBtn");
+
+      await set("stalled", { message: "雲端資料庫一直沒有回應。" });
+      assert.match(await page.innerText(".account-card"), /一直沒有回應[\s\S]*不會遺失/);
+      await page.click("#cloudReconnectBtn");
+      assert.deepEqual(await page.evaluate(() => window.calls), ["in", "out", "again"]);
+    }),
+
     check("分享給別人看：不能修改", async (open) => {
       const payload = Buffer.from(JSON.stringify({ v: 1, o: "", b: 1, at: Date.now(), d: {} })).toString("base64url");
       const page = await open({ hash: `#share=j.${payload}`, colorScheme: "dark" });
