@@ -58,6 +58,16 @@
   // After the owner edits, wait this long before refreshing the shared copy.
   const SHARE_REPUBLISH_DELAY_MS = 4000;
   const EDITED_AT_KEY = "trip2japan_local_edited_at_v1";
+
+  // data.js describes one particular trip. Its migrations, transit guide and 實用資訊 cards
+  // belong to that trip only. It is recognised by its own stop ids, so a copy of it and a
+  // shared link of it still count.
+  const BUILT_IN_STOP_IDS = new Set(
+    (window.DEFAULT_TRIP_DATA.days || []).flatMap((d) => (d.stops || []).map((s) => s.id))
+  );
+  const DEFAULT_RATE = 0.209; // NT$ per yen, until a real rate has been fetched
+  // 實用資訊 that is useful on any trip to Japan
+  const GENERIC_ESS_IDS = ["ess-emergency", "ess-phrases"];
   const DEFAULT_BRAND = "東京、八日間";
   const DEFAULT_TRIP_ID = "tokyo-2027";
   const ACTIVE_TRIP_ID_KEY = "trip2japan_active_trip_v1";
@@ -138,12 +148,24 @@
     return JSON.parse(JSON.stringify(window.DEFAULT_TRIP_DATA));
   }
 
+  function isBuiltInTrip(trip = state) {
+    return ((trip && trip.days) || []).some((d) => (d.stops || []).some((s) => BUILT_IN_STOP_IDS.has(s.id)));
+  }
+
+  function genericEssentials() {
+    const cards = (window.DEFAULT_TRIP_DATA.essentials || []).filter((c) => GENERIC_ESS_IDS.includes(c.id));
+    const copy = JSON.parse(JSON.stringify(cards));
+    // 住宿 fills itself from the trip's hotels, and stays out of sight until there is one
+    copy.splice(1, 0, { id: "ess-stay", title: "住宿", short: "住宿", tag: "入住／退房", stays: true });
+    return copy;
+  }
+
   function hydrateCoordinates(parsed) {
     const defaultCoords = new Map();
     (window.DEFAULT_TRIP_DATA.days || []).forEach((d) => {
       (d.stops || []).forEach((s) => {
         if (typeof s.lat === "number" && typeof s.lng === "number") {
-          defaultCoords.set(s.id, { lat: s.lat, lng: s.lng });
+          defaultCoords.set(s.id, { lat: s.lat, lng: s.lng, query: s.mapQuery });
         }
       });
     });
@@ -151,6 +173,7 @@
       (d.stops || []).forEach((s) => {
         if ((typeof s.lat !== "number" || typeof s.lng !== "number") && defaultCoords.has(s.id)) {
           const c = defaultCoords.get(s.id);
+          if (s.mapQuery && s.mapQuery !== c.query) return; // it is a different place now
           s.lat = c.lat;
           s.lng = c.lng;
         }
@@ -351,7 +374,9 @@
   }
 
   function ensureLedger(parsed) {
-    const defaults = window.DEFAULT_TRIP_DATA.ledger;
+    const defaults = isBuiltInTrip(parsed)
+      ? window.DEFAULT_TRIP_DATA.ledger
+      : { members: [{ id: "m1", name: "我" }], entries: [] };
     if (!parsed.ledger || typeof parsed.ledger !== "object") {
       parsed.ledger = JSON.parse(JSON.stringify(defaults));
     }
@@ -375,7 +400,7 @@
   function ensureHotels(parsed) {
     const defaults = window.DEFAULT_TRIP_DATA.meta.hotels || [];
     if (!Array.isArray(parsed.meta.hotels)) {
-      parsed.meta.hotels = JSON.parse(JSON.stringify(defaults));
+      parsed.meta.hotels = isBuiltInTrip(parsed) ? JSON.parse(JSON.stringify(defaults)) : [];
     }
     parsed.meta.hotels = parsed.meta.hotels.filter((h) => h && typeof h === "object");
     // Phone numbers came later: fill them into saved hotels that never had one
@@ -408,33 +433,155 @@
     });
   }
 
-  // Shared by local load, JSON import and Firebase sync so every source of
-  // state goes through the same migrations.
+  // Every entry keeps the exchange rate of the day it was written down. Entries from before
+  // that get the rate they were shown with until now, so no old amount changes.
+  function stampEntryRates(parsed) {
+    const rate = Number(parsed.meta.exchangeRate) || DEFAULT_RATE;
+    [...parsed.ledger.entries, ...parsed.expenses].forEach((e) => {
+      if (!(Number(e.rate) > 0)) e.rate = rate;
+    });
+    const budget = parsed.ledger.budget;
+    if (budget && budget.days && typeof budget.days === "object") {
+      if (!budget.dayRates || typeof budget.dayRates !== "object") budget.dayRates = {};
+      Object.keys(budget.days).forEach((date) => {
+        if (!(Number(budget.dayRates[date]) > 0)) budget.dayRates[date] = rate;
+      });
+    }
+  }
+
+  // Deadlines came later: fill in the one the built-in list already had in words. Once
+  // only, so a deadline the user clears stays cleared.
+  function migrateChecklistDue(parsed) {
+    if (parsed.meta.checklistDueAdded || !isBuiltInTrip(parsed)) return;
+    (window.DEFAULT_TRIP_DATA.checklist || []).forEach((fresh) => {
+      const item = fresh.due && parsed.checklist.find((c) => c.id === fresh.id);
+      if (!item || item.due || item.text !== fresh.text) return;
+      item.due = fresh.due;
+      if (fresh.dueTime) item.dueTime = fresh.dueTime;
+    });
+    parsed.meta.checklistDueAdded = true;
+  }
+
+  // 入住／退房 times written in a note: 「入住 16:00 起…／退房 10:00」
+  function parseStayTimes(note) {
+    const pick = (word) => {
+      const m = new RegExp(`${word}\\s*(\\d{1,2}:\\d{2})`).exec(String(note || ""));
+      return m ? m[1].padStart(5, "0") : "";
+    };
+    return { checkIn: pick("入住"), checkOut: pick("退房") };
+  }
+
+  // "1/6–1/8" or "1/6 (三)" → "1/6"
+  function monthDay(text) {
+    const m = /(\d{1,2})\s*\/\s*(\d{1,2})/.exec(String(text || ""));
+    return m ? `${Number(m[1])}/${Number(m[2])}` : "";
+  }
+
+  // meta.hotels is the one place lodging is kept. Each hotel remembers its 「入住」 stop
+  // (stopId) so both stay in step; older data is linked here by the arrival date.
+  function linkHotels(parsed) {
+    const OLD_TITLES = {
+      "d1-2": "入住 東京新宿區 NUTS 酒店",
+      "d3-4": "入住河口湖 HAOSTAY",
+      "d4-6": "入住 Mi-HOTEL ASAKUSA 浅草"
+    };
+    const taken = new Set(parsed.meta.hotels.map((h) => h.stopId).filter(Boolean));
+    const findStop = (id) => {
+      for (const day of parsed.days) {
+        const stop = (day.stops || []).find((s) => s.id === id);
+        if (stop) return stop;
+      }
+      return null;
+    };
+    parsed.meta.hotels.forEach((h) => {
+      if (typeof h.stopId !== "string") {
+        const start = monthDay(h.when);
+        const day = start && parsed.days.find((d) => monthDay(d.date) === start);
+        const stop = day && (day.stops || []).find((s) => isCheckInStop(s) && !taken.has(s.id));
+        if (stop) {
+          h.stopId = stop.id;
+          taken.add(stop.id);
+        }
+      }
+      const stop = h.stopId ? findStop(h.stopId) : null;
+      if (typeof h.checkIn !== "string" || typeof h.checkOut !== "string") {
+        const fromStop = parseStayTimes(stop && stop.note);
+        const fromNote = parseStayTimes(h.note);
+        h.checkIn = fromStop.checkIn || fromNote.checkIn;
+        h.checkOut = fromStop.checkOut || fromNote.checkOut;
+      }
+      // The three places used to spell the same hotel differently
+      if (stop && h.name && OLD_TITLES[stop.id] === stop.title) stop.title = `入住 ${h.name}`;
+    });
+    return parsed;
+  }
+
+  function cleanEssCard(c) {
+    const str = (v, max) => String(v ?? "").slice(0, max);
+    return {
+      id: str(c.id, 60),
+      title: str(c.title, 30),
+      short: str(c.short || c.title, 8),
+      tag: str(c.tag, 24),
+      ...(c.kind === "phrases" ? { kind: "phrases" } : {}),
+      ...(c.stays ? { stays: true } : {}), // lists the trip's hotels by itself
+      dials: (Array.isArray(c.dials) ? c.dials : [])
+        .filter((d) => d && typeof d === "object")
+        .map((d) => ({ label: str(d.label, 20), number: str(d.number, 24), urgent: Boolean(d.urgent) })),
+      rows: (Array.isArray(c.rows) ? c.rows : [])
+        .filter((r) => r && typeof r === "object")
+        .map((r) => ({ k: str(r.k, 30), v: str(r.v, 300) }))
+    };
+  }
+
   // 實用資訊 cards: older saves have none (the page used to be fixed HTML).
   function ensureEssentials(parsed) {
-    const str = (v, max) => String(v ?? "").slice(0, max);
+    const builtIn = isBuiltInTrip(parsed);
     if (!Array.isArray(parsed.essentials)) {
-      parsed.essentials = JSON.parse(JSON.stringify(window.DEFAULT_TRIP_DATA.essentials || []));
+      parsed.essentials = builtIn
+        ? JSON.parse(JSON.stringify(window.DEFAULT_TRIP_DATA.essentials || []))
+        : genericEssentials();
     }
-    parsed.essentials = parsed.essentials
-      .filter((c) => c && typeof c === "object" && c.id)
-      .map((c) => ({
-        id: str(c.id, 60),
-        title: str(c.title, 30),
-        short: str(c.short || c.title, 8),
-        tag: str(c.tag, 24),
-        ...(c.kind === "phrases" ? { kind: "phrases" } : {}),
-        dials: (Array.isArray(c.dials) ? c.dials : [])
-          .filter((d) => d && typeof d === "object")
-          .map((d) => ({ label: str(d.label, 20), number: str(d.number, 24), urgent: Boolean(d.urgent) })),
-        rows: (Array.isArray(c.rows) ? c.rows : [])
-          .filter((r) => r && typeof r === "object")
-          .map((r) => ({ k: str(r.k, 30), v: str(r.v, 300) }))
-      }));
+    parsed.essentials = parsed.essentials.filter((c) => c && typeof c === "object" && c.id).map(cleanEssCard);
+
+    // The 住宿 card used to repeat the hotels as plain text
+    const OLD_STAY_ROWS = [
+      { k: "1/6–7 新宿", v: "CITY HOTEL N.U.T.S · 16:00 / 10:00（御苑前站 3 號口 3 分）" },
+      { k: "1/8 河口湖", v: "HAOSTAY（待確認：船津本館／美術館前館）" },
+      { k: "1/9–13 淺草", v: "Mi-HOTEL ASAKUSA · 16:00 / 11:00（自助・無電梯）" }
+    ];
+    const isOldRow = (r) => OLD_STAY_ROWS.some((o) => o.k === r.k && o.v === r.v);
+    if (builtIn) {
+      // Only when all three are still the original text; an edited card is left alone
+      const card = parsed.essentials.find((c) => c.id === "ess-stay" && !c.stays);
+      if (card && card.rows.filter(isOldRow).length === OLD_STAY_ROWS.length) {
+        card.stays = true;
+        card.rows = card.rows.filter((r) => !isOldRow(r));
+      }
+      parsed.essentials = parsed.essentials.map(cleanEssCard);
+    } else {
+      // Trips made with an older version started out with the Tokyo trip's cards:
+      // drop the ones nobody has edited since.
+      const tokyoCards = (window.DEFAULT_TRIP_DATA.essentials || []).filter((c) => !GENERIC_ESS_IDS.includes(c.id));
+      const untouched = new Set(
+        tokyoCards.map((c) =>
+          JSON.stringify(cleanEssCard(c.stays ? { ...c, stays: false, rows: [...OLD_STAY_ROWS, ...(c.rows || [])] } : c))
+        )
+      );
+      const kept = parsed.essentials.filter((c) => !untouched.has(JSON.stringify(c)));
+      if (kept.length !== parsed.essentials.length && !kept.some((c) => c.id === "ess-stay")) {
+        const stay = genericEssentials().find((c) => c.id === "ess-stay");
+        const at = kept.findIndex((c) => c.id === "ess-emergency") + 1;
+        kept.splice(at, 0, cleanEssCard(stay));
+      }
+      parsed.essentials = kept;
+    }
     if (!Array.isArray(parsed.phrases)) parsed.phrases = JSON.parse(JSON.stringify(window.DEFAULT_TRIP_DATA.phrases || []));
     return parsed;
   }
 
+  // Shared by local load, JSON import and Firebase sync so every source of
+  // state goes through the same migrations.
   function normalizeState(parsed) {
     if (!parsed || !parsed.meta || !Array.isArray(parsed.days)) return null;
     if (parsed.meta.title === "東京八日。") {
@@ -456,6 +603,9 @@
     ensureEssentials(parsed);
     ensureHotels(parsed);
     migrateHaostayStops(parsed);
+    linkHotels(parsed);
+    migrateChecklistDue(parsed);
+    stampEntryRates(parsed);
     return hydrateCoordinates(parsed);
   }
 
@@ -697,7 +847,7 @@
     });
 
     const newId = makeTripId(cityId || "custom");
-    const prevRate = (state && state.meta && Number(state.meta.exchangeRate)) || 0.209;
+    const prevRate = getRate();
     const prevBrandIcon = (state && state.meta && state.meta.brandIcon) || "dot";
     const prevHankoAuto = !(state && state.meta && state.meta.brandHankoAuto === false);
     const nextState = {
@@ -728,7 +878,7 @@
       expenses: [],
       checklist: [],
       phrases: JSON.parse(JSON.stringify((window.DEFAULT_TRIP_DATA && window.DEFAULT_TRIP_DATA.phrases) || [])),
-      essentials: JSON.parse(JSON.stringify((window.DEFAULT_TRIP_DATA && window.DEFAULT_TRIP_DATA.essentials) || [])),
+      essentials: genericEssentials(),
       ledger: {
         members: [{ id: "m1", name: "我" }],
         entries: []
@@ -838,6 +988,10 @@
       if (isFollowing()) saveFollowProgress();
       return;
     }
+    if (!options.skipCloud && !state.meta.rateLocked && autoRate) {
+      // Along with a real edit, so devices that never fetched a rate have a recent one
+      state.meta.exchangeRate = Number(autoRate.rate);
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       // Time of the last edit made on this device (cloud sync uses it to pick the newer copy)
@@ -866,10 +1020,10 @@
     return `¥${num.toLocaleString("en-US")}`;
   }
 
-  function formatTwd(jpyAmount) {
-    const rate = Number(state.meta.exchangeRate) || 0.209;
-    const twd = Math.round((Number(jpyAmount) || 0) * rate);
-    return `NT$${twd.toLocaleString("en-US")}`;
+  // Yen is converted at today's rate; a Money (ledger sums) carries its own NT$ value.
+  function formatTwd(amount) {
+    const twd = amount instanceof Money ? amount.twd : (Number(amount) || 0) * getRate();
+    return `NT$${Math.round(twd).toLocaleString("en-US")}`;
   }
 
   // ---------- Day photos chosen by the user ----------
@@ -1117,11 +1271,50 @@
   function showToast(message, duration = 2200) {
     const toast = document.getElementById("toast");
     toast.textContent = message;
+    toast.classList.remove("has-action");
     toast.classList.add("is-visible");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
-      toast.classList.remove("is-visible");
+      toast.classList.remove("is-visible", "has-action");
     }, duration);
+  }
+
+  // Deleting a stop, an entry or a list item happens right away; for 5 seconds the toast
+  // can bring it back. restore() works on the current state, so it is dropped if the trip
+  // was switched in the meantime.
+  const UNDO_MS = 5000;
+  function showUndoToast(message, restore) {
+    const tripId = activeTripId;
+    showToast(message, UNDO_MS);
+    const toast = document.getElementById("toast");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "toast-action";
+    btn.textContent = "復原";
+    btn.addEventListener("click", () => {
+      if (shareView.active || activeTripId !== tripId) {
+        showToast("已切換行程，無法復原");
+        return;
+      }
+      if (restore() === false) return;
+      saveState();
+      renderAll();
+      showToast("已復原");
+    });
+    toast.append(btn);
+    toast.classList.add("has-action");
+  }
+
+  // Puts a removed item back where it was (unless it is already there again)
+  function putBack(list, item, index) {
+    if (list.some((x) => x.id === item.id)) return;
+    list.splice(Math.min(index, list.length), 0, item);
+  }
+
+  // The trip's name, safe to use in a file name
+  function tripFileName() {
+    const name = String((state.meta && (state.meta.brand || state.meta.title)) || "trip");
+    return name.replace(/[\\/:*?"<>|。.\s]+/g, "-").replace(/^-+|-+$/g, "") || "trip";
   }
 
   function makeId(prefix) {
@@ -1139,8 +1332,12 @@
     );
   }
 
+  function getFixedExpenses() {
+    return sumMoney(state.expenses);
+  }
+
   function getFixedExpensesJpy() {
-    return state.expenses.reduce((sum, item) => sum + entryJpy(item), 0);
+    return getFixedExpenses().jpy;
   }
 
   // ---------- Theme ----------
@@ -1152,32 +1349,25 @@
     if (metaTheme) {
       metaTheme.setAttribute("content", theme === "dark" ? "#12110f" : "#f7f4ee");
     }
-    const icon = document.getElementById("themeIcon");
-    if (!icon) return;
-    if (theme === "dark") {
-      icon.innerHTML =
-        '<circle cx="12" cy="12" r="4"></circle>' +
-        '<line x1="12" y1="2" x2="12" y2="4"></line>' +
-        '<line x1="12" y1="20" x2="12" y2="22"></line>' +
-        '<line x1="4.93" y1="4.93" x2="6.34" y2="6.34"></line>' +
-        '<line x1="17.66" y1="17.66" x2="19.07" y2="19.07"></line>' +
-        '<line x1="2" y1="12" x2="4" y2="12"></line>' +
-        '<line x1="20" y1="12" x2="22" y2="12"></line>' +
-        '<line x1="4.93" y1="19.07" x2="6.34" y2="17.66"></line>' +
-        '<line x1="17.66" y1="6.34" x2="19.07" y2="4.93"></line>';
-    } else {
-      icon.innerHTML =
-        '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>';
-    }
+  }
+
+  const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+
+  // "light" | "dark" | "auto". A shared trip has no settings sheet, so it follows the phone.
+  function getThemeChoice() {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === "dark" || saved === "light" || saved === "auto") return saved;
+    return shareView.active ? "auto" : "light";
   }
 
   function initTheme() {
-    const saved = localStorage.getItem(THEME_KEY);
-    if (saved === "dark" || saved === "light") {
-      applyTheme(saved);
-    } else {
-      applyTheme("light");
-    }
+    const choice = getThemeChoice();
+    applyTheme(choice === "auto" ? (systemDark.matches ? "dark" : "light") : choice);
+    document.querySelectorAll("#themeChoice [data-theme-choice]").forEach((btn) => {
+      const on = btn.dataset.themeChoice === choice;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-checked", String(on));
+    });
   }
 
   // ---------- Rendering: Overview ----------
@@ -1295,6 +1485,192 @@
     return getStays().find((stay) => stay.dayIds.includes(dayId)) || null;
   }
 
+  // ---------- Lodging: kept once in meta.hotels, shown in three places ----------
+  // 首頁 lists meta.hotels, 行程 has one 「入住」 stop per hotel (hotel.stopId), and the 住宿
+  // card in 實用資訊 lists the hotels by itself. Editing the hotel or its stop updates all three.
+
+  function stayTimesText(h) {
+    return [h.checkIn ? `入住 ${h.checkIn}` : "", h.checkOut ? `退房 ${h.checkOut}` : ""].filter(Boolean).join("／");
+  }
+
+  function hotelStartIso(h) {
+    const start = monthDay(h && h.when);
+    if (!start) return "";
+    const day = state.days.find((d) => monthDay(d.date) === start);
+    if (day) return dayIsoDate(day);
+    const [month, date] = start.split("/");
+    return `${getTripYear()}-${month.padStart(2, "0")}-${date.padStart(2, "0")}`;
+  }
+
+  // "2027-01-06" for 2 nights → "1/6–1/8"
+  function hotelWhenText(iso, nights) {
+    const label = (value) => {
+      const d = parseIsoDate(value);
+      return d ? `${d.getMonth() + 1}/${d.getDate()}` : "";
+    };
+    if (!label(iso)) return "";
+    return nights > 0 ? `${label(iso)}–${label(shiftIsoDate(iso, nights))}` : label(iso);
+  }
+
+  // 「入住 A」 → 「入住 B」, 「從 A 出發」 → 「從 B 出發」, 「A 退房・出發」 → 「B 退房・出發」
+  function renameHotelInTitle(title, oldName, name) {
+    const text = String(title || "");
+    if (/^\s*入住/.test(text)) return `入住 ${name}`;
+    if (/^從\s*.+出發$/.test(text)) {
+      const latin = /[\x21-\x7e]/;
+      return `從${latin.test(name[0]) ? " " : ""}${name}${latin.test(name.slice(-1)) ? " " : ""}出發`;
+    }
+    const out = /^([^・]+?)\s*退房(.*)$/.exec(text);
+    if (out) return `${name} 退房${out[2]}`;
+    return oldName ? text.split(oldName).join(name) : text;
+  }
+
+  // Updates only the address and time parts of the stop's note; the rest is the user's text
+  function updateStayNote(note, prev, h) {
+    let text = String(note || "");
+    const oldAddress = (prev && prev.address) || "";
+    if (h.address !== oldAddress) {
+      // The whole line goes: directions written after the old address no longer apply
+      if (/^地址[:：].*$/m.test(text)) text = text.replace(/^地址[:：].*$/m, () => `地址：${h.address}`);
+      else if (oldAddress && text.includes(oldAddress)) text = text.split(oldAddress).join(h.address);
+      else text += `\n地址：${h.address}`;
+    }
+    const missing = [];
+    [["入住", "checkIn"], ["退房", "checkOut"]].forEach(([word, key]) => {
+      if (h[key] === ((prev && prev[key]) || "")) return;
+      const written = new RegExp(`${word}\\s*\\d{1,2}:\\d{2}`);
+      if (written.test(text)) text = text.replace(written, h[key] ? `${word} ${h[key]}` : word);
+      else if (h[key]) missing.push(`${word} ${h[key]}`);
+    });
+    if (missing.length) text += `\n${missing.join("／")}`;
+    return text
+      .split("\n")
+      .filter((line) => line.trim() && !/^地址[:：]\s*$/.test(line))
+      .join("\n");
+  }
+
+  // Other stops at the same hotel (從…出發, 退房) follow a new name or place
+  function retargetHotelStops(prev, h) {
+    if (!prev.mapQuery) return;
+    const moved = prev.mapQuery !== h.mapQuery;
+    const renamed = prev.name !== h.name;
+    if (!moved && !renamed) return;
+    state.days.forEach((day) =>
+      (day.stops || []).forEach((stop) => {
+        if (stop.mapQuery !== prev.mapQuery) return;
+        if (renamed) stop.title = renameHotelInTitle(stop.title, prev.name, h.name);
+        if (moved) {
+          stop.mapQuery = h.mapQuery;
+          delete stop.lat;
+          delete stop.lng;
+          queueStopGeocode(stop, { force: true });
+        }
+      })
+    );
+  }
+
+  // After the lodging sheet is saved: bring the 「入住」 stops in line with it.
+  function syncStopsFromHotels(prevHotels, hotels) {
+    const keptIds = new Set(hotels.map((h) => String(h.id)));
+    prevHotels.forEach((h) => {
+      if (keptIds.has(String(h.id)) || !h.stopId) return;
+      const found = findStopAndDayById(h.stopId);
+      if (found) found.day.stops = found.day.stops.filter((s) => s !== found.stop);
+    });
+    hotels.forEach((h) => {
+      const prev = prevHotels.find((p) => String(p.id) === String(h.id)) || null;
+      const changed = !prev || ["when", "nights", "name", "address", "checkIn", "checkOut", "mapQuery"].some((k) => prev[k] !== h[k]);
+      if (!changed || !h.name) return;
+      if (prev) retargetHotelStops(prev, h);
+      const start = monthDay(h.when);
+      const day = start ? state.days.find((d) => monthDay(d.date) === start) : null;
+      const found = h.stopId ? findStopAndDayById(h.stopId) : null;
+      if (found) {
+        const { stop } = found;
+        stop.title = `入住 ${h.name}`;
+        stop.note = updateStayNote(stop.note, prev, h);
+        if (prev && prev.checkIn && stop.time === prev.checkIn && h.checkIn) stop.time = h.checkIn;
+        if (day && day !== found.day) {
+          found.day.stops = found.day.stops.filter((s) => s !== stop);
+          day.stops.push(stop);
+        }
+      } else if (day && h.stopId !== "") {
+        // "" means its stop was deleted from the itinerary on purpose
+        const stop = {
+          id: makeId("stop"),
+          time: h.checkIn || "16:00",
+          title: `入住 ${h.name}`,
+          category: "stay",
+          cost: 0,
+          transit: "",
+          note: updateStayNote("", null, h),
+          mapQuery: h.mapQuery,
+          done: false
+        };
+        day.stops.push(stop);
+        h.stopId = stop.id;
+        queueStopGeocode(stop, { force: true });
+      }
+    });
+  }
+
+  // After a stop is saved in the itinerary: an 「入住」 stop updates its hotel, or adds one.
+  // Returns true when the lodging list changed.
+  function syncHotelFromStop(stop, before, day) {
+    if (!isCheckInStop(stop)) return false;
+    const name = stop.title.replace(/^\s*入住\s*/, "").trim();
+    if (!name) return false;
+    const hotels = state.meta.hotels || (state.meta.hotels = []);
+    const start = monthDay(day.date);
+    let h = hotels.find((x) => x.stopId === stop.id);
+    if (!h) h = hotels.find((x) => !x.stopId && start && monthDay(x.when) === start);
+    const times = parseStayTimes(stop.note);
+    const address = ((/^地址[:：]\s*(.+)$/m.exec(String(stop.note || "")) || [])[1] || "").trim();
+    if (!h) {
+      const stay = getStays().find((s) => s.stopId === stop.id);
+      // Without a 退房 stop the stay runs through the last day; you still leave on that day
+      const nightsLeft = state.days.length - 1 - state.days.indexOf(day);
+      const nights = Math.max(1, Math.min(stay ? stay.nights : 1, nightsLeft));
+      hotels.push({
+        id: makeId("h"),
+        when: hotelWhenText(dayIsoDate(day), nights),
+        nights,
+        name,
+        address,
+        note: "",
+        phone: "",
+        mapQuery: stop.mapQuery || name,
+        stopId: stop.id,
+        ...times
+      });
+      hotels.sort((x, y) => hotelStartIso(x).localeCompare(hotelStartIso(y)));
+      return true;
+    }
+    const prev = { ...h };
+    h.stopId = stop.id;
+    if (!before || before.title !== stop.title) h.name = name;
+    if (before && before.mapQuery !== stop.mapQuery && stop.mapQuery) h.mapQuery = stop.mapQuery;
+    if (before && before.note !== stop.note) {
+      const old = parseStayTimes(before.note);
+      if (times.checkIn !== old.checkIn) h.checkIn = times.checkIn;
+      if (times.checkOut !== old.checkOut) h.checkOut = times.checkOut;
+      const oldAddress = ((/^地址[:：]\s*(.+)$/m.exec(String(before.note || "")) || [])[1] || "").trim();
+      if (address !== oldAddress) h.address = address;
+    }
+    if (start && monthDay(h.when) !== start) h.when = hotelWhenText(dayIsoDate(day), Number(h.nights) || 0);
+    retargetHotelStops(prev, h);
+    return JSON.stringify(prev) !== JSON.stringify(h);
+  }
+
+  // Days were re-dated or moved: the hotels keep to the day their 「入住」 stop is on
+  function refreshHotelDates() {
+    (state.meta.hotels || []).forEach((h) => {
+      const found = h.stopId ? findStopAndDayById(h.stopId) : null;
+      const start = found && monthDay(found.day.date);
+      if (start && monthDay(h.when) !== start) h.when = hotelWhenText(dayIsoDate(found.day), Number(h.nights) || 0);
+    });
+  }
+
   // ---------- Now / next stop (top of the overview) ----------
 
   function sortedStops(day) {
@@ -1382,6 +1758,8 @@
       return;
     }
     const stop = info.stop;
+    // Paying usually happens where you are now, not where you are heading
+    const logStop = info.kind === "next" ? info.current || stop : null;
     const key = JSON.stringify([info.kind, info.label, info.flightText, stop && stop.id, stop && stop.title, stop && stop.transit, info.until, info.current && info.current.id, info.stay && info.stay.name]);
     if (card.dataset.key === key && !card.hidden) return;
     card.dataset.key = key;
@@ -1423,6 +1801,7 @@
           ? `<div class="now-actions">
               <a class="btn btn-primary btn-sm" href="${directionsUrl(null, stop)}" target="_blank" rel="noopener noreferrer">導航過去</a>
               <button type="button" class="btn btn-secondary btn-sm" data-now-day="${info.day.id}" data-now-stop="${escapeHtml(stop.id)}">看這天行程</button>
+              ${logStop ? `<button type="button" class="btn btn-secondary btn-sm" data-now-log="${escapeHtml(logStop.id)}" aria-label="記一筆「${escapeHtml(logStop.title)}」的花費">¥ 記帳</button>` : ""}
             </div>`
           : ""
       }
@@ -1690,7 +2069,8 @@
           .map((h, idx) => {
             const daySpan = hotelDaySpanLabel(h.when, h.nights);
             const whenMeta = [h.when, Number(h.nights) ? `${Number(h.nights)} 晚` : ""].filter(Boolean).join(" · ");
-            const sub = [h.address, h.note].filter(Boolean).join(" · ");
+            const times = /入住\s*\d/.test(h.note || "") ? "" : stayTimesText(h);
+            const sub = [h.address, times, h.note].filter(Boolean).join(" · ");
             const query = h.mapQuery || [h.name, h.address].filter(Boolean).join(" ");
             const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(query)}`;
             const phone = (h.phone || "").trim();
@@ -1800,6 +2180,7 @@
       const lastStr = `${lastYearPrefix}${pad(last.getMonth() + 1)} / ${pad(last.getDate())} (${WEEKDAY_ZH[last.getDay()]})`;
       state.meta.dateRange = `${firstStr} — ${lastStr}`;
     }
+    refreshHotelDates();
   }
 
   // Renumber day.id sequentially (1..N) and keep customPhotos paired with their day.
@@ -2770,6 +3151,21 @@
                 <div class="stop-foot">
                   ${costHtml}
                   <div class="stop-actions">
+                    <button
+                      class="stop-edit-btn stop-log-btn"
+                      type="button"
+                      data-action="log-stop"
+                      data-stop-id="${escapeHtml(stop.id)}"
+                      aria-label="記一筆「${escapeHtml(stop.title)}」的花費"
+                      title="記帳"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M6 4l6 8 6-8"></path>
+                        <line x1="12" y1="12" x2="12" y2="21"></line>
+                        <line x1="7" y1="14" x2="17" y2="14"></line>
+                        <line x1="7" y1="18" x2="17" y2="18"></line>
+                      </svg>
+                    </button>
                     <a class="stop-map-link" href="${mapUrl}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(legLabel)}">
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                         <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
@@ -3755,20 +4151,11 @@
   // ---------- Rendering: Budget & Converter ----------
 
   // Collapsed card summaries (收折時的摘要)
-  function updateConverterPeek() {
-    const el = document.getElementById("converterPeek");
-    if (!el) return;
-    const rate = Number(state.meta.exchangeRate) || 0;
-    const jpy = Number(document.getElementById("jpyInput").value) || 0;
-    const twd = Number(document.getElementById("twdInput").value) || 0;
-    el.textContent = `1 JPY = ${rate} TWD · ${formatJpy(jpy)} ≈ NT$${Math.round(twd).toLocaleString("en-US")}`;
-  }
-
   function syncConverterFromJpy() {
     const jpyInput = document.getElementById("jpyInput");
     const twdInput = document.getElementById("twdInput");
     const taxFree = document.getElementById("taxFreeToggle").checked;
-    const rate = Number(state.meta.exchangeRate) || 0.209;
+    const rate = getRate();
 
     const rawJpy = Number(jpyInput.value) || 0;
     const effectiveJpy = taxFree ? rawJpy / 1.1 : rawJpy;
@@ -3779,14 +4166,13 @@
     document.getElementById("effectiveJpyHint").textContent = taxFree
       ? `退稅後 ${formatJpy(effectiveJpy)}`
       : "";
-    updateConverterPeek();
   }
 
   function syncConverterFromTwd() {
     const jpyInput = document.getElementById("jpyInput");
     const twdInput = document.getElementById("twdInput");
     const taxFree = document.getElementById("taxFreeToggle").checked;
-    const rate = Number(state.meta.exchangeRate) || 0.209;
+    const rate = getRate();
 
     const twd = Number(twdInput.value) || 0;
     const baseJpy = rate > 0 ? twd / rate : 0;
@@ -3796,21 +4182,21 @@
     document.getElementById("effectiveJpyHint").textContent = taxFree
       ? `退稅後 ${formatJpy(baseJpy)}`
       : "";
-    updateConverterPeek();
   }
 
   function renderBudget() {
     const itineraryJpy = getItineraryTotalJpy();
-    const fixedJpy = getFixedExpensesJpy();
+    const fixed = getFixedExpenses();
+    const fixedJpy = fixed.jpy;
     const grandTotalJpy = fixedJpy + itineraryJpy;
     const cap = Number(state.meta.budgetCapJpy) || 230000;
     const ratio = Math.min(100, Math.round((grandTotalJpy / cap) * 100));
     renderSpendMetric();
 
-    document.getElementById("exchangeRateInput").value = state.meta.exchangeRate;
+    renderRateStatus();
     document.getElementById("budgetTotalJpy").textContent = formatJpy(grandTotalJpy);
     document.getElementById("budgetCapText").textContent = `上限 ${formatJpy(cap)}`;
-    document.getElementById("budgetTotalTwd").textContent = `${formatTwd(grandTotalJpy)}（固定支出 ${formatJpy(fixedJpy)} ＋ 行程預估 ${formatJpy(itineraryJpy)}）`;
+    document.getElementById("budgetTotalTwd").textContent = `${formatTwd(fixed.plus(moneyAt(itineraryJpy)))}（固定支出 ${formatJpy(fixedJpy)} ＋ 行程預估 ${formatJpy(itineraryJpy)}）`;
 
     const bar = document.getElementById("budgetProgressBar");
     bar.style.width = `${ratio}%`;
@@ -3910,8 +4296,139 @@
     });
   }
 
+  // ---------- Exchange rate ----------
+  // Fetched once a day into this device's own storage, never into the trip: writing it to
+  // the trip would count as an edit and could overwrite newer data from another phone.
+  // A rate the user typed in (meta.rateLocked) always wins.
+  const AUTO_RATE_KEY = "trip2japan_auto_rate_v1"; // { rate, date, fetchedOn }
+  const RATE_SOURCES = [
+    "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/jpy.min.json",
+    "https://latest.currency-api.pages.dev/v1/currencies/jpy.min.json"
+  ];
+  const RATE_RETRY_MS = 10 * 60 * 1000;
+
+  // Yen has been worth NT$0.15–0.35 for decades: anything far outside is a broken answer
+  const isSaneRate = (rate) => rate > 0.05 && rate < 1;
+
+  let autoRate = (() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(AUTO_RATE_KEY));
+      if (saved && isSaneRate(Number(saved.rate))) return saved;
+    } catch {
+      /* ignore */
+    }
+    return null;
+  })();
+  let rateTriedAt = 0;
+  let rateFetching = false;
+
   function getRate() {
-    return Number(state.meta.exchangeRate) || 0.209;
+    if (!state.meta.rateLocked && autoRate) return Number(autoRate.rate);
+    return Number(state.meta.exchangeRate) || DEFAULT_RATE;
+  }
+
+  async function refreshRate({ force = false } = {}) {
+    if (state.meta.rateLocked || rateFetching || navigator.onLine === false) return;
+    if (!force && autoRate && autoRate.fetchedOn === todayIso()) return;
+    if (!force && Date.now() - rateTriedAt < RATE_RETRY_MS) return;
+    rateTriedAt = Date.now();
+    rateFetching = true;
+    try {
+      for (const url of RATE_SOURCES) {
+        const abort = new AbortController();
+        const timer = setTimeout(() => abort.abort(), 8000);
+        try {
+          const res = await fetch(url, { signal: abort.signal, credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" });
+          const data = res.ok ? await res.json() : null;
+          const rate = Math.round(Number(data && data.jpy && data.jpy.twd) * 10000) / 10000;
+          if (!isSaneRate(rate)) continue;
+          autoRate = { rate, date: /^\d{4}-\d{2}-\d{2}$/.test(data.date) ? data.date : todayIso(), fetchedOn: todayIso() };
+          try {
+            localStorage.setItem(AUTO_RATE_KEY, JSON.stringify(autoRate));
+          } catch {
+            /* private mode: fetched again next time */
+          }
+          renderRateDependents();
+          return;
+        } catch {
+          /* try the next source */
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    } finally {
+      rateFetching = false;
+      renderRateStatus();
+    }
+  }
+
+  function renderRateDependents() {
+    renderOverview();
+    renderDayBanner();
+    renderTimeline();
+    renderBudget();
+    renderLedger();
+    // Leave the converter alone while someone is typing in it
+    if (document.activeElement !== document.getElementById("twdInput")) syncConverterFromJpy();
+    else syncConverterFromTwd();
+  }
+
+  function renderRateStatus() {
+    const input = document.getElementById("exchangeRateInput");
+    const note = document.getElementById("rateNote");
+    const auto = document.getElementById("rateAutoToggle");
+    if (!input || !note || !auto) return;
+    const locked = Boolean(state.meta.rateLocked);
+    if (document.activeElement !== input) input.value = getRate();
+    auto.checked = !locked;
+    const d = autoRate && parseIsoDate(autoRate.date);
+    note.textContent = locked
+      ? "已鎖定你輸入的匯率"
+      : d
+        ? `${d.getMonth() + 1}/${d.getDate()} 的匯率${autoRate.fetchedOn === todayIso() ? "" : "，有網路時會更新"}`
+        : "有網路時會自動更新";
+  }
+
+  // An amount in both currencies. Ledger sums add up what each entry was worth at its own
+  // rate, so a new rate never changes an old total. Compared or divided like a number, it
+  // counts as its yen value.
+  class Money {
+    constructor(jpy = 0, twd = 0) {
+      this.jpy = jpy;
+      this.twd = twd;
+    }
+    valueOf() {
+      return this.jpy;
+    }
+    plus(other, times = 1) {
+      return new Money(this.jpy + other.jpy * times, this.twd + other.twd * times);
+    }
+    times(k) {
+      return new Money(this.jpy * k, this.twd * k);
+    }
+    // Never below zero, in either currency
+    floor() {
+      return this.jpy > 0 ? new Money(this.jpy, Math.max(0, this.twd)) : new Money();
+    }
+  }
+
+  function entryRate(entry) {
+    return Number(entry && entry.rate) || getRate();
+  }
+
+  function entryMoney(entry) {
+    const jpy = entryJpy(entry);
+    const twd = entry.currency === "TWD" && Number(entry.twd) > 0 ? Number(entry.twd) : jpy * entryRate(entry);
+    return new Money(jpy, twd);
+  }
+
+  function sumMoney(entries) {
+    return entries.reduce((sum, e) => sum.plus(entryMoney(e)), new Money());
+  }
+
+  // A budget set in yen, at the rate of the day it was set
+  function moneyAt(jpy, rate = getRate()) {
+    return new Money(Number(jpy) || 0, (Number(jpy) || 0) * rate);
   }
 
   function formatTwdAmount(twd) {
@@ -3922,10 +4439,10 @@
     return entry.kind === "settle";
   }
 
-  // An entry paid in NT$ keeps the amount actually paid; its yen value follows
-  // the current exchange rate. `jpy` is still stored for older app versions.
+  // An entry paid in NT$ keeps the amount actually paid; its yen value uses the rate of the
+  // day it was recorded. `jpy` is still stored for older app versions.
   function entryJpy(entry) {
-    if (entry.currency === "TWD" && Number(entry.twd) > 0) return Number(entry.twd) / getRate();
+    if (entry.currency === "TWD" && Number(entry.twd) > 0) return Number(entry.twd) / entryRate(entry);
     return Number(entry.jpy) || 0;
   }
 
@@ -3943,12 +4460,12 @@
     if (primaryCurrency === "TWD") {
       return isTwd
         ? { main: formatTwdAmount(entry.twd), sub: formatJpy(entryJpy(entry)) }
-        : { main: formatTwd(entry.jpy), sub: formatJpy(entry.jpy) };
+        : { main: formatTwd(entryMoney(entry)), sub: formatJpy(entry.jpy) };
     }
     if (isTwd) {
       return { main: formatTwdAmount(entry.twd), sub: `≈ ${formatJpy(entryJpy(entry))}` };
     }
-    return { main: formatJpy(entry.jpy), sub: formatTwd(entry.jpy) };
+    return { main: formatJpy(entry.jpy), sub: formatTwd(entryMoney(entry)) };
   }
 
   // "2027-01-08" → Day 3 of the itinerary (matched on the day's "1/8 (五)" label).
@@ -4135,6 +4652,16 @@
     };
   }
 
+  // A sheet works at the rate of the entry it edits; a new entry gets today's
+  function formRate(form) {
+    return Number(form.dataset.rate) || getRate();
+  }
+
+  function setFormRate(form, entry) {
+    if (entry) form.dataset.rate = entryRate(entry);
+    else delete form.dataset.rate;
+  }
+
   function updateAmountHint(form) {
     const hint = form.querySelector("[data-amount-hint]");
     if (!hint) return;
@@ -4143,7 +4670,8 @@
       hint.textContent = "";
       return;
     }
-    hint.textContent = currency === "TWD" ? `≈ ${formatJpy(amount / getRate())}` : `≈ ${formatTwd(amount)}`;
+    const rate = formRate(form);
+    hint.textContent = currency === "TWD" ? `≈ ${formatJpy(amount / rate)}` : `≈ ${formatTwd(moneyAt(amount, rate))}`;
   }
 
   function updateSplitHint(form) {
@@ -4204,8 +4732,9 @@
     return {
       date: form.elements.date.value || todayIso(),
       title,
-      jpy: currency === "TWD" ? Math.round(amount / getRate()) : amount,
+      jpy: currency === "TWD" ? Math.round(amount / formRate(form)) : amount,
       ...(currency === "TWD" ? { currency: "TWD", twd: amount } : {}),
+      rate: formRate(form),
       category,
       paidBy: form.elements.paidBy.value,
       method: form.elements.method.value,
@@ -4228,6 +4757,7 @@
     form.elements.title.value = entry.title || "";
     fillAmount(form, entry);
     keypadExpr = String(form.elements.amount.value || "");
+    keypadPrefilled = false;
     form.elements.category.value = entry.category || "其他";
     setSelectValue(form.elements.method, entry.method || "現金");
     if (getLedgerMembers().some((m) => m.id === entry.paidBy)) form.elements.paidBy.value = entry.paidBy;
@@ -4246,31 +4776,31 @@
     const sent = {};
     const received = {};
     members.forEach((m) => {
-      paid[m.id] = 0;
-      share[m.id] = 0;
-      sent[m.id] = 0;
-      received[m.id] = 0;
+      paid[m.id] = new Money();
+      share[m.id] = new Money();
+      sent[m.id] = new Money();
+      received[m.id] = new Money();
     });
 
-    let total = 0;
+    let total = new Money();
     state.ledger.entries.forEach((entry) => {
-      const amount = entryJpy(entry);
+      const amount = entryMoney(entry);
       if (isSettle(entry)) {
         const to = getSettleTo(entry);
         if (entry.paidBy in sent && to in received && to !== entry.paidBy) {
-          sent[entry.paidBy] += amount;
-          received[to] += amount;
+          sent[entry.paidBy] = sent[entry.paidBy].plus(amount);
+          received[to] = received[to].plus(amount);
         }
         return;
       }
-      total += amount;
-      if (entry.paidBy in paid) paid[entry.paidBy] += amount;
+      total = total.plus(amount);
+      if (entry.paidBy in paid) paid[entry.paidBy] = paid[entry.paidBy].plus(amount);
       const parts = (entry.split || []).filter((id) => id in share);
       const sharers = parts.length ? parts : [entry.paidBy].filter((id) => id in share);
       if (!sharers.length) return;
-      const each = amount / sharers.length;
+      const each = amount.times(1 / sharers.length);
       sharers.forEach((id) => {
-        share[id] += each;
+        share[id] = share[id].plus(each);
       });
     });
 
@@ -4281,7 +4811,7 @@
       share: share[m.id],
       sent: sent[m.id],
       received: received[m.id],
-      net: paid[m.id] - share[m.id] + sent[m.id] - received[m.id]
+      net: paid[m.id].plus(share[m.id], -1).plus(sent[m.id]).plus(received[m.id], -1)
     }));
 
     const debtors = balances.filter((b) => b.net < -0.5).map((b) => ({ ...b, left: -b.net }));
@@ -4300,7 +4830,8 @@
           toId: creditors[j].id,
           from: debtors[i].name,
           to: creditors[j].name,
-          jpy: amount
+          jpy: amount,
+          money: debtShare(debtors[i].net, amount)
         });
       }
       debtors[i].left -= amount;
@@ -4310,6 +4841,13 @@
     }
 
     return { total, balances, transfers };
+  }
+
+  // Part of what someone owes, in NT$ at the rates their entries were recorded with
+  function debtShare(net, jpy) {
+    const rate = net.twd / net.jpy;
+    const today = getRate();
+    return moneyAt(jpy, rate > today / 2 && rate < today * 2 ? rate : today);
   }
 
   function describeSplit(entry) {
@@ -4625,21 +5163,15 @@
     });
     entriesEl.innerHTML = [...groups.entries()]
       .map(([date, list]) => {
-        const dayTotal = list.filter((e) => !isSettle(e)).reduce((sum, e) => sum + entryJpy(e), 0);
+        const dayTotal = sumMoney(list.filter((e) => !isSettle(e)));
         // What I actually spent this day: what I paid, plus repayments I made, minus repayments I got
         const meId = getLedgerMembers()[0]?.id;
-        const myNet = Math.max(
-          0,
-          list.reduce((sum, e) => {
-            const v = entryJpy(e);
-            if (isSettle(e)) {
-              if (e.paidBy === meId) return sum + v;
-              if (getSettleTo(e) === meId) return sum - v;
-              return sum;
-            }
-            return e.paidBy === meId ? sum + v : sum;
-          }, 0)
-        );
+        const myNet = list
+          .reduce((sum, e) => {
+            if (isSettle(e) && getSettleTo(e) === meId) return sum.plus(entryMoney(e), -1);
+            return e.paidBy === meId ? sum.plus(entryMoney(e)) : sum;
+          }, new Money())
+          .floor();
         const showNet = Math.round(myNet) !== Math.round(dayTotal);
         const totalHtml = showNet
           ? `<span class="ledger-day-net" title="我實際花的（已扣還款）">${formatMain(myNet)}</span><s class="ledger-day-gross">${formatMain(dayTotal)}</s>`
@@ -4715,6 +5247,11 @@
       .join("")}</div>`;
   }
 
+  // Adds an amount to a category → Money map
+  function addTo(map, key, money) {
+    map.set(key, (map.get(key) || new Money()).plus(money));
+  }
+
   function renderLedgerStats() {
     const el = document.getElementById("ledgerStats");
     const expenses = state.ledger.entries.filter((e) => !isSettle(e));
@@ -4727,15 +5264,15 @@
     const byMethod = new Map();
     const byDate = new Map();
     const byTag = new Map();
-    let total = 0;
+    let total = new Money();
     let biggest = expenses[0];
     expenses.forEach((e) => {
-      const v = entryJpy(e);
-      total += v;
-      byCat.set(e.category || "其他", (byCat.get(e.category || "其他") || 0) + v);
-      byMethod.set(e.method || "其他", (byMethod.get(e.method || "其他") || 0) + v);
-      byDate.set(e.date, (byDate.get(e.date) || 0) + v);
-      normalizeTagList(e.tags).forEach((t) => byTag.set(t, (byTag.get(t) || 0) + v));
+      const v = entryMoney(e);
+      total = total.plus(v);
+      addTo(byCat, e.category || "其他", v);
+      addTo(byMethod, e.method || "其他", v);
+      addTo(byDate, e.date, v);
+      normalizeTagList(e.tags).forEach((t) => addTo(byTag, t, v));
       if (v > entryJpy(biggest)) biggest = e;
     });
     const sortDesc = (map) => [...map.entries()].sort((a, b) => b[1] - a[1]);
@@ -4745,14 +5282,14 @@
       <div class="stat-figures">
         <div class="stat-figure">
           <span class="stat-figure-label">日均（${byDate.size} 天）</span>
-          <span class="stat-figure-value tabular">${formatMain(total / byDate.size)}</span>
+          <span class="stat-figure-value tabular">${formatMain(total.times(1 / byDate.size))}</span>
         </div>
         <div class="stat-figure">
           <span class="stat-figure-label">最高單日 · ${escapeHtml(formatLedgerDate(topDate))}</span>
           <span class="stat-figure-value tabular">${formatMain(topDay)}</span>
         </div>
       </div>
-      <p class="stat-note">單筆最高：${escapeHtml(biggest.title)} ${formatMain(entryJpy(biggest))}</p>
+      <p class="stat-note">單筆最高：${escapeHtml(biggest.title)} ${formatMain(entryMoney(biggest))}</p>
       ${renderFold("stats-cat", `<span class="fold-title">依分類</span>${foldTop(sortDesc(byCat), total)}`, renderStatBars(sortDesc(byCat), total, categoryColor))}
       ${renderFold("stats-method", `<span class="fold-title">依付款方式</span>${foldTop(sortDesc(byMethod), total)}`, renderStatBars(sortDesc(byMethod), total))}
       ${
@@ -4772,11 +5309,11 @@
   // to others, minus what others paid back to me.
   function computeMySpending(ledger = computeLedger()) {
     const me = ledger.balances[0];
-    if (!me) return 0;
-    return Math.max(0, me.paid + me.sent - me.received);
+    if (!me) return new Money();
+    return me.paid.plus(me.sent).plus(me.received, -1).floor();
   }
 
-  // Amounts in the ledger follow the ¥ / NT$ switch
+  // Amounts in the ledger follow the ¥ / NT$ switch (a yen number or a Money)
   function formatMain(jpy) {
     return primaryCurrency === "TWD" ? formatTwd(jpy) : formatJpy(jpy);
   }
@@ -4832,7 +5369,7 @@
             (t) => `
           <div class="settle-row">
             <span class="settle-who">${escapeHtml(t.from)}<span class="settle-arrow" aria-hidden="true">→</span>${escapeHtml(t.to)}</span>
-            <span class="settle-amount tabular">${formatMain(t.jpy)}<span class="settle-twd">${formatOther(t.jpy)}</span></span>
+            <span class="settle-amount tabular">${formatMain(t.money)}<span class="settle-twd">${formatOther(t.money)}</span></span>
             <button type="button" class="settle-done-btn" data-action="settle-transfer" data-from="${escapeHtml(t.fromId)}" data-to="${escapeHtml(t.toId)}" data-jpy="${Math.round(t.jpy)}" aria-label="記錄 ${escapeHtml(t.from)} 已還給 ${escapeHtml(t.to)}">已還</button>
           </div>`
           )
@@ -4848,7 +5385,8 @@
       .map((b) => {
         const net = Math.sign(b.net) * Math.round(Math.abs(b.net)); // round half away from zero, like the share
         const cls = net > 0 ? "is-plus" : net < 0 ? "is-minus" : "";
-        const netText = net > 0 ? `應收 ${formatMain(net)}` : net < 0 ? `應付 ${formatMain(-net)}` : "已平衡";
+        const owed = formatMain(debtShare(b.net, Math.abs(net)));
+        const netText = net > 0 ? `應收 ${owed}` : net < 0 ? `應付 ${owed}` : "已平衡";
         const parts = [];
         if (b.paid >= 0.5) parts.push(`付 ${formatMain(b.paid)}`);
         if (b.share >= 0.5) parts.push(`攤 ${formatMain(b.share)}`);
@@ -4895,6 +5433,7 @@
     form.elements.note.value = "";
     form.elements.currency.value = "JPY";
     keypadExpr = "";
+    keypadPrefilled = false;
     setFormTags(form, []);
     updateAmountHint(form);
     updateSplitHint(form);
@@ -4924,6 +5463,7 @@
   }
 
   let keypadExpr = "";
+  let keypadPrefilled = false; // the amount shown is a suggestion, not something typed
   let sheetKind = "expense";
 
   // Tiny arithmetic for the keypad: numbers with + - * / (× ÷ first), nothing else.
@@ -4959,6 +5499,8 @@
 
   function pressKey(key) {
     const isOp = /^[+\-*/]$/.test(key);
+    if (keypadPrefilled && /^[\d.]+$/.test(key)) keypadExpr = "";
+    keypadPrefilled = false;
     if (key === "AC") keypadExpr = "";
     else if (key === "back") keypadExpr = keypadExpr.slice(0, -1);
     else if (isOp) {
@@ -4987,7 +5529,9 @@
       `${currency === "TWD" ? "NT$" : "¥"}${value.toLocaleString("en-US")}`;
     form.querySelector("[data-entry-expr]").textContent = hasOp
       ? keypadExpr.replace(/[+\-*/]/g, (op) => ` ${OP_GLYPH[op]} `)
-      : "";
+      : keypadPrefilled && sheetKind === "expense"
+        ? "預估金額，按數字可直接改"
+        : "";
     form.querySelector("[data-currency-toggle]").textContent = currency;
     updateAmountHint(form);
     updateSplitHint(form);
@@ -5321,6 +5865,7 @@
     const currency = r.currency === "TWD" ? "TWD" : "JPY";
     form.elements.currency.value = currency;
     keypadExpr = String(total);
+    keypadPrefilled = false;
     commitKeypad();
     renderSheetAmount();
     const orig = String(r.title || "").trim();
@@ -5700,12 +6245,28 @@
     showSheetPanel();
   }
 
+  const STOP_TO_LEDGER_CATEGORY = { sight: "門票體驗", food: "餐飲", shop: "購物", transit: "交通", stay: "住宿" };
+
+  // 記帳 from a stop: name, category, day and estimate are already filled in
+  function openLedgerForStop(stopId) {
+    if (shareView.active) return;
+    const found = findStopAndDayById(stopId);
+    if (!found) return;
+    openLedgerSheet({
+      title: cleanStopPlaceTitle(found.stop.title) || found.stop.title,
+      category: STOP_TO_LEDGER_CATEGORY[found.stop.category] || "其他",
+      date: dayIsoDate(found.day),
+      jpy: Number(found.stop.cost) || 0
+    });
+  }
+
   // entry: edit it (expense or repayment). Otherwise kind "settle" starts a repayment
   // (optionally prefilled from a settlement suggestion), anything else a new expense.
-  function openLedgerSheet({ entry = null, kind = "expense", from = "", to = "", jpy = 0 } = {}) {
+  function openLedgerSheet({ entry = null, kind = "expense", from = "", to = "", jpy = 0, title = "", category = "", date = "" } = {}) {
     const form = document.getElementById("ledgerForm");
     const members = getLedgerMembers();
     ledgerEditingId = entry ? entry.id : null;
+    setFormRate(form, entry);
     if (entry) {
       fillEntryForm(form, entry);
       setSheetKind(isSettle(entry) ? "settle" : "expense");
@@ -5719,6 +6280,9 @@
     } else {
       ledgerSplit.ledgerForm = null;
       resetLedgerForm();
+      if (title) form.elements.title.value = title;
+      if (category) form.elements.category.value = category;
+      if (date) form.elements.date.value = date;
       setSheetKind(kind);
       renderEntryForm(form);
       // A new expense starts as personal (only the payer); tap 全員 or names to split
@@ -5728,10 +6292,11 @@
       if (kind === "settle") {
         form.querySelector("[data-settle-from]").value = from || (members[1] || members[0]).id;
         form.elements.to.value = to || members[0].id;
-        if (jpy > 0) {
-          keypadExpr = String(Math.round(jpy));
-          commitKeypad();
-        }
+      }
+      if (jpy > 0) {
+        keypadExpr = String(Math.round(jpy));
+        keypadPrefilled = true; // the first digit typed replaces it
+        commitKeypad();
       }
       document.getElementById("ledgerEntryStamp").textContent = "";
     }
@@ -5770,8 +6335,9 @@
         kind: "settle",
         date: form.elements.date.value || todayIso(),
         title: "還款",
-        jpy: currency === "TWD" ? Math.round(amount / getRate()) : amount,
+        jpy: currency === "TWD" ? Math.round(amount / formRate(form)) : amount,
         ...(currency === "TWD" ? { currency: "TWD", twd: amount } : {}),
+        rate: formRate(form),
         category: "還款",
         paidBy: from,
         method: form.elements.method.value,
@@ -5813,7 +6379,8 @@
       basis: b.basis === "mine" ? "mine" : "all",
       categories: obj(b.categories), // last-used category amounts, only to prefill the sheet
       days: obj(b.days), // date -> that day's budget; a day without one has no budget
-      dayCats: obj(b.dayCats) // date -> that day's category budgets
+      dayCats: obj(b.dayCats), // date -> that day's category budgets
+      dayRates: obj(b.dayRates) // date -> exchange rate when that budget was set
     };
   }
 
@@ -5821,7 +6388,8 @@
   // from other days or from the last-used amount.
   function getDayBudget(date) {
     const v = Number(getLedgerBudget().days[date]);
-    return v > 0 ? { amount: v, custom: true } : { amount: 0, custom: false };
+    const rate = Number(getLedgerBudget().dayRates[date]) || getRate();
+    return v > 0 ? { amount: v, rate, custom: true } : { amount: 0, rate, custom: false };
   }
 
   function getDayCatBudgets(date, cap) {
@@ -5838,24 +6406,23 @@
 
   // What counts toward the budget: the whole entry, or only the first member's share.
   function budgetValue(entry, basis) {
-    const amount = entryJpy(entry);
+    const amount = entryMoney(entry);
     if (basis !== "mine") return amount;
     const me = getLedgerMembers()[0];
     const valid = (entry.split || []).filter((id) => getLedgerMembers().some((m) => m.id === id));
     const parts = valid.length ? valid : [entry.paidBy];
-    return me && parts.includes(me.id) ? amount / parts.length : 0;
+    return me && parts.includes(me.id) ? amount.times(1 / parts.length) : new Money();
   }
 
   function getDaySpending(date, basis) {
     const byCat = new Map();
-    let total = 0;
+    let total = new Money();
     state.ledger.entries.forEach((e) => {
       if (isSettle(e) || e.date !== date) return;
       const v = budgetValue(e, basis);
       if (v <= 0) return;
-      total += v;
-      const cat = e.category || "其他";
-      byCat.set(cat, (byCat.get(cat) || 0) + v);
+      total = total.plus(v);
+      addTo(byCat, e.category || "其他", v);
     });
     return { total, byCat };
   }
@@ -5919,22 +6486,24 @@
     const date = ledgerBudgetDate || todayIso();
     const isToday = date === todayIso();
     const budget = getLedgerBudget();
-    const { amount: cap, custom } = getDayBudget(date);
+    const { amount: capJpy, rate: capRate } = getDayBudget(date);
+    const cap = moneyAt(capJpy, capRate);
+    const left = (limit, used) => limit.plus(used, -1).floor();
     const { total, byCat } = getDaySpending(date, budget.basis);
     const tripDay = getTripDayForDate(date);
     const over = cap > 0 && total > cap + 0.5;
-    const catBudgets = getDayCatBudgets(date, cap);
+    const catBudgets = getDayCatBudgets(date, capJpy);
 
     const cats = [
       ...LEDGER_CATEGORIES,
       ...[...byCat.keys()].filter((c) => !LEDGER_CATEGORIES.includes(c))
     ].filter((c) => byCat.has(c) || Number(catBudgets[c]) > 0);
     const segments = cats.filter((c) => byCat.get(c) > 0).map((c) => ({ cat: c, value: byCat.get(c) }));
-    const base = cap > 0 ? Math.max(cap, total) : total;
+    const base = cap > 0 ? Math.max(cap, total) : total.jpy;
 
     // The line under the amount doubles as the budget button (pencil = editable)
     const PENCIL = `<svg class="ring-edit-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg>`;
-    const noteText = cap > 0 ? (over ? `超支 ${formatMain(total - cap)}` : `剩 ${formatMain(cap - total)}`) : "未設預算";
+    const noteText = cap > 0 ? (over ? `超支 ${formatMain(left(total, cap))}` : `剩 ${formatMain(left(cap, total))}`) : "未設預算";
     const centerSub = `<button type="button" class="ring-center-note ring-edit${over ? " is-over" : ""}" data-action="edit-day-budget" aria-label="${cap > 0 ? "調整預算" : "設定預算"}">${noteText}${PENCIL}</button>`;
 
     const overCats = cats.filter((c) => {
@@ -5943,14 +6512,14 @@
     }).length;
     const legend = cats
       .map((c) => {
-        const spent = byCat.get(c) || 0;
-        const catCap = Number(catBudgets[c]) || 0;
+        const spent = byCat.get(c) || new Money();
+        const catCap = moneyAt(catBudgets[c], capRate);
         const catOver = catCap > 0 && spent > catCap + 0.5;
         const share = total > 0 ? Math.round((spent / total) * 100) : 0;
         const note = catCap > 0
           ? catOver
-            ? `<span class="day-budget-cat-note is-over">超支 ${formatMain(spent - catCap)}</span>`
-            : `<span class="day-budget-cat-note">剩 ${formatMain(catCap - spent)}</span>`
+            ? `<span class="day-budget-cat-note is-over">超支 ${formatMain(left(spent, catCap))}</span>`
+            : `<span class="day-budget-cat-note">剩 ${formatMain(left(catCap, spent))}</span>`
           : spent > 0
             ? `<span class="day-budget-cat-note">${share}%</span>`
             : "";
@@ -5994,7 +6563,7 @@
         ${isToday ? "" : `<button type="button" class="btn btn-ghost day-budget-jump" data-budget-nav="today">回到今天</button>`}
       </div>
       <div class="day-budget-body">
-        <div class="ring-wrap" role="img" aria-label="${isToday ? "今天" : "這天"}花了 ${formatMain(total)}${cap > 0 ? `，預算 ${formatMain(cap)}，${over ? `超支 ${formatMain(total - cap)}` : `剩 ${formatMain(cap - total)}`}` : ""}">
+        <div class="ring-wrap" role="img" aria-label="${isToday ? "今天" : "這天"}花了 ${formatMain(total)}${cap > 0 ? `，預算 ${formatMain(cap)}，${over ? `超支 ${formatMain(left(total, cap))}` : `剩 ${formatMain(left(cap, total))}`}` : ""}">
           ${renderBudgetRing(segments, base, over)}
           <div class="ring-center tabular">
             <span class="ring-center-label">${isToday ? "今天花了" : "這天花了"}</span>
@@ -6037,16 +6606,15 @@
     if (!el) return;
     const total = computeMySpending();
     const byCat = new Map();
-    let catTotal = 0;
+    let catTotal = new Money();
     const days = new Set();
     state.ledger.entries.forEach((e) => {
       if (isSettle(e)) return;
       const v = budgetValue(e, "mine");
       if (v <= 0) return;
-      catTotal += v;
+      catTotal = catTotal.plus(v);
       days.add(e.date);
-      const cat = e.category || "其他";
-      byCat.set(cat, (byCat.get(cat) || 0) + v);
+      addTo(byCat, e.category || "其他", v);
     });
     const cats = [...LEDGER_CATEGORIES, ...[...byCat.keys()].filter((c) => !LEDGER_CATEGORIES.includes(c))].filter((c) => byCat.get(c) > 0);
     const segments = cats.map((c) => ({ cat: c, value: byCat.get(c) }));
@@ -6069,7 +6637,7 @@
       </div>
       <div class="day-budget-body">
         <div class="ring-wrap" role="img" aria-label="整趟旅程花了 ${formatMain(total)}">
-          ${renderBudgetRing(segments, catTotal, false)}
+          ${renderBudgetRing(segments, catTotal.jpy, false)}
           <div class="ring-center tabular">
             <span class="ring-center-label">總花費</span>
             <span class="ring-center-value">${formatMain(total)}</span>
@@ -6141,6 +6709,7 @@
     const exp = id ? state.expenses.find((x) => x.id === id) : null;
     if (id && !exp) return;
     expenseEditingId = exp ? exp.id : null;
+    setFormRate(form, exp);
     form.elements.title.value = exp ? exp.name || "" : "";
     setSelectValue(form.elements.category, exp ? exp.category || "其他" : "購物");
     if (exp) fillAmount(form, exp);
@@ -6443,14 +7012,14 @@
       if (/^[=+\-@]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
       return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    const header = ["日期", "類型", "項目", "分類", "金額 (JPY)", "原幣", "原幣金額", "付款人", "分攤成員", "每人分攤 (JPY)", "付款方式", "標籤", "備註"];
+    const header = ["日期", "類型", "項目", "分類", "金額 (JPY)", "原幣", "原幣金額", "付款人", "分攤成員", "每人分攤 (JPY)", "付款方式", "標籤", "備註", "匯率"];
     const rows = entries.map((e) => {
       const jpy = Math.round(entryJpy(e));
       const isTwd = e.currency === "TWD" && Number(e.twd) > 0;
       const original = [isTwd ? "TWD" : "JPY", isTwd ? Math.round(e.twd) : jpy];
       if (isSettle(e)) {
         const to = getMemberName(getSettleTo(e));
-        return [e.date, "還款", `${getMemberName(e.paidBy)} → ${to}`, "", jpy, ...original, getMemberName(e.paidBy), to, "", e.method, "", e.note];
+        return [e.date, "還款", `${getMemberName(e.paidBy)} → ${to}`, "", jpy, ...original, getMemberName(e.paidBy), to, "", e.method, "", e.note, entryRate(e)];
       }
       const split = (e.split || []).length ? e.split : [e.paidBy];
       return [
@@ -6465,7 +7034,8 @@
         Math.round(jpy / split.length),
         e.method,
         normalizeTagList(e.tags).join("、"),
-        e.note
+        e.note,
+        entryRate(e)
       ];
     });
     const csv = [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
@@ -6473,7 +7043,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `tokyo-ledger-${todayIso()}.csv`;
+    a.download = `${tripFileName()}-記帳-${todayIso()}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast(`已匯出 ${entries.length} 筆記帳`);
@@ -6829,10 +7399,7 @@
       TOT_PCT: 18
     };
 
-    const entryTwd = (e) => {
-      if (e.currency === "TWD" && Number(e.twd) > 0) return Math.round(Number(e.twd));
-      return Math.round(entryJpy(e) * rate);
-    };
+    const entryTwd = (e) => Math.round(entryMoney(e).twd);
 
     // --- Sheet 1: 記帳明細 ---
     const detailHeaders = [
@@ -6850,7 +7417,8 @@
       "每人分攤 (JPY)",
       "付款方式",
       "標籤",
-      "備註"
+      "備註",
+      "匯率"
     ];
     let expenseJpySum = 0;
     let expenseTwdSum = 0;
@@ -6888,7 +7456,8 @@
               { v: "", s: S.TXT },
               { v: e.method || "", s: S.CTR },
               { v: "", s: S.TXT },
-              { v: e.note || "", s: S.WRAP }
+              { v: e.note || "", s: S.WRAP },
+              { v: entryRate(e), s: S.RATE }
             ]
           };
         }
@@ -6912,7 +7481,8 @@
             { v: Math.round(jpy / split.length), s: S.JPY },
             { v: e.method || "", s: S.CTR },
             { v: normalizeTagList(e.tags).join("、"), s: S.TXT },
-            { v: e.note || "", s: S.WRAP }
+            { v: e.note || "", s: S.WRAP },
+            { v: entryRate(e), s: S.RATE }
           ]
         };
       })
@@ -6929,6 +7499,7 @@
         { v: "", s: S.TOT_LBL },
         { f: `SUMIF(C2:C${lastDataRow},"支出",F2:F${lastDataRow})`, v: expenseJpySum, s: S.TOT_JPY },
         { f: `SUMIF(C2:C${lastDataRow},"支出",G2:G${lastDataRow})`, v: expenseTwdSum, s: S.TOT_TWD },
+        { v: "", s: S.TOT_LBL },
         { v: "", s: S.TOT_LBL },
         { v: "", s: S.TOT_LBL },
         { v: "", s: S.TOT_LBL },
@@ -6959,8 +7530,8 @@
     const settleRows = [
       { height: 26, cells: [{ v: "旅程記帳總覽", s: S.SEC }, { v: "", s: S.SEC }, { v: "", s: S.SEC }, { v: "", s: S.SEC }] },
       { cells: [{ v: "旅程名稱", s: S.HDR }, { v: (state.meta && state.meta.title) || "東京、八日間", s: S.TXT }, { v: "匯出日期", s: S.HDR }, { v: todayIso(), s: S.CTR }] },
-      { cells: [{ v: "換算匯率 (1 JPY → TWD)", s: S.HDR }, { v: rate, s: S.RATE }, { v: "記帳筆數", s: S.HDR }, { v: settlements.length ? `支出 ${expenses.length} 筆 · 還款 ${settlements.length} 筆` : `支出 ${expenses.length} 筆`, s: S.CTR }] },
-      { cells: [{ v: "旅費總支出 (JPY)", s: S.HDR }, { v: Math.round(total), s: S.TOT_JPY }, { v: "換算台幣 (TWD)", s: S.HDR }, { v: Math.round(total * rate), s: S.TOT_TWD }] },
+      { cells: [{ v: "目前匯率 (1 JPY → TWD)", s: S.HDR }, { v: rate, s: S.RATE }, { v: "記帳筆數", s: S.HDR }, { v: settlements.length ? `支出 ${expenses.length} 筆 · 還款 ${settlements.length} 筆` : `支出 ${expenses.length} 筆`, s: S.CTR }] },
+      { cells: [{ v: "旅費總支出 (JPY)", s: S.HDR }, { v: Math.round(total), s: S.TOT_JPY }, { v: "換算台幣 (TWD)", s: S.HDR }, { v: Math.round(total.twd), s: S.TOT_TWD }] },
       { cells: [] },
       { height: 26, cells: [{ v: "每人收支", s: S.SEC }, ...Array(7).fill({ v: "", s: S.SEC })] },
       {
@@ -6979,7 +7550,7 @@
             { v: Math.round(b.sent), s: S.JPY },
             { v: Math.round(b.received), s: S.JPY },
             { v: net, s: netStyle },
-            { v: Math.round(net * rate), s: S.TWD },
+            { v: Math.sign(net) * Math.round(debtShare(b.net, Math.abs(net)).twd), s: S.TWD },
             { v: status, s: S.CTR }
           ]
         };
@@ -6988,10 +7559,10 @@
         height: 24,
         cells: [
           { v: "合計", s: S.TOT_LBL },
-          { v: Math.round(balances.reduce((s, b) => s + b.paid, 0)), s: S.TOT_JPY },
-          { v: Math.round(balances.reduce((s, b) => s + b.share, 0)), s: S.TOT_JPY },
-          { v: Math.round(balances.reduce((s, b) => s + b.sent, 0)), s: S.TOT_JPY },
-          { v: Math.round(balances.reduce((s, b) => s + b.received, 0)), s: S.TOT_JPY },
+          { v: Math.round(balances.reduce((s, b) => s + b.paid.jpy, 0)), s: S.TOT_JPY },
+          { v: Math.round(balances.reduce((s, b) => s + b.share.jpy, 0)), s: S.TOT_JPY },
+          { v: Math.round(balances.reduce((s, b) => s + b.sent.jpy, 0)), s: S.TOT_JPY },
+          { v: Math.round(balances.reduce((s, b) => s + b.received.jpy, 0)), s: S.TOT_JPY },
           { v: 0, s: S.TOT_JPY },
           { v: 0, s: S.TOT_TWD },
           { v: "", s: S.TOT_LBL }
@@ -7009,7 +7580,7 @@
               { v: t.from, s: S.CTR },
               { v: t.to, s: S.CTR },
               { v: Math.round(t.jpy), s: S.JPY },
-              { v: Math.round(t.jpy * rate), s: S.TWD }
+              { v: Math.round(t.money.twd), s: S.TWD }
             ]
           }))
         : [{ cells: [{ v: "目前帳目已平衡，不需要互相轉帳。", s: S.MUTE }] }])
@@ -7132,9 +7703,9 @@
         name: "記帳明細",
         rows: detailRows,
         freezeHeader: true,
-        autoFilter: `A1:O${lastDataRow}`,
-        minWidths: [12, 10, 8, 18, 11, 14, 15, 8, 14, 10, 16, 15, 11, 14, 22],
-        maxWidths: [14, 12, 10, 34, 14, 16, 16, 10, 16, 14, 26, 16, 14, 24, 42]
+        autoFilter: `A1:P${lastDataRow}`,
+        minWidths: [12, 10, 8, 18, 11, 14, 15, 8, 14, 10, 16, 15, 11, 14, 22, 9],
+        maxWidths: [14, 12, 10, 34, 14, 16, 16, 10, 16, 14, 26, 16, 14, 24, 42, 11]
       },
       {
         name: "分帳結算",
@@ -7151,10 +7722,153 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `tokyo-ledger-${todayIso()}.xlsx`;
+    a.download = `${tripFileName()}-記帳-${todayIso()}.xlsx`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast(`已匯出 Excel（${entries.length} 筆記帳，含結算與統計）`);
+  }
+
+  // ---------- Phone calendar (.ics) ----------
+  // One file with every stop, flight and dated list item. Each event keeps the same UID, so
+  // importing a newer file updates the calendar instead of adding everything twice.
+
+  function icsText(value) {
+    return String(value || "")
+      .replace(/\\/g, "\\\\")
+      .replace(/;/g, "\\;")
+      .replace(/,/g, "\\,")
+      .replace(/\r?\n/g, "\\n");
+  }
+
+  // Lines may be at most 75 bytes; longer ones continue after a space
+  function icsFold(line) {
+    const bytes = new TextEncoder();
+    let out = "";
+    let width = 0;
+    for (const ch of line) {
+      const n = bytes.encode(ch).length;
+      if (width + n > 74) {
+        out += "\r\n ";
+        width = 1;
+      }
+      out += ch;
+      width += n;
+    }
+    return out;
+  }
+
+  const icsStamp = (date) => date.toISOString().replace(/[-:]|\.\d{3}/g, "");
+
+  // A wall-clock time at UTC+offset; without an offset, the time on this phone
+  function icsMoment(iso, time, offset) {
+    const [y, mo, d] = iso.split("-").map(Number);
+    const [h, mi] = time.split(":").map(Number);
+    return offset === undefined ? new Date(y, mo - 1, d, h, mi) : new Date(Date.UTC(y, mo - 1, d, h - offset, mi));
+  }
+
+  const JAPAN_OFFSET = 9;
+  const AIRPORT_OFFSETS = { TPE: 8, TSA: 8, RMQ: 8, KHH: 8, TNN: 8, HKG: 8, MFM: 8, SIN: 8, PVG: 8, BKK: 7 };
+
+  function buildTripIcs() {
+    const events = [];
+    const add = ({ id, title, start, end, date, place, notes, alarms = [] }) => {
+      const lines = [
+        "BEGIN:VEVENT",
+        `UID:${activeTripId}-${id}@trip-2-japan`,
+        `DTSTAMP:${icsStamp(new Date())}`,
+        `SEQUENCE:${Math.floor(Date.now() / 60000)}`,
+        ...(date
+          ? [`DTSTART;VALUE=DATE:${date.replace(/-/g, "")}`, `DTEND;VALUE=DATE:${shiftIsoDate(date, 1).replace(/-/g, "")}`, "TRANSP:TRANSPARENT"]
+          : [`DTSTART:${icsStamp(start)}`, `DTEND:${icsStamp(end)}`]),
+        `SUMMARY:${icsText(title)}`,
+        ...(place ? [`LOCATION:${icsText(place)}`] : []),
+        ...(notes ? [`DESCRIPTION:${icsText(notes)}`] : []),
+        ...alarms.flatMap((trigger) => ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${icsText(title)}`, `TRIGGER:${trigger}`, "END:VALARM"]),
+        "END:VEVENT"
+      ];
+      events.push(lines);
+    };
+
+    // Flights: a day ahead and three hours ahead
+    const flightStarts = new Map(); // "2027-01-13 13:45" → flight number
+    ["outbound", "inbound"].forEach((key) => {
+      const f = flightFieldsFromLine(state.meta.flight && state.meta.flight[key]);
+      if (!f.Date || !f.FromTime) return;
+      const offsetOf = (code) => AIRPORT_OFFSETS[code] ?? JAPAN_OFFSET;
+      const start = icsMoment(f.Date, f.FromTime, offsetOf(f.FromCode));
+      let end = f.ToTime ? icsMoment(f.Date, f.ToTime, offsetOf(f.ToCode)) : new Date(start.getTime() + 3 * 3600000);
+      if (end <= start) end = new Date(end.getTime() + 86400000);
+      flightStarts.set(`${f.Date} ${f.FromTime}`, f.FlightNo);
+      add({
+        id: `flight-${key}`,
+        title: [f.FlightNo, [f.FromCode, f.ToCode].filter(Boolean).join(" → ")].filter(Boolean).join(" ") || "航班",
+        start,
+        end,
+        place: [f.FromCode, f.FromTerm].filter(Boolean).join(" "),
+        notes: state.meta.flight.note || "",
+        alarms: ["-PT24H", "-PT3H"]
+      });
+    });
+
+    // Stops: until the next one, at most two hours. Getting somewhere rings 30 minutes ahead.
+    state.days.forEach((day) => {
+      const iso = dayIsoDate(day);
+      if (!iso) return;
+      const stops = sortedStops(day).filter((s) => timeToMinutes(s.time) !== null);
+      stops.forEach((stop, i) => {
+        const time = stop.time.padStart(5, "0");
+        const flightNo = flightStarts.get(`${iso} ${time}`);
+        if (flightNo && stop.title.includes(flightNo)) return; // already there as the flight
+        const next = stops[i + 1];
+        const gap = next ? timeToMinutes(next.time) - timeToMinutes(stop.time) : 60;
+        const start = icsMoment(iso, time, JAPAN_OFFSET);
+        add({
+          id: stop.id,
+          title: stop.title,
+          start,
+          end: new Date(start.getTime() + Math.min(120, Math.max(15, gap)) * 60000),
+          place: stop.mapQuery || "",
+          notes: [stop.transit, stop.note].filter(Boolean).join("\n"),
+          alarms: stop.category === "transit" ? ["-PT30M"] : []
+        });
+      });
+    });
+
+    // List items with a deadline that are still open, in this phone's own time
+    openChecks().forEach((item) => {
+      if (!parseIsoDate(item.due)) return;
+      if (item.dueTime) {
+        const start = icsMoment(item.due, item.dueTime);
+        add({ id: item.id, title: item.text, start, end: new Date(start.getTime() + 30 * 60000), alarms: ["-PT30M", "-PT5M"] });
+      } else {
+        add({ id: item.id, title: item.text, date: item.due, alarms: ["PT9H"] }); // 9 in the morning
+      }
+    });
+
+    const text = [
+      ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//trip-2-japan//ZH-TW", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${icsText(tripFileName())}`],
+      ...events,
+      ["END:VCALENDAR"]
+    ]
+      .flat()
+      .map(icsFold)
+      .join("\r\n");
+    return { text: `${text}\r\n`, count: events.length };
+  }
+
+  function exportTripIcs() {
+    const { text, count } = buildTripIcs();
+    if (!count) {
+      showToast("還沒有排好時間的行程可以匯出");
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([text], { type: "text/calendar;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${tripFileName()}.ics`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`已匯出 ${count} 個項目，打開檔案就能加入行事曆`, 3600);
   }
 
   // ---------- Rendering: Cloud Sync Status ----------
@@ -7190,8 +7904,8 @@
     const btn = document.getElementById("cloudBtn");
     if (btn) {
       btn.dataset.status = status;
-      btn.setAttribute("aria-label", `行程清單與雲端：${text}`);
-      btn.title = `行程清單與雲端：${text}`;
+      btn.setAttribute("aria-label", `行程、同步與設定（${text}）`);
+      btn.title = `行程、同步與設定（${text}）`;
     }
 
     const footer = document.getElementById("footerSyncText");
@@ -7205,6 +7919,10 @@
           ? `${footerTitle} · 已與 Firebase 雲端同步，本機也保留一份`
           : `${footerTitle} · 所有修改自動儲存於本機瀏覽器`;
     }
+
+    // Resetting only makes sense for the trip the app comes with
+    const resetBtn = document.getElementById("resetDataBtn");
+    if (resetBtn) resetBtn.hidden = !isBuiltInTrip();
 
     const body = document.getElementById("cloudModalBody");
     if (!body) return;
@@ -7400,7 +8118,7 @@
       const baseById = new Map((base.checklist || []).map((c) => [c.id, c]));
       const sameShape =
         (snapshot.checklist || []).length === (base.checklist || []).length &&
-        (snapshot.checklist || []).every((c, idx) => c.id === base.checklist[idx].id && c.text === base.checklist[idx].text && c.category === base.checklist[idx].category);
+        (snapshot.checklist || []).every((c, idx) => c.id === base.checklist[idx].id && c.text === base.checklist[idx].text && c.category === base.checklist[idx].category && c.due === base.checklist[idx].due && c.dueTime === base.checklist[idx].dueTime);
       if (sameShape) {
         const doneMap = {};
         (snapshot.checklist || []).forEach((c) => {
@@ -7411,6 +8129,14 @@
       } else {
         diff.checklist = snapshot.checklist;
       }
+    }
+
+    // 實用資訊 and phrases only when they differ from the built-in trip's
+    if (JSON.stringify(snapshot.essentials || []) !== JSON.stringify((base.essentials || []).map(cleanEssCard))) {
+      diff.essentials = snapshot.essentials;
+    }
+    if (JSON.stringify(snapshot.phrases || []) !== JSON.stringify(base.phrases || [])) {
+      diff.phrases = snapshot.phrases;
     }
 
     if (includeBudget) {
@@ -7449,6 +8175,8 @@
           }
         });
       }
+      if (Array.isArray(diff.essentials)) merged.essentials = diff.essentials;
+      if (Array.isArray(diff.phrases)) merged.phrases = diff.phrases;
       if (includeBudget) {
         if (Array.isArray(diff.expenses)) merged.expenses = diff.expenses;
         if (diff.ledger && typeof diff.ledger === "object") merged.ledger = diff.ledger;
@@ -8012,7 +8740,10 @@
     renderShareBanner();
     if (isBudgetHiddenInShare() && activeView === "budget") activeView = "overview";
     renderAll();
-    if (firstLoad) switchView(activeView, { freshScroll: true });
+    if (firstLoad) {
+      initTheme();
+      switchView(activeView, { freshScroll: true });
+    }
     if (isUpdate) showToast(`${shareView.ownerName || "對方"}更新了行程`);
   }
 
@@ -8292,6 +9023,7 @@
     if (isFollowing() && !isPreview && !confirm("不再跟著這份行程？之後要再看，重新打開對方給你的連結就好，你的勾選會保留。")) return;
     stopFollowing();
     shareView = blankShareView();
+    initTheme();
     clearShareUrl();
     state = loadState();
     if (!state.days.some((d) => d.id === activeDayId)) activeDayId = state.days[0]?.id || 1;
@@ -8311,10 +9043,75 @@
 
   function getChecklistDesc() {
     if (typeof state.meta.checklistDesc === "string") return state.meta.checklistDesc;
-    return DEFAULT_CHECKLIST_DESC;
+    return isBuiltInTrip() ? DEFAULT_CHECKLIST_DESC : "";
+  }
+
+  // The last category is named after this winter trip; elsewhere it is simply 衣物與日常
+  function checklistCategoryLabel(cat) {
+    return cat === "冬日衣物與日常" && !isBuiltInTrip() ? "衣物與日常" : cat;
+  }
+
+  // An item's deadline: { text: "12/27 (日) 23:00", rel: "5 天後", tone: "soon" | "late" | "" }
+  function describeDue(item) {
+    const due = parseIsoDate(item && item.due);
+    if (!due) return null;
+    const today = parseIsoDate(todayIso());
+    const days = Math.round((due - today) / 86400000);
+    const rel = days < 0 ? `過期 ${-days} 天` : days === 0 ? "今天" : days === 1 ? "明天" : `${days} 天後`;
+    return {
+      text: [formatLedgerDate(item.due), item.dueTime || ""].filter(Boolean).join(" "),
+      rel,
+      tone: days < 0 ? "late" : days <= 3 ? "soon" : ""
+    };
+  }
+
+  // What is left to do: dated items first (soonest on top), the rest in their own order
+  function openChecks(list = state.checklist) {
+    const key = (c) => (c.due ? `${c.due} ${c.dueTime || "24:00"}` : "9999");
+    return list
+      .map((item, i) => ({ item, i }))
+      .filter(({ item }) => !item.done)
+      .sort((a, b) => key(a.item).localeCompare(key(b.item)) || a.i - b.i)
+      .map(({ item }) => item);
+  }
+
+  let checklistDoneOpen = false; // 「已完成 N 項」 starts folded
+  let checklistRenderTimer = null;
+
+  function renderCheckRow(item) {
+    const due = item.done ? null : describeDue(item);
+    return `
+        <div class="check-row${item.done ? " is-checked" : ""}" data-check-id="${escapeHtml(item.id)}">
+          <div class="check-row-left" data-action="toggle-check" data-check-id="${escapeHtml(item.id)}">
+            <button
+              class="check-circle${item.done ? " is-checked" : ""}"
+              type="button"
+              aria-pressed="${Boolean(item.done)}"
+              aria-label="${item.done ? "取消完成" : "完成"} ${escapeHtml(item.text)}"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </button>
+            <span class="check-row-body">
+              <span class="check-row-text">${escapeHtml(item.text)}</span>
+              ${due ? `<span class="check-due tabular${due.tone ? ` is-${due.tone}` : ""}">${escapeHtml(due.text)} · ${escapeHtml(due.rel)}</span>` : ""}
+            </span>
+          </div>
+        </div>`;
   }
 
   function renderChecklist() {
+    clearTimeout(checklistRenderTimer);
+    document.querySelectorAll('#checklistTabs [data-cat="冬日衣物與日常"]').forEach((btn) => {
+      const label = checklistCategoryLabel(btn.dataset.cat);
+      btn.title = label;
+      btn.setAttribute("aria-label", label);
+      btn.querySelector(".chk-tab-label").textContent = label;
+    });
+    document.querySelectorAll('#checklist option[value="冬日衣物與日常"], #checkModal option[value="冬日衣物與日常"]').forEach((opt) => {
+      opt.textContent = checklistCategoryLabel(opt.value);
+    });
     const descEl = document.getElementById("checklistDesc");
     if (descEl) {
       const descText = getChecklistDesc().trim();
@@ -8341,38 +9138,56 @@
       return;
     }
 
-    grid.innerHTML = items
-      .map(
-        (item) => `
-        <div class="check-row${item.done ? " is-checked" : ""}">
-          <div class="check-row-left" data-action="toggle-check" data-check-id="${escapeHtml(item.id)}">
-            <button
-              class="check-circle${item.done ? " is-checked" : ""}"
-              type="button"
-              aria-label="切換 ${escapeHtml(item.text)}"
-            >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="20 6 9 17 4 12"></polyline>
-              </svg>
-            </button>
-            <span class="check-row-text">${escapeHtml(item.text)}</span>
-          </div>
-          <button
-            class="icon-btn check-delete"
-            type="button"
-            data-action="delete-check"
-            data-check-id="${escapeHtml(item.id)}"
-            aria-label="刪除清單項目"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
-          </button>
-        </div>
-      `
-      )
-      .join("");
+    const open = openChecks(items);
+    const done = items.filter((c) => c.done);
+    grid.innerHTML =
+      (open.length ? open.map(renderCheckRow).join("") : `<p class="checklist-empty">都完成了。</p>`) +
+      (done.length
+        ? `<button type="button" class="check-done-toggle" data-action="toggle-done" aria-expanded="${checklistDoneOpen}">
+            <span class="tabular">已完成 ${done.length} 項</span>
+            <svg class="fold-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>${checklistDoneOpen ? done.map(renderCheckRow).join("") : ""}`
+        : "");
+  }
+
+  // Long-press an item: change its words, category or deadline, or delete it
+  let checkEditingId = null;
+
+  function openCheckModal(id) {
+    const item = state.checklist.find((c) => c.id === id);
+    if (!item) return;
+    checkEditingId = id;
+    document.getElementById("checkTextInput").value = item.text || "";
+    setSelectValue(document.getElementById("checkCategoryInput"), item.category || "行前待辦");
+    document.getElementById("checkDueInput").value = item.due || "";
+    document.getElementById("checkDueTimeInput").value = item.dueTime || "";
+    openModal("checkModal");
+  }
+
+  // Keeps `due` / `dueTime` off items that have no deadline
+  function setCheckDue(item, due, time) {
+    delete item.due;
+    delete item.dueTime;
+    if (!parseIsoDate(due)) return;
+    item.due = due;
+    if (/^\d{2}:\d{2}$/.test(time || "")) item.dueTime = time;
+  }
+
+  // Shows the date picked in the add row's small calendar button
+  function renderCheckDueDraft() {
+    const value = document.getElementById("checklistDueInput").value;
+    const d = parseIsoDate(value);
+    document.getElementById("checklistDueText").textContent = d ? `${d.getMonth() + 1}/${d.getDate()}` : "";
+    document.getElementById("checklistDuePicker").classList.toggle("has-date", Boolean(d));
+  }
+
+  function toggleCheck(id) {
+    const item = state.checklist.find((c) => c.id === id);
+    if (!item) return null;
+    item.done = !item.done;
+    saveState();
+    renderOverview();
+    return item;
   }
 
   // ---------- Rendering: 實用資訊 (long-press any card to edit it) ----------
@@ -8386,6 +9201,7 @@
   function renderEssCard(raw, hidden) {
     const card = { ...raw, dials: raw.dials || [], rows: raw.rows || [] };
     const id = escapeHtml(card.id);
+    const stays = card.stays ? stayRows() : [];
     const tag = card.tag ? `<span class="ess-card-tag">${escapeHtml(card.tag)}</span>` : "";
     const dials = card.dials.length
       ? `<div class="ess-quick-dials tabular">${card.dials
@@ -8394,8 +9210,10 @@
           )
           .join("")}</div>`
       : "";
-    const rows = card.rows.length
-      ? `<dl class="ess-kv-list tabular">${card.rows
+    const rows = card.rows.length || stays.length
+      ? `<dl class="ess-kv-list tabular">${stays
+          .map((r) => `<div class="ess-kv" data-ess-part="stays"><dt>${escapeHtml(r.k)}</dt><dd>${escapeHtml(r.v)}</dd></div>`)
+          .join("")}${card.rows
           .map(
             (r, i) => `<div class="ess-kv" data-ess-part="rows" data-ess-idx="${i}"><dt>${escapeHtml(r.k)}</dt><dd>${escapeHtml(r.v)}</dd></div>`
           )
@@ -8413,11 +9231,18 @@
       </article>`;
   }
 
+  // The 住宿 card's own lines: one per hotel, straight from meta.hotels
+  function stayRows() {
+    return (state.meta.hotels || [])
+      .filter((h) => h.name)
+      .map((h) => ({ k: h.when || "住宿", v: [h.name, stayTimesText(h)].filter(Boolean).join(" · ") }));
+  }
+
   function renderEssentials() {
     const grid = document.getElementById("essentialsGrid");
     const index = document.getElementById("essIndex");
     if (!grid || !index) return;
-    const cards = state.essentials || [];
+    const cards = (state.essentials || []).filter((c) => !c.stays || (c.rows || []).length || stayRows().length);
     if (essFilter !== "all" && !cards.some((c) => c.id === essFilter)) essFilter = "all";
     const tab = (value, label) => {
       const on = essFilter === value;
@@ -8442,6 +9267,7 @@
       id: card.id,
       isNew: false,
       kind: card.kind,
+      stays: Boolean(card.stays),
       title: card.title,
       tag: card.tag,
       short: card.short,
@@ -8509,9 +9335,12 @@
     document.getElementById("essEditCardTitle").value = essDraft.title;
     document.getElementById("essEditTag").value = essDraft.tag;
     document.getElementById("essEditShort").value = essDraft.short;
-    const hasDefault = (window.DEFAULT_TRIP_DATA.essentials || []).some((c) => c.id === essDraft.id);
+    const hasDefault =
+      (isBuiltInTrip() || GENERIC_ESS_IDS.includes(essDraft.id)) &&
+      (window.DEFAULT_TRIP_DATA.essentials || []).some((c) => c.id === essDraft.id);
     document.getElementById("essEditRestore").hidden = essDraft.isNew || !hasDefault;
     document.getElementById("essEditDelete").hidden = essDraft.isNew;
+    document.getElementById("essEditStaysNote").hidden = !essDraft.stays;
     renderEssEditorLists();
   }
 
@@ -8552,6 +9381,7 @@
       tag: document.getElementById("essEditTag").value.trim(),
       short: document.getElementById("essEditShort").value.trim() || title.slice(0, 8),
       ...(essDraft.kind === "phrases" ? { kind: "phrases" } : {}),
+      ...(essDraft.stays ? { stays: true } : {}),
       dials: essDraft.dials
         .map((d) => ({ label: d.label.trim(), number: d.number.trim(), urgent: Boolean(d.urgent) }))
         .filter((d) => d.number),
@@ -8748,10 +9578,26 @@
     const gmapsBtn = document.getElementById("transitGmapsBtn");
     if (!fromSelect || !toSelect || !yahooBtn || !gmapsBtn) return;
 
-    const stations = window.DEFAULT_TRIP_DATA.transitStations || [];
-    const fromSt = stations.find((s) => s.id === fromSelect.value) || stations[0];
-    const toSt = stations.find((s) => s.id === toSelect.value) || stations[1] || stations[0];
-    if (!fromSt || !toSt) return;
+    // The Tokyo trip picks from its own stations; any other trip types them in
+    let fromSt = null;
+    let toSt = null;
+    if (isBuiltInTrip()) {
+      const stations = window.DEFAULT_TRIP_DATA.transitStations || [];
+      fromSt = stations.find((s) => s.id === fromSelect.value) || stations[0];
+      toSt = stations.find((s) => s.id === toSelect.value) || stations[1] || stations[0];
+    } else {
+      const typed = (id) => {
+        const name = document.getElementById(id).value.trim();
+        return name ? { jp: name, gmaps: name } : null;
+      };
+      fromSt = typed("transitFromText");
+      toSt = typed("transitToText");
+    }
+    if (!fromSt || !toSt) {
+      yahooBtn.href = "https://transit.yahoo.co.jp/";
+      gmapsBtn.href = "https://www.google.com/maps/dir/?api=1&travelmode=transit";
+      return;
+    }
 
     yahooBtn.href = buildYahooTransitUrl(
       fromSt.jp,
@@ -8766,6 +9612,12 @@
     const fromSelect = document.getElementById("transitFromSelect");
     const toSelect = document.getElementById("transitToSelect");
     if (!fromSelect || !toSelect) return;
+
+    const builtIn = isBuiltInTrip();
+    fromSelect.hidden = !builtIn;
+    toSelect.hidden = !builtIn;
+    document.getElementById("transitFromText").hidden = builtIn;
+    document.getElementById("transitToText").hidden = builtIn;
 
     const stations = window.DEFAULT_TRIP_DATA.transitStations || [];
     if (!fromSelect.options.length && stations.length) {
@@ -8783,6 +9635,14 @@
   function renderTransitGuide() {
     const grid = document.getElementById("transitGuideGrid");
     if (!grid) return;
+
+    const builtIn = isBuiltInTrip();
+    document.getElementById("transitFilter").hidden = !builtIn;
+    grid.hidden = !builtIn;
+    if (!builtIn) {
+      grid.innerHTML = "";
+      return;
+    }
 
     const routes = window.DEFAULT_TRIP_DATA.transitGuide || [];
     const filtered = routes.filter((r) => {
@@ -8859,6 +9719,7 @@
 
   const READONLY_BLOCKED_MODALS = new Set([
     "stopModal",
+    "checkModal",
     "dayModal",
     "photoActionModal",
     "heroPhotoModal",
@@ -9041,11 +9902,30 @@
     hint.textContent = "儲存後自動定位";
   }
 
+  // One hour after the day's last stop, on the half hour; 10:00 for an empty day
+  function suggestStopTime(day) {
+    const times = ((day && day.stops) || []).map((s) => timeToMinutes(s.time)).filter((t) => t !== null);
+    if (!times.length) return "10:00";
+    const next = Math.min(23 * 60 + 30, Math.ceil((Math.max(...times) + 60) / 30) * 30);
+    return `${String(Math.floor(next / 60)).padStart(2, "0")}:${String(next % 60).padStart(2, "0")}`;
+  }
+
+  // Adding needs three fields; everything else waits under 「更多」
+  function setStopModalMode(editing, day) {
+    document.getElementById("stopModalTitle").textContent = editing
+      ? "編輯行程景點"
+      : `新增到 Day ${day.id}${day.date ? ` · ${day.date}` : ""}`;
+    document.getElementById("stopMore").open = editing;
+  }
+
   function openAddStopModal() {
-    document.getElementById("stopModalTitle").textContent = "新增行程景點";
+    const day = getActiveDay();
+    setStopModalMode(false, day);
     document.getElementById("stopEditId").value = "";
-    populateDaySelect(activeDayId);
-    document.getElementById("stopTimeInput").value = "10:00";
+    populateDaySelect(day.id);
+    const timeInput = document.getElementById("stopTimeInput");
+    timeInput.value = suggestStopTime(day);
+    timeInput.dataset.suggested = timeInput.value;
     document.getElementById("stopTitleInput").value = "";
     document.getElementById("stopLocationInput").value = "";
     updateStopLocationHint(null);
@@ -9056,6 +9936,7 @@
     document.getElementById("stopNoteInput").value = "";
     document.getElementById("stopDeleteBtn").hidden = true;
     openModal("stopModal");
+    document.getElementById("stopTitleInput").focus({ preventScroll: true });
   }
 
   function updateStopCostHint() {
@@ -9067,10 +9948,11 @@
     const day = getActiveDay();
     const stop = day.stops.find((s) => s.id === stopId);
     if (!stop) return;
-    document.getElementById("stopModalTitle").textContent = "編輯行程景點";
+    setStopModalMode(true, day);
     document.getElementById("stopEditId").value = stop.id;
     populateDaySelect(day.id);
     document.getElementById("stopTimeInput").value = stop.time || "10:00";
+    delete document.getElementById("stopTimeInput").dataset.suggested;
     document.getElementById("stopTitleInput").value = stop.title || "";
     const customLoc = stop.mapQuery && !isAutoDefaultPlaceQuery(stop.mapQuery, stop.title) ? stop.mapQuery : "";
     document.getElementById("stopLocationInput").value = customLoc;
@@ -9211,9 +10093,23 @@
     titleInput.placeholder = city ? `例如：${city.shortName}五日行。` : "例如：日本五日行。";
   }
 
+  // Naming the trip 「大阪五日」 picks 大阪, until a city is tapped by hand
+  let blankCityPicked = false;
+
+  function setBlankCity(id) {
+    draftBlankCityId = id;
+    document.querySelectorAll("#blankTripCityGrid [data-blank-city]").forEach((el) => {
+      const active = el.dataset.blankCity === id;
+      el.classList.toggle("is-active", active);
+      el.setAttribute("aria-checked", active ? "true" : "false");
+    });
+    syncBlankTitlePlaceholder();
+  }
+
   function openBlankTripModal() {
     const activeCity = getActiveCityInfo();
     draftBlankCityId = activeCity.id || "tokyo";
+    blankCityPicked = false;
     renderBlankCityGrid();
     const titleInput = document.getElementById("blankTripTitle");
     if (titleInput) {
@@ -9227,25 +10123,36 @@
   }
 
   function hotelFieldHtml(h, i) {
+    const startIso = hotelStartIso(h);
     return `
-      <fieldset class="meta-hotel" data-hotel-id="${escapeHtml(h.id || `h-${Date.now()}-${i}`)}">
+      <fieldset class="meta-hotel" data-hotel-id="${escapeHtml(h.id || `h-${Date.now()}-${i}`)}" data-start-was="${startIso}|${escapeHtml(String(h.nights ?? ""))}">
         <div class="meta-hotel-head">
           <legend class="form-label">住宿 ${i + 1}</legend>
           <button type="button" class="btn btn-ghost btn-sm meta-hotel-remove" data-action="remove-hotel">移除</button>
         </div>
-        <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="metaHotelName${i}">名稱</label>
+          <input id="metaHotelName${i}" class="input-field" type="text" data-hotel-field="name" value="${escapeHtml(h.name || "")}" placeholder="飯店名稱" />
+        </div>
+        <div class="form-row is-pair">
           <div class="form-group">
-            <label class="form-label" for="metaHotelWhen${i}">日期</label>
-            <input id="metaHotelWhen${i}" class="input-field" type="text" data-hotel-field="when" value="${escapeHtml(h.when || "")}" placeholder="1/7–1/10" />
+            <label class="form-label" for="metaHotelStart${i}">入住日期</label>
+            <input id="metaHotelStart${i}" class="input-field tabular" type="date" data-hotel-field="start" value="${startIso}" />
           </div>
           <div class="form-group">
             <label class="form-label" for="metaHotelNights${i}">晚數</label>
             <input id="metaHotelNights${i}" class="input-field" type="number" min="0" max="30" inputmode="numeric" data-hotel-field="nights" value="${escapeHtml(String(h.nights ?? ""))}" />
           </div>
         </div>
-        <div class="form-group">
-          <label class="form-label" for="metaHotelName${i}">名稱</label>
-          <input id="metaHotelName${i}" class="input-field" type="text" data-hotel-field="name" value="${escapeHtml(h.name || "")}" placeholder="飯店名稱" />
+        <div class="form-row is-pair">
+          <div class="form-group">
+            <label class="form-label" for="metaHotelIn${i}">幾點可入住</label>
+            <input id="metaHotelIn${i}" class="input-field tabular" type="time" data-hotel-field="checkIn" value="${escapeHtml(h.checkIn || "")}" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="metaHotelOut${i}">幾點前退房</label>
+            <input id="metaHotelOut${i}" class="input-field tabular" type="time" data-hotel-field="checkOut" value="${escapeHtml(h.checkOut || "")}" />
+          </div>
         </div>
         <div class="form-group">
           <label class="form-label" for="metaHotelAddress${i}">地址</label>
@@ -9348,7 +10255,7 @@
     });
 
     // Transit & Timetable Lookup Controls
-    ["transitFromSelect", "transitToSelect", "transitDateInput", "transitTimeInput"].forEach((id) => {
+    ["transitFromSelect", "transitToSelect", "transitFromText", "transitToText", "transitDateInput", "transitTimeInput"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) {
         el.addEventListener("change", updateTransitLookupLinks);
@@ -9359,8 +10266,9 @@
     const transitSwapBtn = document.getElementById("transitSwapBtn");
     if (transitSwapBtn) {
       transitSwapBtn.addEventListener("click", () => {
-        const fromSel = document.getElementById("transitFromSelect");
-        const toSel = document.getElementById("transitToSelect");
+        const field = isBuiltInTrip() ? "Select" : "Text";
+        const fromSel = document.getElementById(`transitFrom${field}`);
+        const toSel = document.getElementById(`transitTo${field}`);
         if (!fromSel || !toSel) return;
         const tmp = fromSel.value;
         fromSel.value = toSel.value;
@@ -9477,14 +10385,15 @@
       });
     }
 
-    // Theme Toggle
-    document.getElementById("themeToggleBtn").addEventListener("click", () => {
-      const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
-      const next = current === "dark" ? "light" : "dark";
-      localStorage.setItem(THEME_KEY, next);
-      applyTheme(next);
-      showToast(next === "dark" ? "已切換為深色外觀" : "已切換為淺色外觀");
+    // Settings (in the cloud sheet): appearance, calendar file
+    document.getElementById("themeChoice").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-theme-choice]");
+      if (!btn) return;
+      localStorage.setItem(THEME_KEY, btn.dataset.themeChoice);
+      initTheme();
     });
+    systemDark.addEventListener("change", initTheme);
+    document.getElementById("exportIcsBtn").addEventListener("click", exportTripIcs);
 
     // Day Strip Selection
     const dayStripEl = document.getElementById("dayStrip");
@@ -9520,7 +10429,9 @@
         if (!card) return;
         const part = node.classList.contains("phrase-btn") ? "phrases" : node.dataset.essPart;
         const idx = node.classList.contains("phrase-btn") ? Number(node.dataset.phraseIndex) : Number(node.dataset.essIdx);
-        openEssEditor(card.dataset.essId, part ? { part, idx } : null);
+        // The hotel lines are edited where they come from
+        if (part === "stays") openLogisticsModal("hotels");
+        else openEssEditor(card.dataset.essId, part ? { part, idx } : null);
       }
     );
     essGrid.addEventListener("click", (e) => {
@@ -9668,13 +10579,20 @@
       if (activeView === "itinerary" && !document.hidden) updateNextStopUi();
       if (activeView === "overview" && !document.hidden) renderNowCard();
     }, 30000);
+    window.addEventListener("online", () => refreshRate());
     document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refreshRate();
       if (!document.hidden && activeView === "itinerary") updateNextStopUi();
       if (!document.hidden && activeView === "overview") renderNowCard();
     });
 
     // The now / next card: open that day on the stop.
     document.getElementById("nowCard")?.addEventListener("click", (e) => {
+      const log = e.target.closest("[data-now-log]");
+      if (log) {
+        openLedgerForStop(log.dataset.nowLog);
+        return;
+      }
       const btn = e.target.closest("[data-now-day]");
       if (!btn) return;
       const dayId = Number(btn.dataset.nowDay);
@@ -9782,6 +10700,8 @@
           setItinFiltersOpen(false);
         } else if (action === "edit-stop") {
           openEditStopModal(stopId);
+        } else if (action === "log-stop") {
+          openLedgerForStop(stopId);
         } else if (action === "toggle-notes") {
           const item = btn.closest(".timeline-item");
           setNotesOpen(item, stopId, !expandedNoteStops.has(stopId));
@@ -9921,9 +10841,13 @@
       if (!editId) return;
       const owner = state.days.find((d) => d.stops.some((s) => s.id === editId));
       if (!owner) return;
-      const stop = owner.stops.find((s) => s.id === editId);
-      if (!confirm(`刪除「${stop.title}」？`)) return;
+      const index = owner.stops.findIndex((s) => s.id === editId);
+      const stop = owner.stops[index];
+      const dayId = owner.id;
       owner.stops = owner.stops.filter((s) => s.id !== editId);
+      // Its hotel stays in the lodging list, but no longer has a stop
+      const hotel = (state.meta.hotels || []).find((h) => h.stopId === editId);
+      if (hotel) hotel.stopId = "";
       saveState();
       closeModal("stopModal");
       renderOverview();
@@ -9931,7 +10855,30 @@
       renderDayBanner();
       renderTimeline();
       renderBudget();
-      showToast("已刪除該行程");
+      showUndoToast(`已刪除「${stop.title}」`, () => {
+        const day = state.days.find((d) => d.id === dayId);
+        if (!day) {
+          showToast("那一天已經不在了，無法復原");
+          return false;
+        }
+        putBack(day.stops, stop, index);
+        const linked = hotel && (state.meta.hotels || []).find((h) => h.id === hotel.id);
+        if (linked) linked.stopId = stop.id;
+        selectedStopId = stop.id;
+        return true;
+      });
+    });
+
+    // Adding to another day: the title and the suggested time follow
+    document.getElementById("stopDaySelect").addEventListener("change", (e) => {
+      if (document.getElementById("stopEditId").value) return;
+      const day = state.days.find((d) => d.id === Number(e.target.value));
+      const timeInput = document.getElementById("stopTimeInput");
+      if (!day) return;
+      document.getElementById("stopModalTitle").textContent = `新增到 Day ${day.id}${day.date ? ` · ${day.date}` : ""}`;
+      if (timeInput.value !== timeInput.dataset.suggested) return;
+      timeInput.value = suggestStopTime(day);
+      timeInput.dataset.suggested = timeInput.value;
     });
 
     document.getElementById("stopCostInput").addEventListener("input", updateStopCostHint);
@@ -9960,12 +10907,18 @@
       e.preventDefault();
       const editId = document.getElementById("stopEditId").value;
       const targetDayId = Number(document.getElementById("stopDaySelect").value);
-      const title = document.getElementById("stopTitleInput").value.trim();
+      const typedTitle = document.getElementById("stopTitleInput").value.trim();
+      // A new stop filed under 住宿 is where you check in: 「入住」 is what 今晚住 and the lodging list look for
+      const isNewStay =
+        !editId &&
+        document.getElementById("stopCategorySelect").value === "stay" &&
+        !/入住|退房|出發|行李|回|寄/.test(typedTitle);
+      const title = typedTitle && isNewStay ? `入住 ${typedTitle}` : typedTitle;
       const rawLocation = document.getElementById("stopLocationInput").value.trim();
       const note = document.getElementById("stopNoteInput").value.trim();
       if (!title) return;
 
-      const autoDefaultQuery = buildDefaultPlaceQuery(title);
+      const autoDefaultQuery = buildDefaultPlaceQuery(isNewStay ? typedTitle : title);
       const stopData = {
         id: editId || makeId("stop"),
         time: document.getElementById("stopTimeInput").value || "10:00",
@@ -10026,6 +10979,7 @@
 
       const targetDay = state.days.find((d) => d.id === targetDayId) || state.days[0];
       targetDay.stops.push(stopData);
+      const hotelChanged = syncHotelFromStop(stopData, existingStop, targetDay);
       activeDayId = targetDay.id;
       selectedStopId = stopData.id;
 
@@ -10042,7 +10996,8 @@
       } else {
         switchView("itinerary");
       }
-      showToast(editId ? "已更新行程" : `已新增至 Day ${targetDay.id}`);
+      const done = editId ? "已更新行程" : `已新增至 Day ${targetDay.id}`;
+      showToast(hotelChanged ? `${done}，住宿也一起更新了` : done);
     });
 
     // Long-press a title to edit it: the trip title in the hero, and the day title in
@@ -10730,7 +11685,11 @@
     document.getElementById("addHotelBtn").addEventListener("click", () => {
       const container = document.getElementById("metaHotelFields");
       const count = container.querySelectorAll(".meta-hotel").length;
-      container.insertAdjacentHTML("beforeend", hotelFieldHtml({}, count));
+      // Starts where the previous hotel ends
+      const lastStart = container.querySelector('.meta-hotel:last-child [data-hotel-field="start"]')?.value;
+      const lastNights = Number(container.querySelector('.meta-hotel:last-child [data-hotel-field="nights"]')?.value) || 0;
+      const start = lastStart ? shiftIsoDate(lastStart, lastNights || 1) : state.days[0] ? dayIsoDate(state.days[0]) : "";
+      container.insertAdjacentHTML("beforeend", hotelFieldHtml({ when: hotelWhenText(start, 0), nights: 1 }, count));
       const added = container.lastElementChild;
       const nameInput = added && added.querySelector('[data-hotel-field="name"]');
       if (nameInput) nameInput.focus();
@@ -10779,30 +11738,48 @@
         const nextHotels = [];
         document.querySelectorAll("#metaHotelFields .meta-hotel").forEach((fs, idx) => {
           const read = (key) => fs.querySelector(`[data-hotel-field="${key}"]`).value.trim();
-          const when = read("when");
+          const id = fs.dataset.hotelId || `h-${Date.now()}-${idx}`;
+          const prev = existingById.get(String(id));
+          const start = read("start");
           const nights = Number(read("nights")) || 0;
           const name = read("name");
           const address = read("address");
           const note = read("note");
           const phone = read("phone");
-          if (!name && !address && !when && !note && !phone) return;
-          const id = fs.dataset.hotelId || `h-${Date.now()}-${idx}`;
-          const prev = existingById.get(String(id));
+          // Dates left alone keep their text exactly (it may be something like 「1 月中」)
+          const sameDates = prev && fs.dataset.startWas === `${start}|${read("nights")}`;
+          const when = sameDates ? prev.when || "" : hotelWhenText(start, nights);
+          // A row added but never filled in only has the suggested dates
+          if (!name && !address && !note && !phone && !(prev && when)) return;
           const mapQuery =
             prev && prev.name === name && prev.address === address && prev.mapQuery
               ? prev.mapQuery
               : [name, address].filter(Boolean).join(" ");
-          nextHotels.push({ id, when, nights, name, address, note, phone, mapQuery });
+          nextHotels.push({
+            id,
+            when,
+            nights,
+            name,
+            address,
+            note,
+            phone,
+            mapQuery,
+            ...(prev && typeof prev.stopId === "string" ? { stopId: prev.stopId } : {}),
+            checkIn: read("checkIn"),
+            checkOut: read("checkOut")
+          });
         });
+        const prevHotels = state.meta.hotels || [];
         state.meta.hotels = nextHotels;
+        syncStopsFromHotels(prevHotels, nextHotels);
       }
 
       saveState();
       closeModal("logisticsModal");
-      renderOverview();
+      renderAll();
       const toastMap = {
         flight: "已更新航班資訊",
-        hotels: "已更新住宿資訊",
+        hotels: "已更新住宿，行程與資訊頁也一起更新了",
         all: "已更新旅程資訊"
       };
       showToast(toastMap[logisticsEditMode] || "已更新旅程資訊");
@@ -10817,8 +11794,17 @@
         if (e.target === backdrop) closeModal(backdrop.id);
       });
     });
+    // The converter is ready to type in as soon as the drawer opens
     document.getElementById("budgetToolsBtn")?.addEventListener("click", () => {
       openModal("budgetToolsModal");
+      refreshRate();
+      const jpyInput = document.getElementById("jpyInput");
+      jpyInput.focus({ preventScroll: true });
+      jpyInput.select();
+    });
+    ["jpyInput", "twdInput"].forEach((id) => {
+      const el = document.getElementById(id);
+      el.addEventListener("focus", () => el.select());
     });
 
     document.addEventListener("keydown", (e) => {
@@ -10840,19 +11826,36 @@
       syncConverterFromJpy();
     });
 
+    // Typing a rate locks it; the switch goes back to the daily one
     document.getElementById("exchangeRateInput").addEventListener("change", (e) => {
-      const val = parseFloat(e.target.value);
-      if (val > 0) {
-        state.meta.exchangeRate = val;
-        saveState();
-        syncConverterFromJpy();
-        renderOverview();
-        renderDayBanner();
-        renderTimeline();
-        renderBudget();
-        renderLedger();
-        showToast(`匯率已更新為 ${val}`);
+      const val = Math.round(parseFloat(e.target.value) * 10000) / 10000;
+      if (shareView.active || !(val > 0)) {
+        e.target.value = getRate();
+        return;
       }
+      if (val === getRate()) return;
+      state.meta.exchangeRate = val;
+      state.meta.rateLocked = true;
+      saveState();
+      renderRateDependents();
+      showToast(`匯率鎖定為 ${val}，之前的帳不會變`);
+    });
+
+    document.getElementById("rateAutoToggle").addEventListener("change", (e) => {
+      if (shareView.active) {
+        renderRateStatus();
+        return;
+      }
+      if (e.target.checked) {
+        delete state.meta.rateLocked;
+      } else {
+        state.meta.exchangeRate = getRate();
+        state.meta.rateLocked = true;
+      }
+      saveState();
+      renderRateDependents();
+      refreshRate();
+      showToast(e.target.checked ? "匯率每天自動更新" : `匯率鎖定為 ${state.meta.exchangeRate}`);
     });
 
     // Budget Events
@@ -10934,6 +11937,11 @@
       if (!target) return;
       const action = target.dataset.action;
       const id = target.dataset.checkId;
+      if (action === "toggle-done") {
+        checklistDoneOpen = !checklistDoneOpen;
+        renderChecklist();
+        return;
+      }
       // On a followed trip the viewer may tick items (saved as their own); nothing else changes.
       if (shareView.active && !(isFollowing() && action === "toggle-check")) {
         showToast("唯讀分享模式無法修改，可先「另存成我的行程」");
@@ -10941,21 +11949,60 @@
       }
 
       if (action === "toggle-check") {
-        const item = state.checklist.find((c) => c.id === id);
-        if (item) {
-          item.done = !item.done;
-          saveState();
-          renderOverview();
+        const item = toggleCheck(id);
+        const row = target.closest(".check-row");
+        if (item && item.done && row && !prefersReducedMotion()) {
+          // Show the tick for a moment before the item moves into 「已完成」
+          row.classList.add("is-checked");
+          row.querySelector(".check-circle").classList.add("is-checked");
+          clearTimeout(checklistRenderTimer);
+          checklistRenderTimer = setTimeout(renderChecklist, 450);
+        } else {
           renderChecklist();
         }
-      } else if (action === "delete-check") {
-        const item = state.checklist.find((c) => c.id === id);
-        if (item && !confirm(`刪除「${item.text}」？`)) return;
-        state.checklist = state.checklist.filter((c) => c.id !== id);
-        saveState();
-        renderOverview();
-        renderChecklist();
-        showToast("已移除清單項目");
+      }
+    });
+
+    bindLongPress(document.getElementById("checklistGrid"), ".check-row", (row) => openCheckModal(row.dataset.checkId));
+
+    document.getElementById("checkForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const item = state.checklist.find((c) => c.id === checkEditingId);
+      const text = document.getElementById("checkTextInput").value.trim();
+      if (!item || !text) {
+        if (!item) closeModal("checkModal");
+        return;
+      }
+      item.text = text;
+      item.category = document.getElementById("checkCategoryInput").value;
+      setCheckDue(item, document.getElementById("checkDueInput").value, document.getElementById("checkDueTimeInput").value);
+      saveState();
+      closeModal("checkModal");
+      renderOverview();
+      renderChecklist();
+      showToast("已更新");
+    });
+
+    document.getElementById("checkDeleteBtn").addEventListener("click", () => {
+      const index = state.checklist.findIndex((c) => c.id === checkEditingId);
+      closeModal("checkModal");
+      if (index < 0) return;
+      const [item] = state.checklist.splice(index, 1);
+      saveState();
+      renderOverview();
+      renderChecklist();
+      showUndoToast("已刪除清單項目", () => putBack(state.checklist, item, index));
+    });
+
+    const duePicker = document.getElementById("checklistDuePicker");
+    const dueInput = document.getElementById("checklistDueInput");
+    dueInput.addEventListener("change", renderCheckDueDraft);
+    duePicker.addEventListener("click", () => {
+      if (typeof dueInput.showPicker !== "function") return;
+      try {
+        dueInput.showPicker();
+      } catch {
+        /* phones open the native picker from the overlaid input itself */
       }
     });
 
@@ -10967,13 +12014,12 @@
       const text = input.value.trim();
       if (!text) return;
 
-      state.checklist.push({
-        id: makeId("chk"),
-        category: cat,
-        text,
-        done: false
-      });
+      const item = { id: makeId("chk"), category: cat, text, done: false };
+      setCheckDue(item, dueInput.value, "");
+      state.checklist.push(item);
       input.value = "";
+      dueInput.value = "";
+      renderCheckDueDraft();
       saveState();
       renderOverview();
       renderChecklist();
@@ -11185,15 +12231,13 @@
         closeModal("ledgerSheet");
         return;
       }
-      const label = isSettle(entry)
-        ? `還款紀錄「${getMemberName(entry.paidBy)} → ${getMemberName(getSettleTo(entry))}」`
-        : `「${entry.title}」`;
-      if (!confirm(`刪除${label}${formatEntryAmount(entry).main}？`)) return;
+      const index = state.ledger.entries.indexOf(entry);
       state.ledger.entries = state.ledger.entries.filter((x) => x.id !== entry.id);
       saveState();
       closeModal("ledgerSheet");
       renderLedger();
-      showToast(isSettle(entry) ? "已刪除還款紀錄" : "已刪除這筆記帳");
+      const label = isSettle(entry) ? "還款紀錄" : `「${entry.title}」`;
+      showUndoToast(`已刪除${label} ${formatEntryAmount(entry).main}`, () => putBack(state.ledger.entries, entry, index));
     });
 
     document.getElementById("ledgerFab").addEventListener("click", () => openLedgerSheet());
@@ -11254,6 +12298,7 @@
       const prev = getLedgerBudget();
       const days = { ...prev.days };
       const dayCats = { ...prev.dayCats };
+      const dayRates = { ...prev.dayRates };
       const categories = {};
       form.querySelectorAll('input[name="cat"]').forEach((input) => {
         const v = Math.round(Number(input.value)) || 0;
@@ -11262,16 +12307,19 @@
       if (dayBudget > 0) {
         days[date] = dayBudget;
         dayCats[date] = categories;
+        dayRates[date] = getRate();
       } else {
         delete days[date];
         delete dayCats[date];
+        delete dayRates[date];
       }
       state.ledger.budget = {
         daily: dayBudget > 0 ? dayBudget : prev.daily, // remembered only to offer 帶入上次
         basis: form.elements.basis.value === "mine" ? "mine" : "all",
         categories: dayBudget > 0 ? categories : prev.categories,
         days,
-        dayCats
+        dayCats,
+        dayRates
       };
       saveState();
       closeModal("ledgerBudgetModal");
@@ -11420,8 +12468,9 @@
       const fields = {
         name,
         category: expenseForm.elements.category.value,
-        jpy: currency === "TWD" ? Math.round(amount / getRate()) : amount,
+        jpy: currency === "TWD" ? Math.round(amount / formRate(expenseForm)) : amount,
         ...(currency === "TWD" ? { currency: "TWD", twd: amount } : {}),
+        rate: formRate(expenseForm),
         ...(tags.length ? { tags } : {})
       };
       const idx = expenseEditingId ? state.expenses.findIndex((x) => x.id === expenseEditingId) : -1;
@@ -11446,14 +12495,14 @@
         closeModal("expenseModal");
         return;
       }
-      if (!confirm(`刪除「${exp.name}」${formatEntryAmount(exp).main}？`)) return;
+      const index = state.expenses.indexOf(exp);
       state.expenses = state.expenses.filter((x) => x.id !== exp.id);
       saveState();
       closeModal("expenseModal");
       renderOverview();
       renderBudget();
       renderLedger(); // tag suggestions are shared
-      showToast("已刪除支出項目");
+      showUndoToast(`已刪除「${exp.name}」`, () => putBack(state.expenses, exp, index));
     });
 
     [ledgerForm, expenseForm].forEach(bindTagField);
@@ -11552,10 +12601,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      const safeName = String((state.meta && state.meta.brand) || activeTripId || "trip-backup")
-        .replace(/[\\/:*?"<>|。.\s]+/g, "-")
-        .replace(/^-+|-+$/g, "") || "trip-backup";
-      a.download = `${safeName}-backup.json`;
+      a.download = `${tripFileName()}-backup.json`;
       a.click();
       URL.revokeObjectURL(url);
       showToast("已匯出旅程備份檔");
@@ -11578,12 +12624,14 @@
           if (raw && typeof raw === "object") delete raw.customPhotos;
           const parsed = normalizeState(raw);
           if (parsed) {
+            writeLocalBackup("before-import");
             state = parsed;
             const photoCount = restoreBackupPhotos(photos);
             activeDayId = state.days[0]?.id || 1;
             closeStaleLedgerSheets();
             saveState();
             renderAll();
+            closeModal("cloudModal");
             showToast(photoCount ? `已成功匯入旅程備份（含 ${photoCount} 張照片）` : "已成功匯入旅程備份");
           } else {
             showToast("備份檔案格式不正確");
@@ -11605,6 +12653,7 @@
       "before-blank": "建立空白行程前",
       "before-delete-trip": "刪除行程前",
       "before-reset": "重設為預設行程前",
+      "before-import": "匯入備份前",
       "before-restore": "上次還原備份前"
     };
 
@@ -11663,6 +12712,7 @@
 
     document.getElementById("restoreBackupBtn").addEventListener("click", () => {
       if (shareView.active) return;
+      closeModal("cloudModal");
       renderBackupList();
       openModal("backupModal");
     });
@@ -11690,23 +12740,19 @@
       showToast("已還原備份");
     });
 
-    document.getElementById("blankTripBtn").addEventListener("click", () => {
-      if (shareView.active) return;
-      openBlankTripModal();
-    });
-
     const blankCityGrid = document.getElementById("blankTripCityGrid");
     if (blankCityGrid) {
       blankCityGrid.addEventListener("click", (e) => {
         const btn = e.target.closest("[data-blank-city]");
         if (!btn) return;
-        draftBlankCityId = btn.dataset.blankCity || "tokyo";
-        blankCityGrid.querySelectorAll("[data-blank-city]").forEach((el) => {
-          const active = el.dataset.blankCity === draftBlankCityId;
-          el.classList.toggle("is-active", active);
-          el.setAttribute("aria-checked", active ? "true" : "false");
-        });
-        syncBlankTitlePlaceholder();
+        blankCityPicked = true;
+        setBlankCity(btn.dataset.blankCity || "tokyo");
+      });
+      document.getElementById("blankTripTitle").addEventListener("input", (e) => {
+        if (blankCityPicked) return;
+        const cities = (window.TRIP_VISUALS && window.TRIP_VISUALS.CITIES) || [];
+        const named = cities.find((c) => e.target.value.includes(c.shortName));
+        if (named && named.id !== draftBlankCityId) setBlankCity(named.id);
       });
     }
 
@@ -11746,6 +12792,7 @@
       closeStaleLedgerSheets();
       saveState();
       renderAll();
+      closeModal("cloudModal");
       showToast("已重設為預設行程");
     });
 
@@ -11866,8 +12913,8 @@
   // During the trip, open the itinerary on today's day
   const todayTripDayId = getTodayTripDayId();
   if (todayTripDayId) activeDayId = todayTripDayId;
-  initTheme();
   initIncomingShare();
+  initTheme();
   initLedgerSelects();
   renderAll();
   loadCustomPhotos();
@@ -11909,4 +12956,5 @@
   // Fetch the map files in the background once the first screen is drawn
   const whenIdle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1200));
   whenIdle(() => loadMapLibs(), { timeout: 3000 });
+  whenIdle(() => refreshRate(), { timeout: 3000 });
 })();

@@ -11,6 +11,7 @@ window.DEFAULT_TRIP_DATA = {
     exchangeRate: 0.209,
     budgetCapJpy: 230000,
     hotelDeparturesAdded: true,
+    checklistDueAdded: true,
     flight: {
       outbound: "1/6 JX804 · TPE T1 15:00 → NRT T2 19:00",
       inbound: "1/13 JX801 · NRT T2 13:45 → TPE T1 16:50",
@@ -31,7 +32,10 @@ window.DEFAULT_TRIP_DATA = {
         address: "東京都新宿区新宿 1-16-5",
         note: "新宿御苑前站 3 號口步行 2–3 分",
         phone: "03-5379-1041",
-        mapQuery: "Shinjuku City Hotel N.U.T.S Tokyo 東京都新宿区新宿1-16-5"
+        mapQuery: "Shinjuku City Hotel N.U.T.S Tokyo 東京都新宿区新宿1-16-5",
+        stopId: "d1-2",
+        checkIn: "16:00",
+        checkOut: "10:00"
       },
       {
         id: "h2",
@@ -41,7 +45,10 @@ window.DEFAULT_TRIP_DATA = {
         address: "大池公園一帶",
         note: "分館未確認；電話是船津 251-4 本館的",
         phone: "0555-28-4377",
-        mapQuery: "HAOSTAY 山梨県南都留郡富士河口湖町船津251-4"
+        mapQuery: "HAOSTAY 山梨県南都留郡富士河口湖町船津251-4",
+        stopId: "d3-4",
+        checkIn: "",
+        checkOut: ""
       },
       {
         id: "h3",
@@ -51,7 +58,10 @@ window.DEFAULT_TRIP_DATA = {
         address: "台東區千束 1-15-5（與 LA・PACE 同棟）",
         note: "已確認 NT$9,735 · 入住 16:00–00:00／退房 11:00 · 自助入住、無電梯",
         phone: "",
-        mapQuery: "Mi-HOTEL ASAKUSA 東京都台東区千束1-15-5"
+        mapQuery: "Mi-HOTEL ASAKUSA 東京都台東区千束1-15-5",
+        stopId: "d4-6",
+        checkIn: "16:00",
+        checkOut: "11:00"
       }
     ]
   },
@@ -85,7 +95,7 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d1-2",
           time: "21:30",
-          title: "入住 東京新宿區 NUTS 酒店",
+          title: "入住 新宿 CITY HOTEL N.U.T.S",
           category: "stay",
           note: "預估 21:30–22:00 抵達新宿（估計值）\n1/6、1/7 連住兩晚（已確認）；入住 16:00 起（24H 櫃台）／退房 10:00\n地址：東京都新宿区新宿 1-16-5（丸之內線新宿御苑前站 3 號口步行 2–3 分，至歌舞伎町步行約 10–15 分）",
           transit: "丸之內線新宿御苑前站 3 號口步行 2–3 分",
@@ -272,7 +282,7 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d3-4",
           time: "18:00",
-          title: "入住河口湖 HAOSTAY",
+          title: "入住 河口湖 HAOSTAY",
           category: "stay",
           note: "分館尚未確認（大池公園周邊常見為船津 251-4 本館或河口 2793 美術館前館，請核對訂房信）\n早點休息，準備隔日 6:25 出門拍日出（1/9 日出 06:55）",
           transit: "大池公園周邊",
@@ -378,7 +388,7 @@ window.DEFAULT_TRIP_DATA = {
         {
           id: "d4-6",
           time: "18:30",
-          title: "入住 Mi-HOTEL ASAKUSA 浅草",
+          title: "入住 淺草 Mi-HOTEL ASAKUSA",
           category: "stay",
           note: "1/9–1/13 連住 4 晚（已確認 NT$9,735）；與朋友會合改 2 人行\n地址：東京都台東区千束 1-15-5（與 LA・PACE ASAKUSA 同棟）\n入住 16:00–00:00／退房 11:00（線上自助入住、無電梯，需事前告知抵達時間）",
           transit: "TX 淺草站步行約 5 分",
@@ -705,7 +715,7 @@ window.DEFAULT_TRIP_DATA = {
   ],
   checklist: [
     { id: "c1", category: "行前待辦", text: "確認 1/8 新宿→河口湖去程巴士（12/8 已開賣）；並查 1/9 河口湖→秋葉原直達巴士 1 月時刻表與訂票（Fuji Express / VIP Liner）", done: false },
-    { id: "c2", category: "行前待辦", text: "12/28 0:00 JST（台灣 12/27 23:00）搶 1/11 澀谷 Sky 日落時段（14 天前開賣，15:00 後網路票 ¥3,400）", done: false },
+    { id: "c2", category: "行前待辦", text: "12/28 0:00 JST（台灣 12/27 23:00）搶 1/11 澀谷 Sky 日落時段（14 天前開賣，15:00 後網路票 ¥3,400）", due: "2026-12-27", dueTime: "23:00", done: false },
     { id: "c3", category: "行前待辦", text: "已查證 Mi-HOTEL ASAKUSA 入住時間（16:00–00:00 入住／11:00 退房，無電梯、自助入住須事前告知抵達時間）", done: true },
     { id: "c4", category: "行前待辦", text: "已查證新宿 CITY HOTEL N.U.T.S 地址（東京都新宿区新宿 1-16-5，新宿御苑前站 3 號口步行 2–3 分，至歌舞伎町約 10–15 分）", done: true },
     { id: "c5", category: "行前待辦", text: "確認河口湖 HAOSTAY 確切分館位置（對照訂房信：船津 251-4 本館或河口 2793 美術館前館）", done: false },
@@ -1016,19 +1026,8 @@ window.DEFAULT_TRIP_DATA = {
       "title": "住宿・搶票",
       "short": "住宿",
       "tag": "入住／退房",
+      "stays": true, // the hotels above are listed automatically
       "rows": [
-        {
-          "k": "1/6–7 新宿",
-          "v": "CITY HOTEL N.U.T.S · 16:00 / 10:00（御苑前站 3 號口 3 分）"
-        },
-        {
-          "k": "1/8 河口湖",
-          "v": "HAOSTAY（待確認：船津本館／美術館前館）"
-        },
-        {
-          "k": "1/9–13 淺草",
-          "v": "Mi-HOTEL ASAKUSA · 16:00 / 11:00（自助・無電梯）"
-        },
         {
           "k": "搶票時程",
           "v": "12/27 23:00 搶 1/11 澀谷 Sky 日落票（¥3,400）"

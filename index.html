@@ -55,21 +55,11 @@
       </nav>
 
       <div class="nav-actions">
-        <button id="cloudBtn" class="icon-btn cloud-btn" type="button" data-status="local" aria-label="雲端同步" title="雲端同步">
+        <button id="cloudBtn" class="icon-btn cloud-btn" type="button" data-status="local" aria-label="行程、同步與設定" title="行程、同步與設定">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <path d="M17.5 19H7a5 5 0 1 1 1.1-9.88A6 6 0 0 1 19.6 11.2 4 4 0 0 1 17.5 19z"></path>
           </svg>
           <span class="cloud-btn-dot" aria-hidden="true"></span>
-        </button>
-        <button
-          id="themeToggleBtn"
-          class="icon-btn"
-          type="button"
-          aria-label="Toggle light and dark theme"
-        >
-          <svg id="themeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-          </svg>
         </button>
         <button id="openAddStopNavBtn" class="btn btn-primary" type="button" aria-label="新增行程">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -368,7 +358,7 @@
           <div>
             <p class="section-kicker">Transit &amp; Timetables</p>
             <h2 class="section-title">交通班次查詢導覽</h2>
-            <p class="section-desc">整合八天旅程的機場快線、高速巴士、近郊鐵道與市區地鐵，一鍵開啟官方時刻表、Yahoo! 乗換案内或 Google Maps 即時班次。</p>
+            <p class="section-desc">機場快線、高速巴士、近郊鐵道與市區地鐵，一鍵開啟 Yahoo! 乗換案内或 Google Maps 的即時班次。</p>
           </div>
         </div>
 
@@ -385,6 +375,7 @@
             <div class="field">
               <label for="transitFromSelect">出發站</label>
               <select id="transitFromSelect" class="input"></select>
+              <input id="transitFromText" class="input" type="text" placeholder="例如：新大阪" aria-label="出發站" hidden />
             </div>
 
             <button id="transitSwapBtn" class="icon-btn transit-swap-btn" type="button" aria-label="互換起訖站" title="互換起訖站">
@@ -399,6 +390,7 @@
             <div class="field">
               <label for="transitToSelect">抵達站</label>
               <select id="transitToSelect" class="input"></select>
+              <input id="transitToText" class="input" type="text" placeholder="例如：京都" aria-label="抵達站" hidden />
             </div>
 
             <div class="field">
@@ -658,8 +650,19 @@
               <option value="攝影與 3C">攝影與 3C</option>
               <option value="冬日衣物與日常">冬日衣物與日常</option>
             </select>
+            <label id="checklistDuePicker" class="checklist-add-due" title="期限（選填）">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3.5" y="5" width="17" height="15" rx="2.5"></rect>
+                <line x1="3.5" y1="10" x2="20.5" y2="10"></line>
+                <line x1="8" y1="3" x2="8" y2="6.5"></line>
+                <line x1="16" y1="3" x2="16" y2="6.5"></line>
+              </svg>
+              <span id="checklistDueText" class="tabular"></span>
+              <input id="checklistDueInput" type="date" aria-label="期限（選填）" />
+            </label>
             <button class="btn btn-primary" type="submit">新增</button>
           </form>
+          <p class="checklist-hint">長按項目可以修改、加期限或刪除</p>
         </div>
       </div>
     </section>
@@ -685,14 +688,6 @@
   <footer class="footer">
     <div class="container footer-inner">
       <p id="footerSyncText">東京八日旅程指南 · 所有修改自動儲存於本機瀏覽器</p>
-      <div class="footer-actions">
-        <button id="exportJsonBtn" class="footer-link" type="button">匯出備份 JSON</button>
-        <button id="importJsonBtn" class="footer-link" type="button">匯入備份</button>
-        <button id="restoreBackupBtn" class="footer-link" type="button" hidden>還原備份</button>
-        <button id="blankTripBtn" class="footer-link" type="button">建立空白行程</button>
-        <button id="resetDataBtn" class="footer-link" type="button">重設為預設行程</button>
-        <input id="importFileInput" type="file" accept="application/json" hidden />
-      </div>
     </div>
   </footer>
   <input id="dayPhotoInput" type="file" accept="image/*" hidden />
@@ -714,22 +709,11 @@
       </div>
       <div class="budget-drawer-body">
         <!-- Instant Converter -->
-        <details class="surface-card fold-card" id="converterCard" data-fold-card="converter">
-          <summary class="fold-card-summary">
-            <div class="ess-toggle">
-              <span class="ess-toggle-text">
-                <span class="card-title">日圓即時換算</span>
-                <span class="card-subtitle fold-desc">雙向輸入即時試算，支援日本 10% 免稅金額換算。</span>
-                <span class="card-subtitle fold-peek tabular" id="converterPeek"></span>
-              </span>
-              <span class="ess-chevron" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="6 9 12 15 18 9"></polyline>
-                </svg>
-              </span>
-            </div>
-          </summary>
-          <div class="fold-card-body" id="converterBody">
+        <section class="surface-card converter-card" id="converterCard" aria-label="日圓即時換算">
+          <div class="converter-head">
+            <span class="card-title">日圓即時換算</span>
+          </div>
+          <div id="converterBody">
             <div class="converter-field">
               <div class="converter-label">
                 <span>JPY 日圓</span>
@@ -776,7 +760,7 @@
                   id="exchangeRateInput"
                   class="rate-input tabular"
                   type="number"
-                  step="0.001"
+                  step="0.0001"
                   min="0.01"
                   value="0.209"
                   aria-label="日圓匯率"
@@ -784,14 +768,22 @@
                 <span>TWD</span>
               </label>
 
-              <label class="switch-label">
+              <label id="rateAutoRow" class="switch-label">
+                <input id="rateAutoToggle" class="switch-input" type="checkbox" checked />
+                <span class="switch"></span>
+                <span>每天自動更新</span>
+              </label>
+
+              <p id="rateNote" class="rate-note tabular"></p>
+
+              <label class="switch-label converter-tax">
                 <input id="taxFreeToggle" class="switch-input" type="checkbox" />
                 <span class="switch"></span>
                 <span>10% 免稅試算</span>
               </label>
             </div>
           </div>
-        </details>
+        </section>
 
         <!-- Budget Tracker -->
         <details class="surface-card fold-card" id="budgetCard" data-fold-card="budget">
@@ -799,7 +791,7 @@
             <div class="ess-toggle">
               <span class="ess-toggle-text">
                 <span class="card-title">預算總覽</span>
-                <span class="card-subtitle fold-desc">固定支出加上 8 日行程預估花費，點任一項即可編輯</span>
+                <span class="card-subtitle fold-desc">固定支出加上行程預估花費，點任一項即可編輯</span>
                 <span class="card-subtitle fold-peek tabular" id="budgetPeek"></span>
               </span>
               <span class="ess-chevron" aria-hidden="true">
@@ -874,31 +866,16 @@
       <form id="stopForm">
         <div class="modal-body">
           <input type="hidden" id="stopEditId" />
-          <div class="form-row">
-            <div class="form-group">
-              <label class="form-label" for="stopDaySelect">所屬天數</label>
-              <select id="stopDaySelect" class="input-field"></select>
-            </div>
+          <div class="form-group">
+            <label class="form-label" for="stopTitleInput">名稱</label>
+            <input id="stopTitleInput" class="input-field" type="text" placeholder="例如：藍瓶咖啡 清澄白河旗艦店" autocomplete="off" required />
+          </div>
+
+          <div class="form-row is-pair">
             <div class="form-group">
               <label class="form-label" for="stopTimeInput">時間</label>
               <input id="stopTimeInput" class="input-field tabular" type="time" value="10:00" required />
             </div>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label" for="stopTitleInput">地點或活動名稱</label>
-            <input id="stopTitleInput" class="input-field" type="text" placeholder="例如：藍瓶咖啡 清澄白河旗艦店" required />
-          </div>
-
-          <div class="form-group">
-            <div class="form-label-row">
-              <label class="form-label" for="stopLocationInput">地圖定位<span class="form-label-optional">選填</span></label>
-              <span id="stopLocationHint" class="amount-hint tabular"></span>
-            </div>
-            <input id="stopLocationInput" class="input-field" type="text" placeholder="留白自動依名稱定位，或貼地址 / Google Maps 連結" />
-          </div>
-
-          <div class="form-row">
             <div class="form-group">
               <label class="form-label" for="stopCategorySelect">分類</label>
               <select id="stopCategorySelect" class="input-field">
@@ -909,29 +886,99 @@
                 <option value="stay">住宿</option>
               </select>
             </div>
-            <div class="form-group">
-              <div class="form-label-row">
-                <label class="form-label" for="stopCostInput">預估花費 (¥)</label>
-                <span id="stopCostHint" class="amount-hint tabular"></span>
+          </div>
+
+          <details id="stopMore" class="form-more">
+            <summary class="form-more-summary">
+              <span>更多<span class="form-label-optional">日期、定位、花費、交通、備註</span></span>
+              <svg class="fold-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </summary>
+            <div class="form-more-body">
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="stopDaySelect">哪一天</label>
+                  <select id="stopDaySelect" class="input-field"></select>
+                </div>
+                <div class="form-group">
+                  <div class="form-label-row">
+                    <label class="form-label" for="stopCostInput">預估花費 (¥)</label>
+                    <span id="stopCostHint" class="amount-hint tabular"></span>
+                  </div>
+                  <input id="stopCostInput" class="input-field tabular stop-cost-input" type="number" inputmode="numeric" min="0" step="1" value="0" />
+                </div>
               </div>
-              <input id="stopCostInput" class="input-field tabular stop-cost-input" type="number" inputmode="numeric" min="0" step="1" value="0" />
+
+              <div class="form-group">
+                <div class="form-label-row">
+                  <label class="form-label" for="stopLocationInput">地圖定位</label>
+                  <span id="stopLocationHint" class="amount-hint tabular"></span>
+                </div>
+                <input id="stopLocationInput" class="input-field" type="text" placeholder="留白自動依名稱定位，或貼地址 / Google Maps 連結" />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="stopTransitInput">交通方式</label>
+                <input id="stopTransitInput" class="input-field" type="text" placeholder="例如：半藏門線清澄白河站步行 8 分鐘" />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="stopNoteInput">備註</label>
+                <textarea id="stopNoteInput" class="input-field" placeholder="預約資訊、必點餐點或小提醒…"></textarea>
+              </div>
             </div>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label" for="stopTransitInput">交通方式（選填）</label>
-            <input id="stopTransitInput" class="input-field" type="text" placeholder="例如：半藏門線清澄白河站步行 8 分鐘" />
-          </div>
-
-          <div class="form-group">
-            <label class="form-label" for="stopNoteInput">備註與亮點</label>
-            <textarea id="stopNoteInput" class="input-field" placeholder="記錄預約資訊、必點餐點或小提醒..."></textarea>
-          </div>
+          </details>
         </div>
         <div class="modal-footer">
           <button id="stopDeleteBtn" class="btn btn-danger-ghost modal-footer-start" type="button" hidden>刪除</button>
           <button class="btn btn-secondary" type="button" data-close-modal="stopModal">取消</button>
           <button class="btn btn-primary" type="submit">儲存行程</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Checklist Item (long-press an item) -->
+  <div id="checkModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="checkModalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="checkModalTitle" class="modal-title">編輯清單項目</h3>
+        <button class="icon-btn" type="button" data-close-modal="checkModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="checkForm" autocomplete="off">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label" for="checkTextInput">內容</label>
+            <textarea id="checkTextInput" class="input-field" rows="3" required></textarea>
+          </div>
+          <div class="form-row is-pair">
+            <div class="form-group">
+              <label class="form-label" for="checkDueInput">期限<span class="form-label-optional">選填</span></label>
+              <input id="checkDueInput" class="input-field tabular" type="date" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="checkDueTimeInput">時間<span class="form-label-optional">選填</span></label>
+              <input id="checkDueTimeInput" class="input-field tabular" type="time" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="checkCategoryInput">分類</label>
+            <select id="checkCategoryInput" class="input-field">
+              <option value="行前待辦">行前待辦</option>
+              <option value="證件與票券">證件與票券</option>
+              <option value="攝影與 3C">攝影與 3C</option>
+              <option value="冬日衣物與日常">冬日衣物與日常</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="checkDeleteBtn" class="btn btn-danger-ghost modal-footer-start" type="button">刪除</button>
+          <button class="btn btn-secondary" type="button" data-close-modal="checkModal">取消</button>
+          <button class="btn btn-primary" type="submit">儲存</button>
         </div>
       </form>
     </div>
@@ -1257,6 +1304,8 @@
             </div>
             <div class="ess-edit-list" data-ess-list="dials"></div>
           </div>
+
+          <p id="essEditStaysNote" class="sheet-lead" hidden>住宿會自動列在這張卡片最上面，要改請長按那一行，或到首頁長按住宿。</p>
 
           <div class="ess-edit-section" data-ess-section="rows">
             <div class="ess-edit-head">
@@ -1958,11 +2007,11 @@
     </div>
   </div>
 
-  <!-- Modal: Cloud Sync (Firebase) -->
+  <!-- Modal: trips, cloud sync (Firebase) and settings -->
   <div id="cloudModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cloudModalTitle">
     <div class="modal-sheet cloud-sheet">
       <div class="modal-header">
-        <h3 id="cloudModalTitle" class="modal-title">行程清單與雲端</h3>
+        <h3 id="cloudModalTitle" class="modal-title">行程與設定</h3>
         <button class="icon-btn" type="button" data-close-modal="cloudModal" aria-label="關閉視窗">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -1970,7 +2019,40 @@
           </svg>
         </button>
       </div>
-      <div id="cloudModalBody" class="modal-body cloud-body"></div>
+      <div class="modal-body">
+        <div id="cloudModalBody" class="cloud-body"></div>
+        <section class="cloud-settings" aria-label="設定">
+          <span class="cloud-section-label">設定</span>
+          <div class="setting-row">
+            <span id="themeChoiceLabel" class="setting-name">外觀</span>
+            <div id="themeChoice" class="segmented" role="radiogroup" aria-labelledby="themeChoiceLabel">
+              <button class="segmented-btn" type="button" role="radio" data-theme-choice="light">淺色</button>
+              <button class="segmented-btn" type="button" role="radio" data-theme-choice="dark">深色</button>
+              <button class="segmented-btn" type="button" role="radio" data-theme-choice="auto">跟隨系統</button>
+            </div>
+          </div>
+          <button id="exportIcsBtn" class="setting-row" type="button">
+            <span class="setting-text">
+              <span class="setting-name">加入手機行事曆</span>
+              <span class="setting-note">含搶票、巴士和航班提醒。行程改了要再匯出一次</span>
+            </span>
+            <svg class="setting-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"></polyline></svg>
+          </button>
+          <details class="setting-more">
+            <summary class="setting-row">
+              <span class="setting-name">備份與還原</span>
+              <svg class="fold-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </summary>
+            <div class="setting-actions">
+              <button id="exportJsonBtn" class="btn btn-secondary btn-sm" type="button">匯出備份</button>
+              <button id="importJsonBtn" class="btn btn-secondary btn-sm" type="button">匯入備份</button>
+              <button id="restoreBackupBtn" class="btn btn-secondary btn-sm" type="button" hidden>還原備份</button>
+              <button id="resetDataBtn" class="btn btn-danger-ghost btn-sm" type="button">重設為預設行程</button>
+            </div>
+          </details>
+          <input id="importFileInput" type="file" accept="application/json" hidden />
+        </section>
+      </div>
       <div class="modal-footer">
         <!-- 登出 and 分享行程 sit side by side at the start of the footer -->
         <div class="modal-footer-start cloud-footer-actions">
