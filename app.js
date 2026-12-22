@@ -1687,11 +1687,8 @@
     const offset = Math.round((today - range.first) / DAY_MS);
     const totalDays = Math.round((range.last - range.first) / DAY_MS) + 1;
     if (offset >= totalDays) return null;
-    // Before departure: what has to be arranged next (the list items with a deadline)
-    if (offset < 0) {
-      const dated = shareView.active ? [] : openChecks().filter((c) => describeDue(c));
-      return dated.length ? { kind: "todo", label: "接下來要辦", items: dated.slice(0, 2) } : null;
-    }
+    // Nothing before departure day: the countdown above already covers it
+    if (offset < 0) return null;
 
     // On day 1 until the flight leaves: the outbound flight comes first.
     const outbound = String((state.meta.flight && state.meta.flight.outbound) || "").trim();
@@ -1758,35 +1755,6 @@
       card.hidden = true;
       card.innerHTML = "";
       delete card.dataset.key;
-      return;
-    }
-    if (info.kind === "todo") {
-      const key = JSON.stringify([info.kind, todayIso(), info.items]);
-      if (card.dataset.key === key && !card.hidden) return;
-      card.dataset.key = key;
-      card.hidden = false;
-      card.innerHTML = `
-        <div class="now-head">
-          <span class="now-label">${escapeHtml(info.label)}</span>
-          <button type="button" class="now-more" data-now-list>看清單</button>
-        </div>
-        <ul class="now-todos">
-          ${info.items
-            .map((item) => {
-              const due = describeDue(item);
-              return `
-                <li class="now-todo">
-                  <button class="check-circle" type="button" data-now-check="${escapeHtml(item.id)}" aria-label="完成 ${escapeHtml(item.text)}">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                  </button>
-                  <button type="button" class="now-todo-body" data-now-list>
-                    <span class="now-todo-text">${escapeHtml(item.text)}</span>
-                    <span class="check-due tabular${due.tone ? ` is-${due.tone}` : ""}">${escapeHtml(due.text)} · ${escapeHtml(due.rel)}</span>
-                  </button>
-                </li>`;
-            })
-            .join("")}
-        </ul>`;
       return;
     }
     const stop = info.stop;
@@ -10623,22 +10591,6 @@
       const log = e.target.closest("[data-now-log]");
       if (log) {
         openLedgerForStop(log.dataset.nowLog);
-        return;
-      }
-      if (e.target.closest("[data-now-list]")) {
-        navigateTo("checklist", { force: true, freshScroll: true });
-        return;
-      }
-      const check = e.target.closest("[data-now-check]");
-      if (check) {
-        const item = toggleCheck(check.dataset.nowCheck);
-        renderChecklist();
-        if (item) {
-          showUndoToast("已完成", () => {
-            const again = state.checklist.find((c) => c.id === item.id);
-            if (again) again.done = false;
-          });
-        }
         return;
       }
       const btn = e.target.closest("[data-now-day]");

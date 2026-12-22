@@ -81,7 +81,7 @@ test("主要流程", opts, async (group) => {
 
     check("旅途中：首頁顯示下一站，直接記帳會先填好", async (open) => {
       const page = await open({ now: "2027-01-08T09:00:00+08:00" });
-      assert.match(await page.innerText("#nowCard"), /下一站|接下來/);
+      assert.match(await page.innerText("#nowCard"), /下一站/);
       await page.click("[data-now-log]");
       const form = page.locator("#ledgerForm");
       assert.notEqual(await form.locator('[name="title"]').inputValue(), "");
@@ -95,10 +95,11 @@ test("主要流程", opts, async (group) => {
       assert.equal(await page.locator("#overview.is-active-view").count(), 1, "存完留在原本的頁面");
     }),
 
-    check("清單：期限、首頁提醒、長按修改、完成收合", async (open) => {
+    check("清單：期限、長按修改、完成收合", async (open) => {
       const page = await open();
-      assert.match(await page.innerText("#nowCard"), /接下來要辦[\s\S]*12\/27 \(日\) 23:00 · 7 天後/);
+      assert.equal(await page.isVisible("#nowCard"), false, "出發前首頁不顯示待辦");
       await page.tab("checklist");
+      assert.match(await page.innerText("#checklistGrid"), /澀谷 Sky[\s\S]*12\/27 \(日\) 23:00 · 7 天後/);
       const total = (await page.state()).checklist.length;
       await page.fill("#checklistTextInput", "買轉接頭");
       await page.locator("#checklistDueInput").evaluate((el) => {

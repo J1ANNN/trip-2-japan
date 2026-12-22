@@ -13390,67 +13390,6 @@ body.is-share-view .hero-media {
   display: none;
 }
 
-/* ---------- Overview: what to arrange next, before departure ---------- */
-.now-more {
-  margin: -8px -8px -8px 0;
-  padding: 8px;
-  font-size: 12.5px;
-  color: var(--text-secondary);
-}
-
-.now-todos {
-  display: flex;
-  flex-direction: column;
-  margin-top: 6px;
-  list-style: none;
-}
-
-.now-todo {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 10px 0;
-}
-
-.now-todo:last-child {
-  padding-bottom: 0;
-}
-
-.now-todo + .now-todo {
-  border-top: 1px solid var(--border-hairline);
-}
-
-.now-todo .check-circle {
-  position: relative;
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-
-.now-todo .check-circle::after {
-  content: "";
-  position: absolute;
-  inset: -10px;
-}
-
-.now-todo-body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  text-align: left;
-}
-
-.now-todo-text {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  font-size: 15px;
-  line-height: 1.55;
-  color: var(--text-primary);
-}
-
 /* ---------- Forms: fields that can wait ---------- */
 /* Two short fields stay side by side on a phone too */
 .form-row.is-pair {
