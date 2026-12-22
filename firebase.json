@@ -5,6 +5,9 @@
       "firebase.json",
       "firestore.rules",
       "README.md",
+      "package.json",
+      "package-lock.json",
+      "tests/**",
       "**/.*",
       "**/node_modules/**"
     ],
