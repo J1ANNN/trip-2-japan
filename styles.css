@@ -3735,7 +3735,7 @@ body {
 }
 
 /* ==========================================================================
-   Cloud Sync (Firebase) — navbar button & sheet
+   Cloud Sync (Firebase) — navbar button
    ========================================================================== */
 
 .cloud-btn {
@@ -3792,26 +3792,6 @@ body {
   }
 }
 
-.cloud-sheet {
-  max-width: 440px;
-}
-
-.cloud-body {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.cloud-status-line {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
 .cloud-dot {
   width: 8px;
   height: 8px;
@@ -3832,61 +3812,6 @@ body {
 .cloud-dot[data-status="error"],
 .cloud-dot[data-status="stalled"] {
   background: var(--red);
-}
-
-.cloud-last {
-  width: 100%;
-  padding-left: 18px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--text-tertiary);
-}
-
-.cloud-account {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-page);
-}
-
-.cloud-avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  object-fit: cover;
-  flex-shrink: 0;
-}
-
-.cloud-avatar.is-fallback {
-  display: grid;
-  place-items: center;
-  background: var(--text-primary);
-  color: var(--bg-page);
-  font-family: var(--font-serif);
-  font-weight: 600;
-}
-
-.cloud-account-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.cloud-account-name {
-  font-family: var(--font-serif);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.cloud-account-email {
-  font-size: 12.5px;
-  color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .cloud-note {
@@ -9185,79 +9110,6 @@ body.is-share-no-budget [data-jump-tab="budget"] {
 }
 
 /* ==========================================================================
-   Cloud sheet → 分享行程 row (share moved out of the top bar)
-   ========================================================================== */
-
-.cloud-share {
-  padding: 0 24px 20px;
-}
-
-.cloud-share-row {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  text-align: left;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-page);
-  color: var(--text-primary);
-  transition: border-color 0.2s var(--ease-apple), background-color 0.2s var(--ease-apple);
-}
-
-.cloud-share-row:hover {
-  border-color: var(--border-strong);
-  background: var(--bg-subtle);
-}
-
-.cloud-share-row:active {
-  transform: scale(0.99);
-}
-
-.cloud-share-icon {
-  flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--bg-control);
-  color: var(--text-primary);
-}
-
-.cloud-share-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1;
-}
-
-.cloud-share-title {
-  font-family: var(--font-serif);
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.cloud-share-hint {
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: var(--text-secondary);
-}
-
-.cloud-share-chevron {
-  flex-shrink: 0;
-  color: var(--text-tertiary);
-}
-
-/* No sign-in / sign-out / reconnect button to show → drop the empty footer bar */
-.cloud-sheet .modal-footer:not(:has(> :not([hidden]))) {
-  display: none;
-}
-
-/* ==========================================================================
    Day banner tools fold away to the right (right-to-left reveal)
    ========================================================================== */
 
@@ -9517,14 +9369,6 @@ body.is-share-no-budget [data-jump-tab="budget"] {
     animation: none !important;
     transition: none !important;
   }
-}
-
-/* Cloud sheet footer: 登出 + 分享行程 side by side */
-.cloud-footer-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 /* 匯率 / 預算 cards: native <details> styled like the 實用資訊 cards.
@@ -12328,63 +12172,12 @@ body.is-share-view .day-banner-photo {
   font-weight: 600;
 }
 
-/* Cloud Modal — Trip Library + Sync Sections */
-.cloud-sheet {
-  max-width: 480px;
-}
-
-.cloud-trips-section {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 16px;
-}
-
-.cloud-trips-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.cloud-section-label {
-  display: block;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--text-tertiary);
-}
-
-.trip-lib-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 36vh;
-  overflow-y: auto;
-  padding: 1px;
-  -webkit-overflow-scrolling: touch;
-}
-
-.trip-lib-card {
+/* Trip rows on the settings page */
+.trip-lib-row {
   --lm-surface: var(--bg-page);
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 8px 6px 6px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-elevated);
-  transition: border-color 0.16s var(--ease-apple), background-color 0.16s var(--ease-apple);
-}
-
-.trip-lib-card:hover {
-  border-color: var(--border-strong);
-}
-
-.trip-lib-card.is-active {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent-soft) 55%, var(--bg-elevated));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+  padding-right: 8px;
 }
 
 .trip-lib-main {
@@ -12392,8 +12185,9 @@ body.is-share-view .day-banner-photo {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 8px 10px 16px;
   border: 0;
   background: transparent;
   color: inherit;
@@ -12483,49 +12277,6 @@ body.is-share-view .day-banner-photo {
   text-overflow: ellipsis;
 }
 
-.trip-lib-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-}
-
-.trip-lib-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-tertiary);
-  cursor: pointer;
-  transition: background-color 0.15s var(--ease-apple), color 0.15s var(--ease-apple);
-}
-
-.trip-lib-icon-btn:hover {
-  background: var(--bg-page);
-  color: var(--text-primary);
-}
-
-.trip-lib-icon-btn.is-danger:hover {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);
-}
-
-.cloud-sync-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border-hairline);
-}
-
-.cloud-sync-section .cloud-status-line {
-  margin-bottom: 0;
-}
-
 @media (max-width: 520px) {
   .blank-city-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -12542,10 +12293,6 @@ body.is-share-view .day-banner-photo {
 
   .blank-city-svg {
     height: 36px;
-  }
-
-  .trip-lib-list {
-    max-height: 34vh;
   }
 }
 
@@ -13334,7 +13081,7 @@ body.is-share-view .hero-media {
 
 .check-done-toggle[aria-expanded="true"] .fold-chevron,
 .form-more[open] > .form-more-summary .fold-chevron,
-.setting-more[open] > .setting-row .fold-chevron {
+.setting-more[open] > summary .fold-chevron {
   transform: rotate(180deg);
 }
 
@@ -13456,39 +13203,150 @@ body.is-share-view .hero-media {
   order: 2;
 }
 
-/* ---------- Settings (bottom of the trips sheet) ---------- */
-.cloud-settings {
+/* ==========================================================================
+   Settings page (opened from the cloud button): grouped cards, account first.
+   A full page on phones, a dialog on larger screens.
+   ========================================================================== */
+.settings-sheet {
   display: flex;
   flex-direction: column;
-  margin-top: 22px;
-  padding-top: 18px;
-  border-top: 1px solid var(--border-hairline);
+  max-width: 500px;
+  max-height: min(860px, 90vh);
+  background: var(--bg-page);
 }
 
+.settings-sheet .modal-header {
+  flex: 0 0 auto;
+  padding: 16px 16px 14px 24px;
+}
+
+.settings-sheet .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  gap: 24px;
+  padding: 20px 20px 28px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.settings-sheet .modal-body > * {
+  flex-shrink: 0;
+}
+
+.setting-label {
+  margin: 0 0 8px 16px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.setting-card {
+  overflow: hidden;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+}
+
+/* Rows: icon, text, then a control or a chevron. Hairlines start at the text. */
 .setting-row {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
   width: 100%;
-  min-height: 52px;
-  padding: 8px 0;
+  min-height: 54px;
+  padding: 9px 16px;
   color: var(--text-primary);
   text-align: left;
+}
+
+.setting-row + .setting-row::before,
+.setting-more .setting-row::before,
+.trip-lib-row + .trip-lib-row::before,
+.trip-lib-new::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 50px;
+  height: 1px;
+  background: var(--border-hairline);
+}
+
+.trip-lib-row {
+  position: relative;
+}
+
+.trip-lib-row + .trip-lib-row::before,
+.trip-lib-new::before {
+  left: 76px;
+}
+
+.setting-more > summary {
+  display: block; /* a flex <summary> can stop toggling in Safari */
   list-style: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.setting-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.setting-row.is-sub {
+  min-height: 48px;
+  padding-left: 50px;
+}
+
+.setting-row.is-danger {
+  color: var(--red);
 }
 
 button.setting-row,
-summary.setting-row {
-  cursor: pointer;
+.setting-more > summary,
+.trip-lib-main {
+  transition: background-color 0.15s var(--ease-apple);
 }
 
-.setting-row + .setting-row,
-.setting-more {
-  border-top: 1px solid var(--border-hairline);
+button.setting-row:active,
+.setting-more > summary:active,
+.trip-lib-main:active {
+  background: var(--bg-control);
+}
+
+@media (hover: hover) {
+  button.setting-row:hover,
+  .setting-more > summary:hover,
+  .trip-lib-main:hover {
+    background: var(--bg-control);
+  }
+}
+
+/* The card clips its corners, so keep the focus ring inside */
+.setting-card :focus-visible {
+  outline-offset: -2px;
+}
+
+.setting-card .btn:focus-visible {
+  outline-offset: 2px;
+}
+
+.setting-icon,
+.setting-chevron {
+  flex-shrink: 0;
+}
+
+.setting-icon {
+  color: var(--text-secondary);
+}
+
+.setting-chevron {
+  color: var(--text-tertiary);
 }
 
 .setting-text {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -13496,7 +13354,7 @@ summary.setting-row {
 }
 
 .setting-name {
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 500;
 }
 
@@ -13506,17 +13364,21 @@ summary.setting-row {
   color: var(--text-secondary);
 }
 
-.setting-chevron {
-  flex-shrink: 0;
-  color: var(--text-tertiary);
+.setting-note.is-error {
+  color: var(--red);
 }
 
 .setting-row .segmented {
   flex-wrap: nowrap;
+  gap: 2px;
+  padding: 3px;
+  border: 0;
+  background: var(--bg-control);
 }
 
 .setting-row .segmented-btn {
-  padding: 7px 12px;
+  padding: 6px 12px;
+  border: 0;
   white-space: nowrap;
 }
 
@@ -13525,9 +13387,153 @@ summary.setting-row {
   color: var(--bg-page);
 }
 
-.setting-actions {
+.trip-lib-new {
+  gap: 12px;
+}
+
+.trip-lib-new-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  color: var(--accent-text);
+}
+
+.trip-lib-new .setting-name {
+  color: var(--accent-text);
+}
+
+.trip-lib-icon-btn {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.trip-lib-icon-btn.is-danger:hover {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+/* Account */
+.account-head {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+}
+
+.account-info {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.account-head .btn,
+.account-sync .btn {
+  flex-shrink: 0;
+}
+
+.account-avatar {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--text-primary);
+  color: var(--bg-page);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.account-avatar.is-empty {
+  background: var(--bg-control);
+  color: var(--text-secondary);
+}
+
+.account-name {
+  font-size: 16px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-detail {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.account-detail.is-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-sync {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 16px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.account-sync-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+}
+
+.account-sync-line {
+  display: flex;
+  align-items: center;
   gap: 8px;
-  padding: 4px 0 6px;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.account-sync-time {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 768px) {
+  .settings-sheet {
+    max-width: 100%;
+    height: 100%;
+    max-height: 100%;
+    border: none;
+    border-radius: 0;
+    padding-bottom: 0;
+  }
+
+  .settings-sheet .modal-header {
+    padding: calc(10px + env(safe-area-inset-top)) 12px 10px 20px;
+  }
+
+  .settings-sheet .modal-body {
+    padding: 16px 16px calc(28px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Signing in is the one thing to do here on a phone: give it the full width */
+@media (max-width: 520px) {
+  .account-head:has(> #cloudSignInBtn:not([hidden])) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+}
+
+@media (max-width: 360px) {
+  .setting-row .segmented-btn {
+    padding: 6px 8px;
+  }
 }

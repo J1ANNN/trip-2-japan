@@ -904,7 +904,7 @@
     renderAll();
     closeModal("blankTripModal");
     navigateTo("overview", { force: true, freshScroll: true });
-    showToast(`已建立新行程（原行程已保留在雲朵清單）`);
+    showToast(`已建立新行程（原行程保留在「我的行程」）`);
   }
 
   function duplicateTrip(sourceId) {
@@ -7904,8 +7904,8 @@
     const btn = document.getElementById("cloudBtn");
     if (btn) {
       btn.dataset.status = status;
-      btn.setAttribute("aria-label", `行程、同步與設定（${text}）`);
-      btn.title = `行程、同步與設定（${text}）`;
+      btn.setAttribute("aria-label", `帳號、行程與設定（${text}）`);
+      btn.title = `帳號、行程與設定（${text}）`;
     }
 
     const footer = document.getElementById("footerSyncText");
@@ -7924,13 +7924,72 @@
     const resetBtn = document.getElementById("resetDataBtn");
     if (resetBtn) resetBtn.hidden = !isBuiltInTrip();
 
-    const body = document.getElementById("cloudModalBody");
-    if (!body) return;
-    const user = cloudInfo.user;
-    const lastSync = cloudInfo.lastSyncedAt
-      ? new Date(cloudInfo.lastSyncedAt).toLocaleString("zh-TW", { hour12: false })
-      : "";
+    renderAccount(status, text);
+    renderTripLibrary();
+  }
 
+  // "今天 09:58", or "12/18 21:30" for another day
+  function formatSyncTime(ms) {
+    const at = new Date(ms);
+    const time = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+    const isToday = at.toDateString() === new Date().toDateString();
+    return `${isToday ? "今天" : `${at.getMonth() + 1}/${at.getDate()}`} ${time}`;
+  }
+
+  // Top of the settings page: who is signed in, with 登入 / 登出 right there, and the sync state
+  function renderAccount(status, text) {
+    const info = document.getElementById("accountInfo");
+    if (!info) return;
+    const { user, message = "", lastSyncedAt } = cloudInfo;
+    const failed = status === "stalled" || status === "error";
+
+    let avatar = `<span class="account-avatar is-empty"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg></span>`;
+    let name = "尚未登入";
+    let detail = "登入後，手機與電腦會自動同步";
+    if (user) {
+      name = user.displayName || "Google 帳號";
+      detail = user.email || "";
+      avatar = user.photoURL
+        ? `<img class="account-avatar" src="${escapeHtml(user.photoURL)}" alt="" referrerpolicy="no-referrer" />`
+        : `<span class="account-avatar">${escapeHtml((user.displayName || user.email || "?").slice(0, 1))}</span>`;
+    } else if (status === "loading" || status === "connecting") {
+      name = text;
+      detail = "正在確認登入狀態";
+    } else if (status === "unavailable") {
+      name = text;
+      detail = "修改先存在這台裝置，恢復連線後重新開啟就能登入同步";
+    } else if (status === "local" || status === "disabled") {
+      name = "資料存在這台裝置";
+      detail = "要跨裝置同步，請先完成 Firebase 設定（步驟見 README）";
+    }
+    info.innerHTML = `
+      ${avatar}
+      <span class="setting-text">
+        <span class="account-name">${escapeHtml(name)}</span>
+        <span class="account-detail${user ? " is-email" : ""}">${escapeHtml(detail)}</span>
+      </span>`;
+
+    let note = "";
+    if (failed) note = message || (status === "stalled" ? "雲端資料庫一直沒有回應。" : "請稍後再試。");
+    else if (status === "offline") note = "修改先存在這台裝置，恢復連線後自動上傳";
+    document.getElementById("accountSync").hidden = !user && !failed;
+    document.getElementById("accountSyncText").innerHTML = `
+      <span class="account-sync-line">
+        <span class="cloud-dot" data-status="${escapeHtml(status)}"></span>
+        <span>${user ? escapeHtml(text) : "無法登入"}</span>
+        ${user && lastSyncedAt ? `<span class="account-sync-time tabular">${status === "synced" ? "" : "上次同步 "}${formatSyncTime(lastSyncedAt)}</span>` : ""}
+      </span>
+      ${note ? `<span class="setting-note${failed ? " is-error" : ""}">${escapeHtml(note)}</span>` : ""}
+      ${failed && user ? `<span class="setting-note">修改都已存在這台裝置，不會遺失</span>` : ""}`;
+
+    document.getElementById("cloudSignInBtn").hidden = Boolean(user) || !(status === "signed-out" || status === "error");
+    document.getElementById("cloudSignOutBtn").hidden = !user;
+    document.getElementById("cloudReconnectBtn").hidden = !(user && failed);
+  }
+
+  function renderTripLibrary() {
+    const list = document.getElementById("tripLibraryList");
+    if (!list) return;
     const visuals = window.TRIP_VISUALS;
     const sortedTrips = [...tripLibraryIndex].sort((a, b) => {
       if (a.id === activeTripId) return -1;
@@ -7938,17 +7997,22 @@
       return (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0);
     });
     const canDelete = sortedTrips.length > 1;
-    const tripsHtml = sortedTrips
+    list.innerHTML = sortedTrips
       .map((item) => {
         const isActive = item.id === activeTripId;
         const cleanTitle = String(item.title || DEFAULT_BRAND).replace(/[。.]$/, "").trim();
         const cityInfo = visuals && item.city ? visuals.getCity(item.city) : null;
+        // "2027 / 01 / 06 (三) — 01 / 13 (三)" → "2027/01/06 — 01/13", so it fits on a phone
+        const dates = String(item.dateRange || "")
+          .replace(/\s*\/\s*/g, "/")
+          .replace(/\s*[(（][^)）]*[)）]/g, "")
+          .trim();
         const metaParts = [];
         if (item.daysCount) metaParts.push(`${item.daysCount} 天`);
-        if (item.dateRange) metaParts.push(item.dateRange);
+        if (dates) metaParts.push(dates);
         else if (cityInfo) metaParts.push(cityInfo.shortName);
         return `
-          <div class="trip-lib-card${isActive ? " is-active" : ""}" data-trip-id="${escapeHtml(item.id)}">
+          <div class="trip-lib-row" data-trip-id="${escapeHtml(item.id)}">
             <button type="button" class="trip-lib-main" data-trip-switch="${escapeHtml(item.id)}" aria-current="${isActive ? "true" : "false"}">
               <span class="trip-lib-thumb">${renderTripThumbSvg(item)}</span>
               <span class="trip-lib-info">
@@ -7960,95 +8024,19 @@
                 <span class="trip-lib-meta tabular">${escapeHtml(metaParts.join(" · ") || "日本行程")}</span>
               </span>
             </button>
+            <button type="button" class="icon-btn trip-lib-icon-btn" data-trip-duplicate="${escapeHtml(item.id)}" aria-label="複製行程「${escapeHtml(cleanTitle)}」" title="另存副本">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            </button>
             ${
-              shareView.active
-                ? ""
-                : `<div class="trip-lib-actions">
-                    <button type="button" class="trip-lib-icon-btn" data-trip-duplicate="${escapeHtml(item.id)}" aria-label="複製行程「${escapeHtml(cleanTitle)}」" title="另存副本">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                    </button>
-                    ${
-                      canDelete
-                        ? `<button type="button" class="trip-lib-icon-btn is-danger" data-trip-delete="${escapeHtml(item.id)}" aria-label="刪除行程「${escapeHtml(cleanTitle)}」" title="刪除行程">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
-                          </button>`
-                        : ""
-                    }
-                  </div>`
+              canDelete
+                ? `<button type="button" class="icon-btn trip-lib-icon-btn is-danger" data-trip-delete="${escapeHtml(item.id)}" aria-label="刪除行程「${escapeHtml(cleanTitle)}」" title="刪除行程">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+                  </button>`
+                : ""
             }
           </div>`;
       })
       .join("");
-
-    const tripLibrarySection = `
-      <section class="cloud-trips-section" aria-label="我的行程清單">
-        <div class="cloud-trips-head">
-          <span class="cloud-section-label">我的行程（${sortedTrips.length}）</span>
-          ${
-            shareView.active
-              ? ""
-              : `<button type="button" class="btn btn-primary btn-sm" id="cloudNewTripBtn">＋ 建立新行程</button>`
-          }
-        </div>
-        <div class="trip-lib-list" id="tripLibraryList">
-          ${tripsHtml}
-        </div>
-      </section>
-    `;
-
-    let detail = "";
-    if (status === "disabled" || status === "local") {
-      detail = `<p class="cloud-note">要在手機與電腦之間同步，請先在 <code>firebase-config.js</code> 填入 Firebase 專案設定（步驟見 README）。在那之前，清單裡的所有行程都安全儲存在這台裝置。</p>`;
-    } else if (status === "unavailable") {
-      detail = `<p class="cloud-note">${escapeHtml(cloudInfo.message || "雲端模組無法載入，可能是目前離線。")}修改會先存在本機，恢復連線後重新開啟即可同步。</p>`;
-    } else if (status === "signed-out") {
-      detail = `<p class="cloud-note">用 Google 帳號登入後，清單裡的所有行程、勾選進度、預算與記帳都會同步到你的 Firebase，換手機或電腦也能切換使用。</p>`;
-    } else if (status === "connecting") {
-      detail = `<p class="cloud-note">已登入，正在向雲端確認最新的資料，通常幾秒內就會變成「已同步」。這段期間照常使用沒關係，修改會先存在這台裝置。</p>`;
-    } else if (status === "syncing") {
-      detail = `<p class="cloud-note">剛才的修改已存在這台裝置，正在上傳到雲端。</p>`;
-    } else if (status === "synced") {
-      detail = `<p class="cloud-note">清單裡的行程與雲端已同步。在其他手機或電腦用同一個 Google 帳號登入，都能看到並切換所有已儲存的旅程。</p>`;
-    } else if (status === "offline") {
-      detail = `<p class="cloud-note">目前沒有網路。修改會先存在這台裝置，恢復連線後自動上傳。</p>`;
-    } else if (status === "stalled") {
-      detail = `
-        <p class="cloud-note is-error">${escapeHtml(cloudInfo.message || "雲端資料庫一直沒有回應。")}</p>
-        <p class="cloud-note">你的修改都已存在這台裝置，不會遺失；連上之後會自動上傳。可以按「重新連線」再試一次。</p>`;
-    } else if (status === "error") {
-      detail = `<p class="cloud-note is-error">${escapeHtml(cloudInfo.message || "請稍後再試。")}</p>`;
-    }
-
-    body.innerHTML = `
-      ${tripLibrarySection}
-      <section class="cloud-sync-section" aria-label="雲端同步狀態">
-        <span class="cloud-section-label">雲端同步</span>
-        <div class="cloud-status-line">
-          <span class="cloud-dot" data-status="${escapeHtml(status)}"></span>
-          <span class="cloud-status-text">${escapeHtml(text)}</span>
-          ${lastSync && user ? `<span class="cloud-last tabular">上次和雲端同步：${escapeHtml(lastSync)}</span>` : ""}
-        </div>
-        ${
-          user
-            ? `<div class="cloud-account">
-                ${user.photoURL ? `<img class="cloud-avatar" src="${escapeHtml(user.photoURL)}" alt="" referrerpolicy="no-referrer" />` : `<span class="cloud-avatar is-fallback">${escapeHtml((user.displayName || user.email || "?").slice(0, 1))}</span>`}
-                <div class="cloud-account-text">
-                  <span class="cloud-account-name">${escapeHtml(user.displayName || "Google 帳號")}</span>
-                  <span class="cloud-account-email">${escapeHtml(user.email || "")}</span>
-                </div>
-              </div>`
-            : ""
-        }
-        ${detail}
-      </section>
-    `;
-
-    const signInBtn = document.getElementById("cloudSignInBtn");
-    const signOutBtn = document.getElementById("cloudSignOutBtn");
-    const canSignIn = status === "signed-out" || (status === "error" && !user);
-    signInBtn.hidden = !canSignIn;
-    signOutBtn.hidden = !user;
-    document.getElementById("cloudReconnectBtn").hidden = !(user && (status === "stalled" || status === "error"));
   }
 
   // ---------- Read-Only Trip Sharing (Cloud Short Link + Compact Hash Fallback) ----------
@@ -10385,7 +10373,7 @@
       });
     }
 
-    // Settings (in the cloud sheet): appearance, calendar file
+    // Settings page: appearance, calendar file
     document.getElementById("themeChoice").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-theme-choice]");
       if (!btn) return;
@@ -12508,7 +12496,7 @@
     [ledgerForm, expenseForm].forEach(bindTagField);
 
     // Share Trip (Read-Only Link)
-    // 分享行程 sits inside the cloud sheet: close it first, then open sharing
+    // 分享行程 sits on the settings page: close it first, then open sharing
     document.getElementById("shareBtn").addEventListener("click", () => {
       closeModal("cloudModal");
       openShareModal();
@@ -12539,6 +12527,8 @@
     // Cloud Sync (Firebase) — the actual work lives in cloud.js
     document.getElementById("cloudBtn").addEventListener("click", () => {
       renderCloudStatus();
+      // Always from the top, where 登入 / 登出 are
+      document.querySelector("#cloudModal .modal-body").scrollTop = 0;
       openModal("cloudModal");
     });
 
@@ -12563,9 +12553,9 @@
       }
     });
 
-    const cloudModalBody = document.getElementById("cloudModalBody");
-    if (cloudModalBody) {
-      cloudModalBody.addEventListener("click", (e) => {
+    const tripLibrary = document.getElementById("tripLibrary");
+    if (tripLibrary) {
+      tripLibrary.addEventListener("click", (e) => {
         if (shareView.active) return;
         const newBtn = e.target.closest("#cloudNewTripBtn");
         if (newBtn) {
