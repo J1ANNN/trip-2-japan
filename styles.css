@@ -1590,6 +1590,26 @@ main > section.is-active-view {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+/* The iPhone draws date and time fields its own way: wider than the form, with the text
+   centred. Without that look they line up with the other fields. (Only iOS knows
+   -webkit-touch-callout; other browsers already get it right.) */
+@supports (-webkit-touch-callout: none) {
+  .input-field[type="date"],
+  .input-field[type="time"] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .input-field::-webkit-date-and-time-value {
+    margin: 0;
+    text-align: left;
+  }
+}
+
 textarea.input-field {
   height: auto;
   padding: 10px 12px;
@@ -6462,7 +6482,7 @@ button.ledger-day-head:hover .ledger-day-date {
   text-decoration: none;
 }
 
-.stop-edit-btn {
+.stop-log-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -6664,7 +6684,7 @@ button.ledger-day-head:hover .ledger-day-date {
     color: var(--text-primary);
   }
 
-  .stop-edit-btn:hover {
+  .stop-log-btn:hover {
     background: var(--bg-control);
     color: var(--text-primary);
   }
@@ -7259,6 +7279,32 @@ button.ledger-day-head:hover .ledger-day-date {
   letter-spacing: 0.06em;
 }
 
+/* Pressing and holding a stop edits it: no text selection or iOS menu in the way */
+#itinerary .timeline-item {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: background-color 0.18s var(--ease-apple), transform 0.18s var(--ease-apple);
+}
+
+#itinerary .timeline-item.is-pressing {
+  background: var(--bg-control);
+  transform: scale(0.985);
+}
+
+/* With a mouse the notes can still be selected and copied */
+@media (hover: hover) {
+  #itinerary .stop-notes-body {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
+.timeline-hint {
+  margin-left: auto;
+  font-size: 12px;
+}
+
 /* Stops scrolled to (下一站, map pins) land below the sticky day row */
 #itinerary .timeline-item {
   scroll-margin-top: calc(var(--itin-top, 140px) + 20px);
@@ -7564,7 +7610,7 @@ body[data-view]:not([data-view="overview"]) .footer {
   .day-tool-btn,
   .day-pager-btn,
   .stop-map-link,
-  .stop-edit-btn,
+  .stop-log-btn,
   .stop-cost,
   .filter-pill,
   .segmented-btn,
@@ -7581,7 +7627,7 @@ body[data-view]:not([data-view="overview"]) .footer {
   .day-tool-btn:active,
   .day-pager-btn:active,
   .stop-map-link:active,
-  .stop-edit-btn:active,
+  .stop-log-btn:active,
   .stop-cost:active,
   .filter-pill:active,
   .segmented-btn:active,
@@ -8213,7 +8259,7 @@ body[data-view]:not([data-view="overview"]) .footer {
 
 /* Small raised controls around the app share the same face */
 .day-tool-btn,
-.stop-edit-btn,
+.stop-log-btn,
 .stop-map-link,
 .stop-cost,
 .ess-index-link:not(.is-active),
@@ -8268,7 +8314,7 @@ body[data-view]:not([data-view="overview"]) .footer {
   .btn-secondary:hover,
   .btn-ghost:hover,
   .day-tool-btn:not(.is-active):hover,
-  .stop-edit-btn:hover,
+  .stop-log-btn:hover,
   #itinerary .stop-map-link:hover,
   .ess-index-link:not(.is-active):hover,
   .filter-pill:not(.is-active):hover,
@@ -8287,7 +8333,7 @@ body[data-view]:not([data-view="overview"]) .footer {
 
 .btn:active,
 .day-tool-btn:active,
-.stop-edit-btn:active,
+.stop-log-btn:active,
 .stop-map-link:active,
 .stop-cost:active,
 .ess-index-link:active,
@@ -8555,7 +8601,6 @@ body.is-share-view #openAddStopNavBtn,
 body.is-share-view #cloudBtn,
 body.is-share-view [data-action="edit-day"],
 body.is-share-view [data-action="add-day"],
-body.is-share-view [data-action="edit-stop"],
 body.is-share-view [data-action="locate-stop"],
 body.is-share-view [data-action="add-stop"],
 body.is-share-view [data-action="pick-photo"],
@@ -9769,9 +9814,10 @@ body.is-follow-view [data-action="toggle-check"] {
   flex-shrink: 0;
   margin-left: auto;
   padding-left: 10px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--accent-text);
   white-space: nowrap;
+  opacity: 0.65;
 }
 
 .stop-timetable::after {
@@ -9780,9 +9826,9 @@ body.is-follow-view [data-action="toggle-check"] {
   inset: -10px -8px;
 }
 
-.stop-timetable:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.stop-timetable:hover,
+.stop-timetable:active {
+  opacity: 1;
 }
 
 .now-how .stop-timetable {
@@ -9796,7 +9842,7 @@ body.is-follow-view [data-action="toggle-check"] {
 
 #itinerary .stop-cost,
 #itinerary .stop-map-link,
-#itinerary .stop-edit-btn {
+#itinerary .stop-log-btn {
   border: none !important;
   background: transparent !important;
   box-shadow: none !important;
@@ -9843,21 +9889,21 @@ body.is-follow-view [data-action="toggle-check"] {
   display: none;
 }
 
-#itinerary .stop-edit-btn {
+#itinerary .stop-log-btn {
   width: 28px;
   height: 28px;
 }
 
 @media (hover: hover) {
   #itinerary .stop-map-link:hover,
-  #itinerary .stop-edit-btn:hover {
+  #itinerary .stop-log-btn:hover {
     color: var(--text-primary);
     box-shadow: none !important;
   }
 }
 
 #itinerary .stop-map-link:active,
-#itinerary .stop-edit-btn:active,
+#itinerary .stop-log-btn:active,
 #itinerary .stop-cost:active {
   box-shadow: none !important;
   opacity: 0.6;
@@ -12162,8 +12208,7 @@ body.is-share-view .day-banner-photo {
 }
 
 .hero-media[hidden],
-.hero-media-add-bar[hidden],
-.hero-media-edit-btn[hidden] {
+.hero-media-add-bar[hidden] {
   display: none !important;
 }
 
@@ -12174,39 +12219,6 @@ body.is-share-view .day-banner-photo {
 
 body.is-share-view .hero-media {
   cursor: default;
-}
-
-.hero-media-edit-btn {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
-  border-radius: var(--radius-pill);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background: rgba(20, 20, 22, 0.56);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  color: rgba(255, 255, 255, 0.94);
-  font-family: var(--font-sans);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-  cursor: pointer;
-  opacity: 0.86;
-  transition: opacity 0.18s var(--ease-apple), background-color 0.18s var(--ease-apple), transform 0.15s var(--ease-apple);
-}
-
-.hero-media:hover .hero-media-edit-btn,
-.hero-media-edit-btn:focus-visible {
-  opacity: 1;
-  background: rgba(20, 20, 22, 0.74);
-}
-
-.hero-media-edit-btn:active {
-  transform: scale(0.96);
 }
 
 .hero-media-add-bar {
@@ -12288,14 +12300,6 @@ body.is-share-view .hero-media {
   justify-content: center;
 }
 
-@media (max-width: 600px) {
-  .hero-media-edit-btn {
-    top: 10px;
-    right: 10px;
-    padding: 5px 10px;
-    font-size: 11.5px;
-  }
-}
 
 
 /* ==========================================================================

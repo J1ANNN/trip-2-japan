@@ -1208,7 +1208,6 @@
     const mediaEl = document.getElementById("heroMedia");
     const imgEl = document.getElementById("heroMediaImg");
     const capEl = document.getElementById("heroCaption");
-    const editBtn = document.getElementById("heroMediaEditBtn");
     const addBar = document.getElementById("heroMediaAddBar");
     if (!mediaEl || !imgEl) return;
 
@@ -1223,7 +1222,6 @@
         capEl.hidden = !cap;
       }
     }
-    if (editBtn) editBtn.hidden = Boolean(shareView.active);
     if (addBar) addBar.hidden = hasPhoto || Boolean(shareView.active);
   }
 
@@ -3148,6 +3146,7 @@
       <button type="button" class="timeline-add" data-action="add-stop">
         <span class="timeline-add-icon" aria-hidden="true">＋</span>
         <span>新增景點到這天</span>
+        ${filtered.length && !shareView.active ? `<span class="timeline-hint">長按景點可編輯</span>` : ""}
       </button>
     `;
 
@@ -3217,7 +3216,7 @@
                   ${costHtml}
                   <div class="stop-actions">
                     <button
-                      class="stop-edit-btn stop-log-btn"
+                      class="stop-log-btn"
                       type="button"
                       data-action="log-stop"
                       data-stop-id="${escapeHtml(stop.id)}"
@@ -3237,19 +3236,6 @@
                       </svg>
                       <span class="nav-leg tabular">${legText}</span>
                     </a>
-                    <button
-                      class="stop-edit-btn"
-                      type="button"
-                      data-action="edit-stop"
-                      data-stop-id="${escapeHtml(stop.id)}"
-                      aria-label="編輯 ${escapeHtml(stop.title)}"
-                      title="編輯"
-                    >
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 20h9"></path>
-                        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
-                      </svg>
-                    </button>
                   </div>
                 </div>
               </div>
@@ -10651,8 +10637,6 @@
           openAddStopModal();
         } else if (action === "clear-filters") {
           setItinFiltersOpen(false);
-        } else if (action === "edit-stop") {
-          openEditStopModal(stopId);
         } else if (action === "log-stop") {
           openLedgerForStop(stopId);
         } else if (action === "toggle-notes") {
@@ -10687,6 +10671,14 @@
         selectStop(stopId, { panMap: true, scrollToTimeline: false });
       }
     });
+
+    // Press and hold a stop to edit or delete it, like everything else in the app
+    bindLongPress(
+      document.getElementById("timelineList"),
+      ".timeline-item[data-stop-id]",
+      (item) => openEditStopModal(item.dataset.stopId),
+      { ignore: "a, .check-circle, .stop-log-btn" }
+    );
 
     // 匯率 / 預算 cards fold like the 實用資訊 cards and remember their state
     const FOLD_CARDS_KEY = "trip2japan_fold_cards_v1";
@@ -11090,22 +11082,10 @@
       removeDayPhoto(targetId);
     });
 
-    // Overview Hero Cover Photo: click edit pill, click add bar, or long-press photo
+    // Overview cover photo: hold it to change or remove it, or tap the bar to add one
     const heroMediaEl = document.getElementById("heroMedia");
     if (heroMediaEl && heroMediaEl.parentElement) {
-      bindLongPress(
-        heroMediaEl.parentElement,
-        "#heroMedia",
-        () => {
-          if (!shareView.active) openHeroPhotoModal();
-        },
-        { ignore: "#heroMediaEditBtn" }
-      );
-    }
-    const heroMediaEditBtn = document.getElementById("heroMediaEditBtn");
-    if (heroMediaEditBtn) {
-      heroMediaEditBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
+      bindLongPress(heroMediaEl.parentElement, "#heroMedia", () => {
         if (!shareView.active) openHeroPhotoModal();
       });
     }

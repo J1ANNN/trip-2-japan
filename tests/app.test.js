@@ -66,13 +66,13 @@ test("主要流程", opts, async (group) => {
       let stop = (await page.state()).days[0].stops.at(-1);
       assert.equal(stop.title, "深夜咖啡");
 
-      await page.click(`[data-action="edit-stop"][data-stop-id="${stop.id}"]`);
+      await page.longPress(`.timeline-item[data-stop-id="${stop.id}"] .stop-title`);
       await page.fill("#stopNoteInput", "只收現金");
       await page.click('#stopModal button[type="submit"]');
       assert.equal((await page.state()).days[0].stops.find((s) => s.id === stop.id).note, "只收現金");
 
       const order = (await page.state()).days[0].stops.map((s) => s.id);
-      await page.click(`[data-action="edit-stop"][data-stop-id="${stop.id}"]`);
+      await page.longPress(`.timeline-item[data-stop-id="${stop.id}"] .stop-title`);
       await page.click("#stopDeleteBtn");
       assert.equal((await page.state()).days[0].stops.some((s) => s.id === stop.id), false);
       await page.click(".toast-action");
@@ -126,13 +126,13 @@ test("主要流程", opts, async (group) => {
       assert.match(await page.locator('.timeline-item[data-stop-id="d4-4"] .stop-bullets a').innerText(), /bus\.fujikyu\.co\.jp/);
 
       // 寫成「A → B」就有，寫別的就沒有
-      await page.click('[data-action="edit-stop"][data-stop-id="d4-4"]');
+      await page.longPress('.timeline-item[data-stop-id="d4-4"] .stop-title');
       const save = async (text) => {
         await page.fill("#stopTransitInput", text);
         await page.click('#stopModal button[type="submit"]');
         const link = page.locator('.stop-timetable[data-timetable="d4-4"]');
         const found = (await link.count()) ? (await query("d4-4")).slice(0, 2).join(">") : "";
-        await page.click('[data-action="edit-stop"][data-stop-id="d4-4"]');
+        await page.longPress('.timeline-item[data-stop-id="d4-4"] .stop-title');
         return found;
       };
       assert.equal(await save("半藏門線澀谷→清澄白河"), "渋谷>清澄白河");
@@ -239,7 +239,7 @@ test("主要流程", opts, async (group) => {
 
       // 反過來，從行程改也會回到住宿清單
       await page.tab("itinerary");
-      await page.click(`[data-action="edit-stop"][data-stop-id="${meta.hotels[0].stopId}"]`);
+      await page.longPress(`.timeline-item[data-stop-id="${meta.hotels[0].stopId}"] .stop-title`);
       await page.fill("#stopTitleInput", "入住 新宿華盛頓酒店");
       await page.click('#stopModal button[type="submit"]');
       assert.equal((await page.state()).meta.hotels[0].name, "新宿華盛頓酒店");
@@ -358,7 +358,9 @@ test("主要流程", opts, async (group) => {
       assert.equal(await page.isVisible("#nowCard"), false);
       assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
       await page.tab("itinerary");
-      assert.equal(await page.locator('[data-action="log-stop"]:visible, [data-action="edit-stop"]:visible').count(), 0);
+      assert.equal(await page.locator('[data-action="log-stop"]:visible, .timeline-hint:visible').count(), 0);
+      await page.longPress(".timeline-item .stop-title");
+      assert.equal(await page.locator("#stopModal.is-open").count(), 0);
       await page.tab("checklist");
       await page.longPress("#checklistGrid .check-row");
       assert.equal(await page.locator("#checkModal.is-open").count(), 0);
