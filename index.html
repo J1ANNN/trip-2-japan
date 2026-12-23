@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>東京、八日間 — 極簡旅程指南 | Trip to Japan</title>
+  <title>東京、八日間</title>
   <meta
     name="description"
     content="專為東京八天七夜自由行設計的極簡質感旅程指南，整合每日行程時間軸、日圓即時換算、預算管理、旅途記帳分帳、行前清單與實用旅遊資訊，並可透過 Firebase 跨裝置同步。"
@@ -14,6 +14,18 @@
   <meta name="apple-mobile-web-app-title" content="東京、八日間" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./assets/icon-180.png" />
+  <!-- iPhone launch screens, one per screen size (otherwise the app opens on a white page) -->
+  <link rel="apple-touch-startup-image" href="./assets/splash/750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="./assets/splash/1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="./assets/splash/1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="./assets/splash/1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="./assets/splash/1206x2622.png" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="./assets/splash/828x1792.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="./assets/splash/1242x2688.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="./assets/splash/1260x2736.png" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="./assets/splash/1284x2778.png" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="./assets/splash/1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="./assets/splash/1320x2868.png" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <!-- Web fonts load without holding up the first paint (system fonts show until they arrive) -->
@@ -44,6 +56,7 @@
       <a href="#overview" class="brand" title="長按自訂 Logo 圖案與文字">
         <span id="brandMark" class="brand-mark" aria-hidden="true"><svg class="brand-mark-svg is-dot" width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.6" fill="currentColor" /></svg></span>
         <span lang="ja" id="brandText">東京、八日間</span>
+        <span id="navTitle" class="nav-title"></span>
       </a>
 
       <nav class="nav-links" aria-label="主要導覽" role="tablist">
@@ -61,12 +74,28 @@
           </svg>
           <span class="cloud-btn-dot" aria-hidden="true"></span>
         </button>
-        <button id="openAddStopNavBtn" class="btn btn-primary" type="button" aria-label="新增行程">
+        <button
+          id="budgetToolsBtn"
+          class="icon-btn"
+          type="button"
+          aria-label="日圓換算與預算"
+          aria-haspopup="dialog"
+          aria-controls="budgetToolsModal"
+          title="日圓換算與預算"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 8.5h15"></path>
+            <polyline points="15.5 5 19 8.5 15.5 12"></polyline>
+            <path d="M20 15.5H5"></path>
+            <polyline points="8.5 12 5 15.5 8.5 19"></polyline>
+          </svg>
+        </button>
+        <button id="navAddBtn" class="btn btn-primary" type="button" aria-label="新增景點">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <line x1="12" y1="5" x2="12" y2="19"></line>
             <line x1="5" y1="12" x2="19" y2="12"></line>
           </svg>
-          <span>新增行程</span>
+          <span>新增景點</span>
         </button>
       </div>
     </div>
@@ -168,7 +197,7 @@
         <div class="overview-days-card">
           <div class="logistics-top">
             <span class="logistics-kicker"><span id="overviewDaysKicker">8 日行程</span><span class="overview-days-hint">長按可預覽</span></span>
-            <button type="button" class="btn btn-ghost" data-jump-tab="itinerary">每日行程 →</button>
+            <button type="button" class="btn btn-ghost" data-jump-tab="itinerary">每日行程<svg class="chevron-end" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 5 16 12 9 19"></polyline></svg></button>
           </div>
           <ol id="overviewDaysList" class="overview-timeline" aria-label="行程時間軸"></ol>
         </div>
@@ -240,7 +269,6 @@
       <div class="container">
         <div class="section-header itin-header">
           <div>
-            <p class="section-kicker">Itinerary</p>
             <h2 class="section-title">每日行程</h2>
           </div>
         </div>
@@ -342,33 +370,10 @@
 
     <!-- Budget & Instant JPY ↔ TWD Converter -->
     <section id="budget" class="section lt-page">
-      <div id="budgetAppBar" class="budget-app-bar">
-        <div class="container budget-app-bar-inner">
-          <div class="budget-app-brand">
-            <p class="section-kicker">Ledger & Budget</p>
-            <h2 class="section-title">旅途記帳與匯率</h2>
-          </div>
-          <div class="budget-app-actions">
-            <button
-              id="budgetToolsBtn"
-              class="icon-btn budget-menu-btn"
-              type="button"
-              aria-label="開啟日圓換算與預算總覽"
-              aria-haspopup="dialog"
-              aria-controls="budgetToolsModal"
-              title="日圓換算與預算總覽"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" aria-hidden="true">
-                <line x1="4" y1="7" x2="20" y2="7"></line>
-                <line x1="4" y1="12" x2="20" y2="12"></line>
-                <line x1="4" y1="17" x2="20" y2="17"></line>
-              </svg>
-            </button>
-          </div>
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title">旅途記帳與匯率</h2>
         </div>
-      </div>
-
-      <div class="container budget-app-body">
         <!-- Travel Ledger: actual spending + split -->
         <div class="ledger-grid">
         <div id="ledgerCard" class="ledger-card lt">
@@ -489,7 +494,6 @@
       <div class="container">
         <div class="section-header">
           <div>
-            <p class="section-kicker">Checklist</p>
             <h2 class="section-title" title="長按編輯下方小字">行前待辦與行李清單</h2>
             <p id="checklistDesc" class="section-desc" title="長按編輯小字">含 12/8 巴士訂票、12/28 搶澀谷 Sky、未查證住宿與冬季防寒攝影裝備，狀態自動儲存。</p>
           </div>
@@ -543,32 +547,6 @@
 
           <div id="checklistGrid" class="checklist-grid"></div>
 
-          <form id="addChecklistForm" class="checklist-add">
-            <input
-              id="checklistTextInput"
-              class="input-field"
-              type="text"
-              placeholder="新增待辦或必帶物品..."
-              required
-            />
-            <select id="checklistCategoryInput" class="input-field checklist-add-cat" aria-label="清單分類">
-              <option value="行前待辦">行前待辦</option>
-              <option value="證件與票券">證件與票券</option>
-              <option value="攝影與 3C">攝影與 3C</option>
-              <option value="冬日衣物與日常">冬日衣物與日常</option>
-            </select>
-            <label id="checklistDuePicker" class="checklist-add-due" title="期限（選填）">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3.5" y="5" width="17" height="15" rx="2.5"></rect>
-                <line x1="3.5" y1="10" x2="20.5" y2="10"></line>
-                <line x1="8" y1="3" x2="8" y2="6.5"></line>
-                <line x1="16" y1="3" x2="16" y2="6.5"></line>
-              </svg>
-              <span id="checklistDueText" class="tabular"></span>
-              <input id="checklistDueInput" type="date" aria-label="期限（選填）" />
-            </label>
-            <button class="btn btn-primary" type="submit">新增</button>
-          </form>
           <p class="checklist-hint">長按項目可以修改、加期限或刪除</p>
         </div>
       </div>
@@ -579,7 +557,6 @@
       <div class="container">
         <div class="section-header ess-header">
           <div>
-            <p class="section-kicker">Essentials</p>
             <h2 class="section-title">實用資訊</h2>
           </div>
         </div>
@@ -592,11 +569,6 @@
   </main>
 
   <!-- Minimal Footer -->
-  <footer class="footer">
-    <div class="container footer-inner">
-      <p id="footerSyncText">東京八日旅程指南 · 所有修改自動儲存於本機瀏覽器</p>
-    </div>
-  </footer>
   <input id="dayPhotoInput" type="file" accept="image/*" hidden />
 
   <!-- Drawer: Instant Converter & Budget Overview (opened from top-right hamburger in Ledger) -->
@@ -604,7 +576,6 @@
     <div class="budget-drawer">
       <div class="budget-drawer-header">
         <div>
-          <p class="budget-drawer-kicker">Tools</p>
           <h3 id="budgetToolsTitle" class="modal-title">匯率與預算</h3>
         </div>
         <button class="icon-btn" type="button" data-close-modal="budgetToolsModal" aria-label="關閉選單">
@@ -753,7 +724,7 @@
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary" type="button" data-close-modal="dayPreviewModal">關閉</button>
-        <button id="dayPreviewGoBtn" class="btn btn-primary" type="button">查看當日詳情 →</button>
+        <button id="dayPreviewGoBtn" class="btn btn-primary" type="button">看這天行程</button>
       </div>
     </div>
   </div>
@@ -845,6 +816,19 @@
     </div>
   </div>
 
+  <!-- Questions the app asks (before deleting, renaming …) -->
+  <div id="askModal" class="modal-backdrop ask-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="askTitle" aria-describedby="askText">
+    <form id="askForm" class="modal-sheet ask-sheet" autocomplete="off">
+      <h3 id="askTitle" class="ask-title"></h3>
+      <p id="askText" class="ask-text"></p>
+      <input id="askInput" class="input-field" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" hidden />
+      <div class="ask-actions">
+        <button id="askCancelBtn" class="btn btn-secondary" type="button">取消</button>
+        <button id="askOkBtn" class="btn btn-primary" type="submit">確定</button>
+      </div>
+    </form>
+  </div>
+
   <!-- Modal: Edit Checklist Item (long-press an item) -->
   <div id="checkModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="checkModalTitle">
     <div class="modal-sheet">
@@ -861,7 +845,7 @@
         <div class="modal-body">
           <div class="form-group">
             <label class="form-label" for="checkTextInput">內容</label>
-            <textarea id="checkTextInput" class="input-field" rows="3" required></textarea>
+            <textarea id="checkTextInput" class="input-field" rows="3" enterkeyhint="done" placeholder="例如：買轉接頭" required></textarea>
           </div>
           <div class="form-row is-pair">
             <div class="form-group">
@@ -885,8 +869,8 @@
         </div>
         <div class="modal-footer">
           <button id="checkDeleteBtn" class="btn btn-danger-ghost modal-footer-start" type="button">刪除</button>
-          <button class="btn btn-secondary" type="button" data-close-modal="checkModal">取消</button>
-          <button class="btn btn-primary" type="submit">儲存</button>
+          <button id="checkCancelBtn" class="btn btn-secondary" type="button" data-close-modal="checkModal">取消</button>
+          <button id="checkSubmitBtn" class="btn btn-primary" type="submit">儲存</button>
         </div>
       </form>
     </div>
@@ -1663,7 +1647,7 @@
           </div>
 
           <details class="day-modal-more" id="dayModalMore">
-            <summary class="day-modal-more-toggle">Notice 備忘（選填）</summary>
+            <summary class="day-modal-more-toggle">備忘（選填）</summary>
             <div class="day-modal-more-body">
               <div class="form-group">
                 <label class="form-label" for="dayTipPhoto">拍照</label>
