@@ -1590,6 +1590,26 @@ main > section.is-active-view {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+/* The iPhone draws date and time fields its own way: wider than the form, with the text
+   centred. Without that look they line up with the other fields. (Only iOS knows
+   -webkit-touch-callout; other browsers already get it right.) */
+@supports (-webkit-touch-callout: none) {
+  .input-field[type="date"],
+  .input-field[type="time"] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .input-field::-webkit-date-and-time-value {
+    margin: 0;
+    text-align: left;
+  }
+}
+
 textarea.input-field {
   height: auto;
   padding: 10px 12px;
@@ -6281,7 +6301,7 @@ button.ledger-day-head:hover .ledger-day-date {
   position: absolute;
   z-index: 1;
   left: calc(var(--pad-x) + var(--badge) / 2 - 0.5px);
-  top: calc(var(--pad-y) + var(--badge) + 6px);
+  top: calc(var(--lane-room, 0px) + var(--pad-y) + var(--badge) + 6px);
   bottom: calc(6px - var(--pad-y));
   width: 1px;
   background: var(--border-strong);
@@ -6383,7 +6403,6 @@ button.ledger-day-head:hover .ledger-day-date {
 
 #itinerary .stop-title {
   margin-top: 2px;
-  padding-right: 40px;
   font-size: 17px;
   line-height: 1.45;
 }
@@ -6463,7 +6482,7 @@ button.ledger-day-head:hover .ledger-day-date {
   text-decoration: none;
 }
 
-.stop-edit-btn {
+.stop-log-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -6476,7 +6495,7 @@ button.ledger-day-head:hover .ledger-day-date {
 
 #itinerary .check-circle {
   position: absolute;
-  top: calc(var(--pad-y) - 2px);
+  top: calc(var(--lane-room, 0px) + var(--pad-y) - 2px);
   right: var(--pad-x);
   width: 28px;
   height: 28px;
@@ -6665,7 +6684,7 @@ button.ledger-day-head:hover .ledger-day-date {
     color: var(--text-primary);
   }
 
-  .stop-edit-btn:hover {
+  .stop-log-btn:hover {
     background: var(--bg-control);
     color: var(--text-primary);
   }
@@ -7260,9 +7279,35 @@ button.ledger-day-head:hover .ledger-day-date {
   letter-spacing: 0.06em;
 }
 
+/* Pressing and holding a stop edits it: no text selection or iOS menu in the way */
+#itinerary .timeline-item {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: background-color 0.18s var(--ease-apple), transform 0.18s var(--ease-apple);
+}
+
+#itinerary .timeline-item.is-pressing {
+  background: var(--bg-control);
+  transform: scale(0.985);
+}
+
+/* With a mouse the notes can still be selected and copied */
+@media (hover: hover) {
+  #itinerary .stop-notes-body {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
+.timeline-hint {
+  margin-left: auto;
+  font-size: 12px;
+}
+
 /* Stops scrolled to (下一站, map pins) land below the sticky day row */
 #itinerary .timeline-item {
-  scroll-margin-top: calc(var(--itin-top, 140px) + 12px);
+  scroll-margin-top: calc(var(--itin-top, 140px) + 20px);
 }
 
 /* ---------- Finished stops fold to one line ---------- */
@@ -7308,14 +7353,22 @@ button.ledger-day-head:hover .ledger-day-date {
   text-underline-offset: 3px;
 }
 
-/* ---------- Transit track: only while something is passing ---------- */
+/* ---------- Transit track: runs in the gap above a stop, on the way there ---------- */
 #itinerary .transit-lane {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--lane-room, 0px) - 16px);
+  left: calc(var(--pad-x) + var(--badge) + 12px);
+  right: var(--pad-x);
   height: 28px;
-  margin: -2px 0 -8px;
+  margin: 0;
+  pointer-events: none;
 }
 
-#itinerary .transit-lane + .stop-foot {
-  margin-top: 6px;
+/* The first stop has no gap above it, so make a small one */
+#itinerary .timeline-item:first-child:not(.is-collapsed):has(.transit-lane) {
+  --lane-room: 14px;
+  padding-top: calc(var(--pad-y) + var(--lane-room));
 }
 
 #itinerary .transit-track {
@@ -7557,7 +7610,7 @@ body[data-view]:not([data-view="overview"]) .footer {
   .day-tool-btn,
   .day-pager-btn,
   .stop-map-link,
-  .stop-edit-btn,
+  .stop-log-btn,
   .stop-cost,
   .filter-pill,
   .segmented-btn,
@@ -7574,7 +7627,7 @@ body[data-view]:not([data-view="overview"]) .footer {
   .day-tool-btn:active,
   .day-pager-btn:active,
   .stop-map-link:active,
-  .stop-edit-btn:active,
+  .stop-log-btn:active,
   .stop-cost:active,
   .filter-pill:active,
   .segmented-btn:active,
@@ -8206,7 +8259,7 @@ body[data-view]:not([data-view="overview"]) .footer {
 
 /* Small raised controls around the app share the same face */
 .day-tool-btn,
-.stop-edit-btn,
+.stop-log-btn,
 .stop-map-link,
 .stop-cost,
 .ess-index-link:not(.is-active),
@@ -8261,7 +8314,7 @@ body[data-view]:not([data-view="overview"]) .footer {
   .btn-secondary:hover,
   .btn-ghost:hover,
   .day-tool-btn:not(.is-active):hover,
-  .stop-edit-btn:hover,
+  .stop-log-btn:hover,
   #itinerary .stop-map-link:hover,
   .ess-index-link:not(.is-active):hover,
   .filter-pill:not(.is-active):hover,
@@ -8280,7 +8333,7 @@ body[data-view]:not([data-view="overview"]) .footer {
 
 .btn:active,
 .day-tool-btn:active,
-.stop-edit-btn:active,
+.stop-log-btn:active,
 .stop-map-link:active,
 .stop-cost:active,
 .ess-index-link:active,
@@ -8548,7 +8601,6 @@ body.is-share-view #openAddStopNavBtn,
 body.is-share-view #cloudBtn,
 body.is-share-view [data-action="edit-day"],
 body.is-share-view [data-action="add-day"],
-body.is-share-view [data-action="edit-stop"],
 body.is-share-view [data-action="locate-stop"],
 body.is-share-view [data-action="add-stop"],
 body.is-share-view [data-action="pick-photo"],
@@ -8752,194 +8804,6 @@ body.is-share-no-budget [data-jump-tab="budget"] {
   }
 }
 
-/* ==========================================================================
-   Transit & Timetable Lookup Guide Page
-   ========================================================================== */
-
-.transit-lookup-card {
-  margin-bottom: 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.transit-lookup-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1.3fr) minmax(0, 0.9fr) minmax(0, 0.75fr);
-  gap: 12px;
-  align-items: end;
-}
-
-.transit-swap-btn {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-subtle);
-  margin-bottom: 1px;
-}
-
-.transit-swap-btn:hover {
-  background: var(--bg-control-hover);
-}
-
-.transit-lookup-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.transit-guide-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.transit-card {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-lg);
-  padding: 20px 22px;
-  box-shadow: var(--shadow-card);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  transition: transform 0.2s var(--ease-apple), box-shadow 0.2s var(--ease-apple);
-}
-
-.transit-card:hover {
-  box-shadow: var(--shadow-card-hover);
-}
-
-.transit-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.transit-day-pill {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  background: var(--bg-control);
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
-  font-variant-numeric: tabular-nums;
-}
-
-.transit-badge {
-  font-size: 11.5px;
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.transit-badge.is-booking {
-  background: var(--orange-soft);
-  color: var(--orange);
-}
-
-.transit-card-title {
-  font-size: 17px;
-  font-weight: 650;
-  letter-spacing: -0.015em;
-  color: var(--text-primary);
-}
-
-.transit-card-line {
-  font-size: 13.5px;
-  color: var(--text-secondary);
-}
-
-.transit-card-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  font-size: 12.5px;
-  color: var(--text-tertiary);
-  font-variant-numeric: tabular-nums;
-}
-
-.transit-card-actions {
-  margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid var(--border-hairline);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.transit-action-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12.5px;
-  font-weight: 600;
-  padding: 6px 12px;
-  border-radius: var(--radius-pill);
-  text-decoration: none;
-  background: var(--bg-control);
-  color: var(--text-primary);
-  border: none;
-  cursor: pointer;
-  font-family: inherit;
-  transition: background-color 0.16s var(--ease-apple), color 0.16s var(--ease-apple);
-}
-
-.transit-action-link:hover {
-  background: var(--bg-control-hover);
-}
-
-.transit-action-link.is-primary {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.transit-action-link.is-primary:hover {
-  background: var(--accent);
-  color: #ffffff;
-}
-
-@media (max-width: 900px) {
-  .transit-lookup-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .transit-swap-btn {
-    grid-column: span 2;
-    justify-self: start;
-    width: auto;
-    height: 34px;
-    padding: 0 14px;
-    border-radius: var(--radius-pill);
-  }
-
-  .transit-guide-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 680px) {
-  .transit-lookup-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .transit-swap-btn {
-    grid-column: span 1;
-  }
-
-  .transit-lookup-actions .btn {
-    flex: 1 1 auto;
-    justify-content: center;
-  }
-}
-
 /* Clickable Overview Metrics */
 .metric-item-btn {
   appearance: none;
@@ -9025,7 +8889,8 @@ body.is-share-no-budget [data-jump-tab="budget"] {
   transition: transform 0.2s ease;
 }
 
-.stop-notes.is-open .stop-notes-chevron {
+.stop-notes.is-open .stop-notes-chevron,
+.stop-notes-toggle[aria-expanded="true"] .stop-notes-chevron {
   margin-bottom: -1px;
   transform: rotate(-135deg);
 }
@@ -9085,28 +8950,6 @@ body.is-share-no-budget [data-jump-tab="budget"] {
 
 .metric-bar.is-over > span {
   background: var(--red);
-}
-
-/* ---------- 交通班次 opens from 行程 ---------- */
-.transit-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0 0 12px -6px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: none;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.transit-back:hover {
-  color: var(--text-primary);
-  background: var(--bg-control);
 }
 
 /* ==========================================================================
@@ -9924,9 +9767,40 @@ body.is-follow-view [data-action="toggle-check"] {
   margin: 0;
 }
 
+#itinerary .stop-notes-body > .stop-bullets {
+  margin: 0;
+}
+
+#itinerary .stop-notes.is-open .stop-bullets,
+#itinerary .timeline-item.is-done .stop-bullets {
+  margin: 4px 0 6px;
+}
+
+/* Sits right behind the title; the hit area reaches well past the small arrow */
 #itinerary .stop-notes-toggle {
-  min-height: 24px;
-  font-size: 12px;
+  position: relative;
+  min-width: 24px;
+  min-height: 0;
+  height: 1.2em;
+  margin-left: 4px;
+  padding: 0;
+  justify-content: center;
+  vertical-align: middle;
+}
+
+#itinerary .stop-notes-toggle::after {
+  content: "";
+  position: absolute;
+  inset: -12px -14px;
+}
+
+/* A finished stop has its own arrow: opening it shows the notes as well */
+#itinerary .timeline-item.is-done .stop-notes-toggle {
+  display: none;
+}
+
+#itinerary .timeline-item.is-done:not(.is-collapsed) .stop-notes-body {
+  grid-template-rows: 1fr;
 }
 
 #itinerary .stop-transit {
@@ -9934,14 +9808,41 @@ body.is-follow-view [data-action="toggle-check"] {
   font-size: 12px;
 }
 
+/* 查班次: opens the timetable for this ride */
+.stop-timetable {
+  position: relative;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-left: 10px;
+  font-weight: 500;
+  color: var(--accent-text);
+  white-space: nowrap;
+  opacity: 0.65;
+}
+
+.stop-timetable::after {
+  content: "";
+  position: absolute;
+  inset: -10px -8px;
+}
+
+.stop-timetable:hover,
+.stop-timetable:active {
+  opacity: 1;
+}
+
+.now-how .stop-timetable {
+  font-size: 12.5px;
+}
+
 #itinerary .stop-foot {
-  margin-top: 6px;
+  margin-top: 4px;
   gap: 4px 8px;
 }
 
 #itinerary .stop-cost,
 #itinerary .stop-map-link,
-#itinerary .stop-edit-btn {
+#itinerary .stop-log-btn {
   border: none !important;
   background: transparent !important;
   box-shadow: none !important;
@@ -9988,21 +9889,21 @@ body.is-follow-view [data-action="toggle-check"] {
   display: none;
 }
 
-#itinerary .stop-edit-btn {
+#itinerary .stop-log-btn {
   width: 28px;
   height: 28px;
 }
 
 @media (hover: hover) {
   #itinerary .stop-map-link:hover,
-  #itinerary .stop-edit-btn:hover {
+  #itinerary .stop-log-btn:hover {
     color: var(--text-primary);
     box-shadow: none !important;
   }
 }
 
 #itinerary .stop-map-link:active,
-#itinerary .stop-edit-btn:active,
+#itinerary .stop-log-btn:active,
 #itinerary .stop-cost:active {
   box-shadow: none !important;
   opacity: 0.6;
@@ -12307,8 +12208,7 @@ body.is-share-view .day-banner-photo {
 }
 
 .hero-media[hidden],
-.hero-media-add-bar[hidden],
-.hero-media-edit-btn[hidden] {
+.hero-media-add-bar[hidden] {
   display: none !important;
 }
 
@@ -12319,39 +12219,6 @@ body.is-share-view .day-banner-photo {
 
 body.is-share-view .hero-media {
   cursor: default;
-}
-
-.hero-media-edit-btn {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
-  border-radius: var(--radius-pill);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background: rgba(20, 20, 22, 0.56);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  color: rgba(255, 255, 255, 0.94);
-  font-family: var(--font-sans);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-  cursor: pointer;
-  opacity: 0.86;
-  transition: opacity 0.18s var(--ease-apple), background-color 0.18s var(--ease-apple), transform 0.15s var(--ease-apple);
-}
-
-.hero-media:hover .hero-media-edit-btn,
-.hero-media-edit-btn:focus-visible {
-  opacity: 1;
-  background: rgba(20, 20, 22, 0.74);
-}
-
-.hero-media-edit-btn:active {
-  transform: scale(0.96);
 }
 
 .hero-media-add-bar {
@@ -12433,14 +12300,6 @@ body.is-share-view .hero-media {
   justify-content: center;
 }
 
-@media (max-width: 600px) {
-  .hero-media-edit-btn {
-    top: 10px;
-    right: 10px;
-    padding: 5px 10px;
-    font-size: 11.5px;
-  }
-}
 
 
 /* ==========================================================================
@@ -13536,4 +13395,11 @@ button.setting-row:active,
   .setting-row .segmented-btn {
     padding: 6px 8px;
   }
+}
+
+.form-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
 }

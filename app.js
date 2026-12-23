@@ -66,6 +66,22 @@
     (window.DEFAULT_TRIP_DATA.days || []).flatMap((d) => (d.stops || []).map((s) => s.id))
   );
   const DEFAULT_RATE = 0.209; // NT$ per yen, until a real rate has been fetched
+  // 交通方式 of the built-in stops as they were before they named their stations
+  // (used while saved data is loaded, so it has to be up here)
+  const OLD_TRANSIT = {
+    "d1-1": "N'EX 成田特快 → 新宿",
+    "d2-1": "新宿搭 JR 山手線 → 原宿站",
+    "d2-5": "JR 山手線回新宿",
+    "d3-1": "Busta 新宿 → 河口湖",
+    "d4-3": "河口湖站搭路線巴士",
+    "d4-4": "河口湖 → 秋葉原直達巴士",
+    "d4-5": "TX 筑波快線 秋葉原 → 淺草",
+    "d6-1": "都營淺草線至東銀座轉日比谷線",
+    "d6-2": "澀谷站步行至道玄坂",
+    "d7-1": "淺草 → 新宿轉小田急至片瀨江之島",
+    "d7-4": "片瀨江之島 → 市區轉車回淺草",
+    "d8-2": "都營淺草線直達成田 T2"
+  };
   // 實用資訊 that is useful on any trip to Japan
   const GENERIC_ESS_IDS = ["ess-emergency", "ess-phrases"];
   const DEFAULT_BRAND = "東京、八日間";
@@ -156,7 +172,12 @@
     const cards = (window.DEFAULT_TRIP_DATA.essentials || []).filter((c) => GENERIC_ESS_IDS.includes(c.id));
     const copy = JSON.parse(JSON.stringify(cards));
     // 住宿 fills itself from the trip's hotels, and stays out of sight until there is one
-    copy.splice(1, 0, { id: "ess-stay", title: "住宿", short: "住宿", tag: "入住／退房", stays: true });
+    copy.splice(
+      1,
+      0,
+      { id: "ess-transit", title: "交通轉乘", short: "交通", tag: "大眾運輸＋巴士", moves: true },
+      { id: "ess-stay", title: "住宿", short: "住宿", tag: "入住／退房", stays: true }
+    );
     return copy;
   }
 
@@ -433,6 +454,32 @@
     });
   }
 
+  // The timetable page is gone: its stations, tips and links now live in the stops. Text
+  // nobody has changed gets the new wording; edited stops stay as they are.
+  function migrateTransitLines(parsed) {
+    delete parsed.transitGuide;
+    delete parsed.transitStations;
+    if (parsed.meta.transitLinesAdded) return;
+    parsed.meta.transitLinesAdded = true;
+    if (!isBuiltInTrip(parsed)) {
+      const cards = parsed.essentials;
+      if (cards.some((c) => c.stays) && !cards.some((c) => c.id === "ess-transit")) {
+        cards.splice(cards.findIndex((c) => c.stays), 0, cleanEssCard(genericEssentials().find((c) => c.moves)));
+      }
+      return;
+    }
+    const fresh = new Map(window.DEFAULT_TRIP_DATA.days.flatMap((d) => d.stops.map((s) => [s.id, s])));
+    parsed.days.forEach((day) =>
+      (day.stops || []).forEach((stop) => {
+        const next = OLD_TRANSIT[stop.id] && fresh.get(stop.id);
+        if (!next || stop.transit !== OLD_TRANSIT[stop.id]) return;
+        stop.transit = next.transit;
+        // The new notes are the old ones plus a line or two
+        if (stop.note && next.note.startsWith(`${stop.note}\n`)) stop.note = next.note;
+      })
+    );
+  }
+
   // Every entry keeps the exchange rate of the day it was written down. Entries from before
   // that get the rate they were shown with until now, so no old amount changes.
   function stampEntryRates(parsed) {
@@ -525,6 +572,7 @@
       tag: str(c.tag, 24),
       ...(c.kind === "phrases" ? { kind: "phrases" } : {}),
       ...(c.stays ? { stays: true } : {}), // lists the trip's hotels by itself
+      ...(c.moves ? { moves: true } : {}), // lists the trip's rides by itself
       dials: (Array.isArray(c.dials) ? c.dials : [])
         .filter((d) => d && typeof d === "object")
         .map((d) => ({ label: str(d.label, 20), number: str(d.number, 24), urgent: Boolean(d.urgent) })),
@@ -551,12 +599,24 @@
       { k: "1/9–13 淺草", v: "Mi-HOTEL ASAKUSA · 16:00 / 11:00（自助・無電梯）" }
     ];
     const isOldRow = (r) => OLD_STAY_ROWS.some((o) => o.k === r.k && o.v === r.v);
+    // … and the 交通轉乘 card the rides
+    const OLD_MOVE_ROWS = [
+      { k: "1/6 進市區", v: "成田 T2 → N'EX 直達新宿（約 90 分）" },
+      { k: "1/8 去河口湖", v: "新宿高速巴士（約 2 小時）" },
+      { k: "1/9 回淺草", v: "河口湖直達秋葉原（¥2,200・2h15）→ 轉筑波快線 TX" },
+      { k: "1/13 去機場", v: "09:30 淺草搭都營淺草線直達成田 T2（約 60 分）" }
+    ];
     if (builtIn) {
       // Only when all three are still the original text; an edited card is left alone
       const card = parsed.essentials.find((c) => c.id === "ess-stay" && !c.stays);
       if (card && card.rows.filter(isOldRow).length === OLD_STAY_ROWS.length) {
         card.stays = true;
         card.rows = card.rows.filter((r) => !isOldRow(r));
+      }
+      const rides = parsed.essentials.find((c) => c.id === "ess-transit" && !c.moves);
+      if (rides && JSON.stringify(rides.rows) === JSON.stringify(OLD_MOVE_ROWS)) {
+        rides.moves = true;
+        rides.rows = [];
       }
       parsed.essentials = parsed.essentials.map(cleanEssCard);
     } else {
@@ -565,7 +625,14 @@
       const tokyoCards = (window.DEFAULT_TRIP_DATA.essentials || []).filter((c) => !GENERIC_ESS_IDS.includes(c.id));
       const untouched = new Set(
         tokyoCards.map((c) =>
-          JSON.stringify(cleanEssCard(c.stays ? { ...c, stays: false, rows: [...OLD_STAY_ROWS, ...(c.rows || [])] } : c))
+          JSON.stringify(
+            cleanEssCard({
+              ...c,
+              stays: false,
+              moves: false,
+              rows: [...(c.stays ? OLD_STAY_ROWS : c.moves ? OLD_MOVE_ROWS : []), ...(c.rows || [])]
+            })
+          )
         )
       );
       const kept = parsed.essentials.filter((c) => !untouched.has(JSON.stringify(c)));
@@ -605,6 +672,7 @@
     migrateHaostayStops(parsed);
     linkHotels(parsed);
     migrateChecklistDue(parsed);
+    migrateTransitLines(parsed);
     stampEntryRates(parsed);
     return hydrateCoordinates(parsed);
   }
@@ -882,9 +950,7 @@
       ledger: {
         members: [{ id: "m1", name: "我" }],
         entries: []
-      },
-      transitStations: [],
-      transitGuide: []
+      }
     };
 
     writeActiveTripId(newId);
@@ -1142,7 +1208,6 @@
     const mediaEl = document.getElementById("heroMedia");
     const imgEl = document.getElementById("heroMediaImg");
     const capEl = document.getElementById("heroCaption");
-    const editBtn = document.getElementById("heroMediaEditBtn");
     const addBar = document.getElementById("heroMediaAddBar");
     if (!mediaEl || !imgEl) return;
 
@@ -1157,7 +1222,6 @@
         capEl.hidden = !cap;
       }
     }
-    if (editBtn) editBtn.hidden = Boolean(shareView.active);
     if (addBar) addBar.hidden = hasPhoto || Boolean(shareView.active);
   }
 
@@ -1780,7 +1844,7 @@
       return;
     }
     const lines = [];
-    if (stop && stop.transit) lines.push(`<p class="now-how"><span class="now-tag">怎麼去</span>${escapeHtml(stop.transit)}</p>`);
+    if (stop && stop.transit) lines.push(`<p class="now-how"><span class="now-tag">怎麼去</span><span>${escapeHtml(stop.transit)}${timetableLinkHtml(stop, info.day)}</span></p>`);
     if (info.current) lines.push(`<p class="now-line"><span class="now-tag">現在</span>${escapeHtml(info.current.title)}</p>`);
     if (info.stay && info.kind !== "before") {
       lines.push(`<p class="now-line"><span class="now-tag">今晚住</span>${escapeHtml(info.stay.name)}</p>`);
@@ -2544,22 +2608,6 @@
                 </button>
                 <button
                   type="button"
-                  class="day-tool-btn day-tool-transit"
-                  data-action="open-transit"
-                  aria-label="交通班次查詢"
-                  title="交通班次"
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="4" y="3" width="16" height="15" rx="3"></rect>
-                    <path d="M4 11h16"></path>
-                    <circle cx="8.5" cy="14.5" r="1"></circle>
-                    <circle cx="15.5" cy="14.5" r="1"></circle>
-                    <path d="M8 18l-2 3"></path>
-                    <path d="M16 18l2 3"></path>
-                  </svg>
-                </button>
-                <button
-                  type="button"
                   class="day-tool-btn${itinFiltersOpen ? " is-active" : ""}${filtered ? " has-dot" : ""}"
                   data-action="toggle-filters"
                   aria-expanded="${itinFiltersOpen}"
@@ -2593,7 +2641,7 @@
                 data-action="toggle-day-tools"
                 aria-expanded="${itinToolsOpen}"
                 aria-controls="dayToolsTray"
-                aria-label="${itinToolsOpen ? "收起工具" : "展開工具：照片、交通、搜尋、地圖"}"
+                aria-label="${itinToolsOpen ? "收起工具" : "展開工具：照片、搜尋、地圖"}"
                 title="${itinToolsOpen ? "收起" : "更多工具"}"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -2776,24 +2824,26 @@
     pager.innerHTML = btn(prev, "prev") + btn(next, "next");
   }
 
-  function renderStopNotesHtml(note, stopId) {
-    if (!note) return "";
-    const lines = String(note)
+  // The arrow sits behind the title, the notes themselves open underneath it
+  function stopNotes(stop) {
+    const lines = String(stop.note || "")
       .split(/\n+/)
       .map((line) => line.trim())
       .filter(Boolean);
-    if (!lines.length) return "";
-    const list = `<ul class="stop-bullets">${lines.map((l) => `<li>${linkifyAddress(l)}</li>`).join("")}</ul>`;
-    if (!stopId) return list;
+    if (!lines.length) return { toggle: "", body: "" };
     // While searching, show the notes so the matching text is visible.
-    const open = expandedNoteStops.has(stopId) || searchQuery.trim() !== "";
-    return `
-      <div class="stop-notes${open ? " is-open" : ""}">
-        <button type="button" class="stop-notes-toggle" data-action="toggle-notes" data-stop-id="${escapeHtml(stopId)}" aria-expanded="${open}" aria-label="${open ? "收起備註" : `展開備註（${lines.length} 則）`}">
-          <span class="stop-notes-chevron" aria-hidden="true"></span>
-        </button>
-        <div class="stop-notes-body">${list}</div>
-      </div>`;
+    const open = expandedNoteStops.has(stop.id) || searchQuery.trim() !== "";
+    return {
+      toggle: `<button type="button" class="stop-notes-toggle" data-action="toggle-notes" data-stop-id="${escapeHtml(stop.id)}" aria-expanded="${open}" aria-label="${notesLabel(open, lines.length)}"><span class="stop-notes-chevron" aria-hidden="true"></span></button>`,
+      body: `
+        <div class="stop-notes${open ? " is-open" : ""}">
+          <div class="stop-notes-body"><ul class="stop-bullets">${lines.map((l) => `<li>${linkifyNote(l)}</li>`).join("")}</ul></div>
+        </div>`
+    };
+  }
+
+  function notesLabel(open, count) {
+    return open ? "收起備註" : `展開備註（${count} 則）`;
   }
 
   function setNotesOpen(item, stopId, open) {
@@ -2802,10 +2852,22 @@
     const wrap = item && item.querySelector(".stop-notes");
     if (!wrap) return;
     wrap.classList.toggle("is-open", open);
-    const btn = wrap.querySelector(".stop-notes-toggle");
+    const btn = item.querySelector(".stop-notes-toggle");
     btn.setAttribute("aria-expanded", String(open));
-    const count = wrap.querySelectorAll(".stop-bullets li").length;
-    btn.setAttribute("aria-label", open ? "收起備註" : `展開備註（${count} 則）`);
+    btn.setAttribute("aria-label", notesLabel(open, wrap.querySelectorAll(".stop-bullets li").length));
+  }
+
+  // A pasted link (a timetable, a booking) opens from the note; only its site is shown
+  function linkifyNote(line) {
+    const m = /https?:\/\/[^\s，。；、）)「」]+/.exec(line);
+    if (!m) return linkifyAddress(line);
+    let site = "";
+    try {
+      site = new URL(m[0]).hostname.replace(/^www\./, "");
+    } catch {
+      return escapeHtml(line);
+    }
+    return `${escapeHtml(line.slice(0, m.index))}<a class="stop-addr" href="${escapeHtml(m[0])}" target="_blank" rel="noopener noreferrer">${escapeHtml(site)} ↗</a>${escapeHtml(line.slice(m.index + m[0].length))}`;
   }
 
   // "地址：神宮前 4-24-14（…）" → the address part opens Google Maps (prefixed with active city if needed)
@@ -3084,6 +3146,7 @@
       <button type="button" class="timeline-add" data-action="add-stop">
         <span class="timeline-add-icon" aria-hidden="true">＋</span>
         <span>新增景點到這天</span>
+        ${filtered.length && !shareView.active ? `<span class="timeline-hint">長按景點可編輯</span>` : ""}
       </button>
     `;
 
@@ -3122,6 +3185,7 @@
               : `<button type="button" class="stop-cost is-empty" data-action="edit-stop-cost" data-stop-id="${escapeHtml(stop.id)}">＋ 預估花費</button>`;
           const isSelected = stop.id === selectedStopId;
           const isCollapsed = stop.done && !expandedDoneStops.has(stop.id);
+          const notes = stopNotes(stop);
 
           return `
             <article class="timeline-item${stop.done ? " is-done" : ""}${isCollapsed ? " is-collapsed" : ""}${isSelected ? " is-selected" : ""}${idx === filtered.length - 1 ? " is-last" : ""}" data-stop-id="${escapeHtml(stop.id)}"${stop.done ? ` aria-expanded="${!isCollapsed}"` : ""}>
@@ -3134,8 +3198,8 @@
                   <time class="stop-time tabular">${escapeHtml(stop.time)}</time>
                   <span class="stop-cat" data-cat="${escapeHtml(stop.category)}">${catLabel}</span>
                 </div>
-                <h4 class="stop-title">${escapeHtml(stop.title)}</h4>
-                ${renderStopNotesHtml(stop.note, stop.id)}
+                <h4 class="stop-title">${escapeHtml(stop.title)}${notes.toggle}</h4>
+                ${notes.body}
                 ${
                   stop.transit
                     ? (() => {
@@ -3144,7 +3208,7 @@
                           (stop.category === "transit" ? transitVehicle(stop.title) : null);
                         const rails = v === "train" || v === "express" ? railLinesIn(stop.transit) : [];
                         const badges = rails.length ? `<span class="line-badges">${rails.map(lineBadgeHtml).join("")}</span>` : "";
-                        return `<p class="stop-transit"${v ? ` data-action="play-transit" role="button" tabindex="0"` : ""}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 10 20 15 15 20"></polyline><path d="M4 4v7a4 4 0 0 0 4 4h12"></path></svg>${badges}<span>${escapeHtml(stop.transit)}</span></p>${transitLaneHtml(v, `${activeDayId}:${stop.id}`, "", rails.slice(0, 1))}`;
+                        return `<p class="stop-transit"${v ? ` data-action="play-transit" role="button" tabindex="0"` : ""}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 10 20 15 15 20"></polyline><path d="M4 4v7a4 4 0 0 0 4 4h12"></path></svg>${badges}<span>${escapeHtml(stop.transit)}</span>${timetableLinkHtml(stop, getActiveDay())}</p>${transitLaneHtml(v, `${activeDayId}:${stop.id}`, "", rails.slice(0, 1))}`;
                       })()
                     : ""
                 }
@@ -3152,7 +3216,7 @@
                   ${costHtml}
                   <div class="stop-actions">
                     <button
-                      class="stop-edit-btn stop-log-btn"
+                      class="stop-log-btn"
                       type="button"
                       data-action="log-stop"
                       data-stop-id="${escapeHtml(stop.id)}"
@@ -3172,19 +3236,6 @@
                       </svg>
                       <span class="nav-leg tabular">${legText}</span>
                     </a>
-                    <button
-                      class="stop-edit-btn"
-                      type="button"
-                      data-action="edit-stop"
-                      data-stop-id="${escapeHtml(stop.id)}"
-                      aria-label="編輯 ${escapeHtml(stop.title)}"
-                      title="編輯"
-                    >
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 20h9"></path>
-                        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
-                      </svg>
-                    </button>
                   </div>
                 </div>
               </div>
@@ -9189,7 +9240,7 @@
   function renderEssCard(raw, hidden) {
     const card = { ...raw, dials: raw.dials || [], rows: raw.rows || [] };
     const id = escapeHtml(card.id);
-    const stays = card.stays ? stayRows() : [];
+    const auto = autoRows(card);
     const tag = card.tag ? `<span class="ess-card-tag">${escapeHtml(card.tag)}</span>` : "";
     const dials = card.dials.length
       ? `<div class="ess-quick-dials tabular">${card.dials
@@ -9198,9 +9249,9 @@
           )
           .join("")}</div>`
       : "";
-    const rows = card.rows.length || stays.length
-      ? `<dl class="ess-kv-list tabular">${stays
-          .map((r) => `<div class="ess-kv" data-ess-part="stays"><dt>${escapeHtml(r.k)}</dt><dd>${escapeHtml(r.v)}</dd></div>`)
+    const rows = card.rows.length || auto.length
+      ? `<dl class="ess-kv-list tabular">${auto
+          .map((r) => `<div class="ess-kv" data-ess-part="${r.stopId ? "moves" : "stays"}"${r.stopId ? ` data-stop-id="${escapeHtml(r.stopId)}"` : ""}><dt>${escapeHtml(r.k)}</dt><dd>${escapeHtml(r.v)}</dd></div>`)
           .join("")}${card.rows
           .map(
             (r, i) => `<div class="ess-kv" data-ess-part="rows" data-ess-idx="${i}"><dt>${escapeHtml(r.k)}</dt><dd>${escapeHtml(r.v)}</dd></div>`
@@ -9226,11 +9277,25 @@
       .map((h) => ({ k: h.when || "住宿", v: [h.name, stayTimesText(h)].filter(Boolean).join(" · ") }));
   }
 
+  // The 交通轉乘 card's own lines: every ride in the itinerary that names its stations
+  function moveRows() {
+    return state.days.flatMap((day) =>
+      sortedStops(day)
+        .filter((s) => s.category === "transit" && parseRoute(s.transit))
+        .map((s) => ({ k: [monthDay(day.date), s.time].filter(Boolean).join(" "), v: s.transit, stopId: s.id }))
+    );
+  }
+
+  function autoRows(card) {
+    return card.stays ? stayRows() : card.moves ? moveRows() : [];
+  }
+
   function renderEssentials() {
     const grid = document.getElementById("essentialsGrid");
     const index = document.getElementById("essIndex");
     if (!grid || !index) return;
-    const cards = (state.essentials || []).filter((c) => !c.stays || (c.rows || []).length || stayRows().length);
+    // A card that fills itself stays away until it has something to show
+    const cards = (state.essentials || []).filter((c) => !(c.stays || c.moves) || (c.rows || []).length || autoRows(c).length);
     if (essFilter !== "all" && !cards.some((c) => c.id === essFilter)) essFilter = "all";
     const tab = (value, label) => {
       const on = essFilter === value;
@@ -9256,6 +9321,7 @@
       isNew: false,
       kind: card.kind,
       stays: Boolean(card.stays),
+      moves: Boolean(card.moves),
       title: card.title,
       tag: card.tag,
       short: card.short,
@@ -9328,7 +9394,11 @@
       (window.DEFAULT_TRIP_DATA.essentials || []).some((c) => c.id === essDraft.id);
     document.getElementById("essEditRestore").hidden = essDraft.isNew || !hasDefault;
     document.getElementById("essEditDelete").hidden = essDraft.isNew;
-    document.getElementById("essEditStaysNote").hidden = !essDraft.stays;
+    const autoNote = document.getElementById("essEditAutoNote");
+    autoNote.hidden = !(essDraft.stays || essDraft.moves);
+    autoNote.textContent = essDraft.moves
+      ? "行程裡的交通會自動列在這張卡片最上面，要改請長按那一行，或直接改行程。"
+      : "住宿會自動列在這張卡片最上面，要改請長按那一行，或到首頁長按住宿。";
     renderEssEditorLists();
   }
 
@@ -9370,6 +9440,7 @@
       short: document.getElementById("essEditShort").value.trim() || title.slice(0, 8),
       ...(essDraft.kind === "phrases" ? { kind: "phrases" } : {}),
       ...(essDraft.stays ? { stays: true } : {}),
+      ...(essDraft.moves ? { moves: true } : {}),
       dials: essDraft.dials
         .map((d) => ({ label: d.label.trim(), number: d.number.trim(), urgent: Boolean(d.urgent) }))
         .filter((d) => d.number),
@@ -9455,15 +9526,13 @@
     document.querySelectorAll("main > section[id]").forEach((sec) => {
       sec.classList.toggle("is-active-view", sec.id === viewId);
     });
-    // 交通班次 has no tab of its own: it opens from 行程, so 行程 stays lit.
-    const navView = viewId === "transit" ? "itinerary" : viewId;
     document.querySelectorAll(".nav-link[data-view]").forEach((btn) => {
-      const isActive = btn.dataset.view === navView;
+      const isActive = btn.dataset.view === viewId;
       btn.classList.toggle("is-active", isActive);
       btn.setAttribute("aria-selected", String(isActive));
     });
     document.querySelectorAll("#mobileTabbar .tab-item").forEach((btn) => {
-      btn.classList.toggle("is-active", btn.dataset.tab === navView);
+      btn.classList.toggle("is-active", btn.dataset.tab === viewId);
     });
     window.scrollTo({ top: restoreY || 0, behavior: "instant" });
     document.body.dataset.view = viewId;
@@ -9501,33 +9570,93 @@
     openModal("phraseModal");
   }
 
-  // ---------- Rendering: Transit & Timetable Lookup ----------
+  // ---------- 查班次: a timetable search from a stop's own 交通方式 ----------
+  // 「銀座線 淺草 → 上野（約 5 分）」 is all it needs: the stations around the arrow, with the
+  // stop's date and time. Nothing else has to be filled in, so it works on any trip.
 
-  let activeTransitFilter = "all";
+  // Yahoo! 乗換案内 only knows the Japanese spelling of a station
+  const KANJI_TW =
+    "淺澀橫濱澤鐵國廣櫻關藝萬榮靜縣戶邊齋瀨觀覽德總圓寶條來樂壽豐藏繩兩學會區號稻鹽黑黃龜參臺廳姬輕歲霸戀瀧處灣螢莊蘆彌惠綠奧巢嚴攝氣傳圖佛假驛";
+  const KANJI_JP =
+    "浅渋横浜沢鉄国広桜関芸万栄静県戸辺斎瀬観覧徳総円宝条来楽寿豊蔵縄両学会区号稲塩黒黄亀参台庁姫軽歳覇恋滝処湾蛍荘芦弥恵緑奥巣厳摂気伝図仏仮駅";
 
-  function buildYahooTransitUrl(fromJp, toJp, dateStr, timeStr) {
-    const params = new URLSearchParams({
-      from: fromJp,
-      to: toJp,
-      type: "1"
-    });
-    if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-      const [y, m, d] = dateStr.split("-");
+  function stationToJp(name, line) {
+    const jp = [...name]
+      .map((ch) => (KANJI_TW.includes(ch) ? KANJI_JP[KANJI_TW.indexOf(ch)] : ch))
+      .join("")
+      .replace(/^Busta\s*/i, "バスタ")
+      .replace(/機場/g, "空港")
+      .replace(/之/g, "ノ")
+      .replace(/(?:車站|站|駅)$/, "");
+    if (/^成田(?:空港)?\s*(?:T[23]|第\s*[23]\s*航廈)$/.test(jp)) return "成田空港第２ビル";
+    if (/^成田(?:空港)?\s*(?:T1|第\s*1\s*航廈)$/.test(jp)) return "成田空港";
+    if (jp === "浅草" && /TX|筑波/.test(line)) return "浅草(つくばエクスプレス)";
+    return jp.replace(/\s+/g, "");
+  }
+
+  // → { from, to } in Japanese, or null when the text does not name two stations
+  function parseRoute(text) {
+    const line = String(text || "");
+    const parts = line.split(/\s*(?:→|⇒|➔|->)\s*/);
+    if (parts.length < 2) return null;
+    const vehicle = transitVehicle(line);
+    if (vehicle === "plane" || vehicle === "walk") return null;
+    const TERMINAL = "[^\\s（(，,、；;／/]*(?:機場|空港|成田|羽田)\\s*(?:T\\d|第\\s*\\d\\s*航廈)|Busta\\s*[^\\s（(，,、；;／/]+";
+    // The last word before the first arrow, without the name of the line in front of it
+    const before = (new RegExp(`(?:${TERMINAL}|\\S+)$`, "i").exec(parts[0].trim()) || [""])[0].replace(
+      /^.*(?:線|巴士|特快|特急|急行|快速|列車|新幹線|直達)(?=.)/,
+      ""
+    );
+    // The first word after the last one
+    const after = (new RegExp(`^(?:${TERMINAL}|[^\\s（(，,、；;／/]+)`, "i").exec(parts[parts.length - 1].trim()) || [""])[0].replace(
+      /(?:直達)?(?:高速)?(?:巴士|電車)$/,
+      ""
+    );
+    const isStation = (s) =>
+      s.length > 0 &&
+      s.length <= 14 &&
+      !/(?:線|巴士|特快|特急|急行|快速|電車|列車|地鐵|JR|N'?EX|TX)$/i.test(s) &&
+      !/步行|走路|轉|搭|回|附近|周邊|飯店|酒店/.test(s) &&
+      !/^[A-Z]{3}$/.test(s);
+    if (!isStation(before) || !isStation(after) || before === after) return null;
+    return { from: stationToJp(before, line), to: stationToJp(after, line) };
+  }
+
+  function timetableUrl(stop, day) {
+    const route = parseRoute(stop.transit);
+    if (!route) return "";
+    // A ride leaves at the stop's time; anywhere else you want to have arrived by then
+    const leaves = stop.category === "transit" || /返回|出發/.test(stop.title || "");
+    let date = dayIsoDate(day);
+    let time = /^\d{1,2}:\d{2}$/.test(stop.time || "") ? stop.time.padStart(5, "0") : "";
+    let type = !time ? "5" : leaves ? "1" : "4";
+    // Already past that time today: what matters is the next one from now
+    if (date === todayIso() && time && timeToMinutes(time) < nowMinutes()) {
+      const now = new Date();
+      time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+      type = "1";
+    }
+    const params = new URLSearchParams({ from: route.from, to: route.to, type });
+    if (date) {
+      const [y, m, d] = date.split("-");
       params.set("y", y);
       params.set("m", m);
       params.set("d", d);
     }
-    if (timeStr && /^\d{2}:\d{2}$/.test(timeStr)) {
-      const [hh, mm] = timeStr.split(":");
-      params.set("hh", hh);
-      params.set("m1", mm[0]);
-      params.set("m2", mm[1]);
+    if (time) {
+      params.set("hh", time.slice(0, 2));
+      params.set("m1", time[3]);
+      params.set("m2", time[4]);
     }
-    return `https://transit.yahoo.co.jp/search/result?${params.toString()}`;
+    // Limited expresses, highway and local buses count too
+    ["shin", "ex", "hb", "lb", "sr"].forEach((key) => params.set(key, "1"));
+    return `https://transit.yahoo.co.jp/search/result?${params}`;
   }
 
-  function buildGmapsTransitUrl(fromGmaps, toGmaps) {
-    return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(fromGmaps)}&destination=${encodeURIComponent(toGmaps)}&travelmode=transit`;
+  function timetableLinkHtml(stop, day) {
+    const url = timetableUrl(stop, day);
+    if (!url) return "";
+    return `<a class="stop-timetable" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" data-timetable="${escapeHtml(stop.id)}" aria-label="查「${escapeHtml(stop.transit)}」的班次（Yahoo! 乗換案内）">查班次</a>`;
   }
 
   // "1/8 (五)" → "2027-01-08", using the trip's year (and handling New Year rollover).
@@ -9547,144 +9676,6 @@
     return `${year}-${String(month).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
   }
 
-  function openTransitForDay(day) {
-    const iso = dayIsoDate(day);
-    const dateInput = document.getElementById("transitDateInput");
-    if (iso && dateInput) {
-      dateInput.value = iso;
-      updateTransitLookupLinks();
-    }
-    navigateTo("transit", { force: true, freshScroll: true });
-  }
-
-  function updateTransitLookupLinks() {
-    const fromSelect = document.getElementById("transitFromSelect");
-    const toSelect = document.getElementById("transitToSelect");
-    const dateInput = document.getElementById("transitDateInput");
-    const timeInput = document.getElementById("transitTimeInput");
-    const yahooBtn = document.getElementById("transitYahooBtn");
-    const gmapsBtn = document.getElementById("transitGmapsBtn");
-    if (!fromSelect || !toSelect || !yahooBtn || !gmapsBtn) return;
-
-    // The Tokyo trip picks from its own stations; any other trip types them in
-    let fromSt = null;
-    let toSt = null;
-    if (isBuiltInTrip()) {
-      const stations = window.DEFAULT_TRIP_DATA.transitStations || [];
-      fromSt = stations.find((s) => s.id === fromSelect.value) || stations[0];
-      toSt = stations.find((s) => s.id === toSelect.value) || stations[1] || stations[0];
-    } else {
-      const typed = (id) => {
-        const name = document.getElementById(id).value.trim();
-        return name ? { jp: name, gmaps: name } : null;
-      };
-      fromSt = typed("transitFromText");
-      toSt = typed("transitToText");
-    }
-    if (!fromSt || !toSt) {
-      yahooBtn.href = "https://transit.yahoo.co.jp/";
-      gmapsBtn.href = "https://www.google.com/maps/dir/?api=1&travelmode=transit";
-      return;
-    }
-
-    yahooBtn.href = buildYahooTransitUrl(
-      fromSt.jp,
-      toSt.jp,
-      dateInput ? dateInput.value : "",
-      timeInput ? timeInput.value : ""
-    );
-    gmapsBtn.href = buildGmapsTransitUrl(fromSt.gmaps, toSt.gmaps);
-  }
-
-  function initTransitLookup() {
-    const fromSelect = document.getElementById("transitFromSelect");
-    const toSelect = document.getElementById("transitToSelect");
-    if (!fromSelect || !toSelect) return;
-
-    const builtIn = isBuiltInTrip();
-    fromSelect.hidden = !builtIn;
-    toSelect.hidden = !builtIn;
-    document.getElementById("transitFromText").hidden = builtIn;
-    document.getElementById("transitToText").hidden = builtIn;
-
-    const stations = window.DEFAULT_TRIP_DATA.transitStations || [];
-    if (!fromSelect.options.length && stations.length) {
-      const optsHtml = stations
-        .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.label)}</option>`)
-        .join("");
-      fromSelect.innerHTML = optsHtml;
-      toSelect.innerHTML = optsHtml;
-      fromSelect.value = "nrt2";
-      toSelect.value = "shinjuku";
-    }
-    updateTransitLookupLinks();
-  }
-
-  function renderTransitGuide() {
-    const grid = document.getElementById("transitGuideGrid");
-    if (!grid) return;
-
-    const builtIn = isBuiltInTrip();
-    document.getElementById("transitFilter").hidden = !builtIn;
-    grid.hidden = !builtIn;
-    if (!builtIn) {
-      grid.innerHTML = "";
-      return;
-    }
-
-    const routes = window.DEFAULT_TRIP_DATA.transitGuide || [];
-    const filtered = routes.filter((r) => {
-      if (activeTransitFilter === "all") return true;
-      if (activeTransitFilter === "booking") return Boolean(r.needsBooking);
-      return r.group === activeTransitFilter;
-    });
-
-    if (!filtered.length) {
-      grid.innerHTML = `<div class="empty-state">找不到符合條件的交通路段。</div>`;
-      return;
-    }
-
-    grid.innerHTML = filtered
-      .map((r) => {
-        const yahooUrl = buildYahooTransitUrl(r.fromJp, r.toJp);
-        const gmapsUrl = buildGmapsTransitUrl(r.fromGmaps, r.toGmaps);
-        return `
-          <article class="transit-card">
-            <div class="transit-card-top">
-              <span class="transit-day-pill">Day ${r.dayId} · ${escapeHtml(r.date)}</span>
-              <span class="transit-badge${r.needsBooking ? " is-booking" : ""}">${escapeHtml(r.badge)}</span>
-            </div>
-            <div>
-              <h3 class="transit-card-title">${escapeHtml(r.title)}</h3>
-              <p class="transit-card-line">${escapeHtml(r.line)}</p>
-            </div>
-            <div class="transit-card-meta">
-              <span>車程 ${escapeHtml(r.duration)}</span>
-              <span>車資 ${escapeHtml(r.fare)}</span>
-            </div>
-            ${renderStopNotesHtml(r.note)}
-            <div class="transit-card-actions">
-              <a class="transit-action-link is-primary" href="${yahooUrl}" target="_blank" rel="noopener noreferrer">
-                Yahoo! 查班次 ↗
-              </a>
-              <a class="transit-action-link" href="${gmapsUrl}" target="_blank" rel="noopener noreferrer">
-                Google Maps ↗
-              </a>
-              ${
-                r.officialUrl
-                  ? `<a class="transit-action-link" href="${escapeHtml(r.officialUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(r.officialLabel || "官方時刻表")} ↗</a>`
-                  : ""
-              }
-              <button class="transit-action-link" type="button" data-jump-day="${r.dayId}">
-                查看 Day ${r.dayId}
-              </button>
-            </div>
-          </article>
-        `;
-      })
-      .join("");
-  }
-
   function renderAll() {
     renderShareBanner();
     renderOverview();
@@ -9692,8 +9683,6 @@
     renderDayBanner();
     renderTimeline();
     renderDayPager();
-    initTransitLookup();
-    renderTransitGuide();
     renderBudget();
     renderLedger();
     syncConverterFromJpy();
@@ -10030,8 +10019,13 @@
     document.getElementById("dayModalMore").open = false;
     const manageRow = document.getElementById("dayManageRow");
     manageRow.hidden = false;
-    document.getElementById("dayMovePrevBtn").disabled = idx <= 0;
-    document.getElementById("dayMoveNextBtn").disabled = idx >= state.days.length - 1;
+    const swapLabel = (other) => (other ? `和 ${monthDay(other.date) || `Day ${other.id}`} 對調` : "");
+    const prevBtn = document.getElementById("dayMovePrevBtn");
+    const nextBtn = document.getElementById("dayMoveNextBtn");
+    prevBtn.hidden = idx <= 0;
+    nextBtn.hidden = idx >= state.days.length - 1;
+    prevBtn.textContent = `← ${swapLabel(state.days[idx - 1])}`;
+    nextBtn.textContent = `${swapLabel(state.days[idx + 1])} →`;
     document.getElementById("dayClearStopsBtn").hidden = !day.stops.length;
     document.getElementById("dayDeleteBtn").hidden = state.days.length <= 1;
     document.getElementById("daySubmitBtn").textContent = "儲存";
@@ -10242,55 +10236,12 @@
       btn.addEventListener("click", () => navigateTo(btn.dataset.jumpTab, { force: true }));
     });
 
-    // Transit & Timetable Lookup Controls
-    ["transitFromSelect", "transitToSelect", "transitFromText", "transitToText", "transitDateInput", "transitTimeInput"].forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.addEventListener("change", updateTransitLookupLinks);
-        el.addEventListener("input", updateTransitLookupLinks);
-      }
+    // The page may have been open for hours: look up from the time it is now
+    document.addEventListener("click", (e) => {
+      const link = e.target.closest("a[data-timetable]");
+      const found = link && findStopAndDayById(link.dataset.timetable);
+      if (found) link.href = timetableUrl(found.stop, found.day) || link.href;
     });
-
-    const transitSwapBtn = document.getElementById("transitSwapBtn");
-    if (transitSwapBtn) {
-      transitSwapBtn.addEventListener("click", () => {
-        const field = isBuiltInTrip() ? "Select" : "Text";
-        const fromSel = document.getElementById(`transitFrom${field}`);
-        const toSel = document.getElementById(`transitTo${field}`);
-        if (!fromSel || !toSel) return;
-        const tmp = fromSel.value;
-        fromSel.value = toSel.value;
-        toSel.value = tmp;
-        updateTransitLookupLinks();
-      });
-    }
-
-    const transitFilter = document.getElementById("transitFilter");
-    if (transitFilter) {
-      transitFilter.addEventListener("click", (e) => {
-        const btn = e.target.closest(".filter-pill[data-transit-filter]");
-        if (!btn) return;
-        activeTransitFilter = btn.dataset.transitFilter;
-        transitFilter.querySelectorAll(".filter-pill").forEach((el) => {
-          el.classList.toggle("is-active", el === btn);
-        });
-        renderTransitGuide();
-      });
-    }
-
-    const transitGuideGrid = document.getElementById("transitGuideGrid");
-    if (transitGuideGrid) {
-      transitGuideGrid.addEventListener("click", (e) => {
-        const btn = e.target.closest("[data-jump-day]");
-        if (!btn) return;
-        activeDayId = Number(btn.dataset.jumpDay);
-        renderDayStrip();
-        renderDayBanner();
-        renderTimeline();
-        renderDayPager();
-        navigateTo("itinerary", { force: true });
-      });
-    }
 
     const overviewDaysList = document.getElementById("overviewDaysList");
     if (overviewDaysList) {
@@ -10417,8 +10368,9 @@
         if (!card) return;
         const part = node.classList.contains("phrase-btn") ? "phrases" : node.dataset.essPart;
         const idx = node.classList.contains("phrase-btn") ? Number(node.dataset.phraseIndex) : Number(node.dataset.essIdx);
-        // The hotel lines are edited where they come from
+        // Lines that fill themselves are edited where they come from
         if (part === "stays") openLogisticsModal("hotels");
+        else if (part === "moves") openEditStopModal(node.dataset.stopId);
         else openEssEditor(card.dataset.essId, part ? { part, idx } : null);
       }
     );
@@ -10530,14 +10482,13 @@
         tools.classList.toggle("is-open", itinToolsOpen);
         tray.inert = !itinToolsOpen;
         btn.setAttribute("aria-expanded", String(itinToolsOpen));
-        btn.setAttribute("aria-label", itinToolsOpen ? "收起工具" : "展開工具：照片、交通、搜尋、地圖");
+        btn.setAttribute("aria-label", itinToolsOpen ? "收起工具" : "展開工具：照片、搜尋、地圖");
         btn.title = itinToolsOpen ? "收起" : "更多工具";
         btn.classList.toggle("has-dot", !itinToolsOpen && !!tray.querySelector(".has-dot"));
         return;
       }
       if (action === "toggle-filters") setItinFiltersOpen(!itinFiltersOpen);
       if (action === "toggle-map") setItinMapOpen(!itinMapOpen);
-      if (action === "open-transit") openTransitForDay(getActiveDay());
       if (action === "jump-next") scrollToStop(btn.dataset.stopId);
       if (action === "pick-photo" && !shareView.active) {
         const input = document.getElementById("dayPhotoInput");
@@ -10686,8 +10637,6 @@
           openAddStopModal();
         } else if (action === "clear-filters") {
           setItinFiltersOpen(false);
-        } else if (action === "edit-stop") {
-          openEditStopModal(stopId);
         } else if (action === "log-stop") {
           openLedgerForStop(stopId);
         } else if (action === "toggle-notes") {
@@ -10722,6 +10671,14 @@
         selectStop(stopId, { panMap: true, scrollToTimeline: false });
       }
     });
+
+    // Press and hold a stop to edit or delete it, like everything else in the app
+    bindLongPress(
+      document.getElementById("timelineList"),
+      ".timeline-item[data-stop-id]",
+      (item) => openEditStopModal(item.dataset.stopId),
+      { ignore: "a, .check-circle, .stop-log-btn" }
+    );
 
     // 匯率 / 預算 cards fold like the 實用資訊 cards and remember their state
     const FOLD_CARDS_KEY = "trip2japan_fold_cards_v1";
@@ -11125,22 +11082,10 @@
       removeDayPhoto(targetId);
     });
 
-    // Overview Hero Cover Photo: click edit pill, click add bar, or long-press photo
+    // Overview cover photo: hold it to change or remove it, or tap the bar to add one
     const heroMediaEl = document.getElementById("heroMedia");
     if (heroMediaEl && heroMediaEl.parentElement) {
-      bindLongPress(
-        heroMediaEl.parentElement,
-        "#heroMedia",
-        () => {
-          if (!shareView.active) openHeroPhotoModal();
-        },
-        { ignore: "#heroMediaEditBtn" }
-      );
-    }
-    const heroMediaEditBtn = document.getElementById("heroMediaEditBtn");
-    if (heroMediaEditBtn) {
-      heroMediaEditBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
+      bindLongPress(heroMediaEl.parentElement, "#heroMedia", () => {
         if (!shareView.active) openHeroPhotoModal();
       });
     }
@@ -11537,21 +11482,32 @@
       showToast(shiftLater && iso ? `已更新 Day ${day.id} 並順延後續日期` : `已更新 Day ${day.id}`);
     });
 
+    // Trades places with the day before / after. The dates stay in order: only what
+    // happens on them (stops, title, photo, notes) changes sides.
     function moveEditingDay(delta) {
       const editId = Number(document.getElementById("dayEditId").value);
       const idx = state.days.findIndex((d) => d.id === editId);
-      const targetIdx = idx + delta;
-      if (idx < 0 || targetIdx < 0 || targetIdx >= state.days.length) return;
-      const [moved] = state.days.splice(idx, 1);
-      state.days.splice(targetIdx, 0, moved);
+      const other = idx + delta;
+      if (idx < 0 || other < 0 || other >= state.days.length) return;
+      const day = state.days[idx];
+      const neighbour = state.days[other];
+      const labels = [monthDay(day.date), monthDay(neighbour.date)];
+      [day.date, neighbour.date] = [neighbour.date, day.date];
+      state.days[idx] = neighbour;
+      state.days[other] = day;
       renumberDaysAndPhotos();
-      activeDayId = moved.id;
+      activeDayId = day.id;
       syncDateRangeFromDays();
       saveState();
       renderAll();
       scrollActiveDayPill("smooth");
-      openEditDayModal(moved.id);
-      showToast(`已移至 Day ${moved.id}`);
+      openEditDayModal(day.id);
+      // Dates written out in the text can't follow by themselves
+      const named = (d, label) =>
+        label ? d.stops.filter((s) => new RegExp(`(^|[^\\d/])${label}(?![\\d/])`).test(`${s.title} ${s.note} ${s.transit}`)).length : 0;
+      const stale = named(day, labels[0]) + named(neighbour, labels[1]);
+      const done = labels[0] && labels[1] ? `已把 ${labels[0]} 和 ${labels[1]} 對調` : `已移至 Day ${day.id}`;
+      showToast(stale ? `${done}。有 ${stale} 站的文字寫著原本的日期，記得改` : done, stale ? 5000 : 2200);
     }
 
     document.getElementById("dayMovePrevBtn").addEventListener("click", () => moveEditingDay(-1));

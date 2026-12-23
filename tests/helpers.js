@@ -1,6 +1,7 @@
 // Opens the app in a phone-sized browser, served from this folder, with no real network:
 // the exchange rate is answered here and everything else outside (fonts, maps, Firebase)
 // is refused, the same as being offline.
+const assert = require("node:assert/strict");
 const http = require("node:http");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -72,8 +73,21 @@ async function openApp(t, { now = BEFORE_TRIP, hash = "", saved = null, rate = 0
     toast: () => page.locator("#toast").innerText(),
     longPress: async (selector) => {
       const target = page.locator(selector).first();
-      await target.scrollIntoViewIfNeeded();
-      await target.hover();
+      // Press only once the page has stopped gliding and nothing (a sticky bar) covers the target
+      let box = null;
+      for (let last = null, tries = 0; ; tries += 1) {
+        assert.ok(tries < 20, `${selector} 一直沒有停下來`);
+        box = await target.evaluate((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          if (el.contains(document.elementFromPoint(x + width / 2, y + height / 2))) return { x, y, width, height };
+          el.scrollIntoView({ block: "center", behavior: "instant" });
+          return null;
+        });
+        if (box && JSON.stringify(box) === last) break;
+        last = JSON.stringify(box);
+        await page.waitForTimeout(250);
+      }
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
       await page.waitForTimeout(750);
       await page.mouse.up();

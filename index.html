@@ -173,7 +173,7 @@
           <ol id="overviewDaysList" class="overview-timeline" aria-label="行程時間軸"></ol>
         </div>
 
-        <figure id="heroMedia" class="hero-media" title="長按或點右上角可編輯或移除封面照片">
+        <figure id="heroMedia" class="hero-media" title="長按可更換或移除封面照片">
           <img
             id="heroMediaImg"
             src="assets/tokyo-hero.jpg"
@@ -181,13 +181,6 @@
             loading="eager"
           />
           <figcaption id="heroCaption" class="hero-caption">Tokyo Winter 2027 · Sony a7C II + Tamron 28-75mm</figcaption>
-          <button id="heroMediaEditBtn" class="hero-media-edit-btn" type="button" aria-label="編輯或移除封面照片">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 20h9"></path>
-              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
-            </svg>
-            <span>編輯封面</span>
-          </button>
         </figure>
         <div id="heroMediaAddBar" class="hero-media-add-bar" hidden>
           <button id="heroMediaAddBtn" class="hero-media-add-btn" type="button">
@@ -344,92 +337,6 @@
             </aside>
           </div>
         </div>
-      </div>
-    </section>
-
-    <!-- Transit & Timetable Lookup Guide Section -->
-    <section id="transit" class="section section-subtle">
-      <div class="container">
-        <button type="button" class="transit-back" data-jump-tab="itinerary">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
-          <span>回到每日行程</span>
-        </button>
-        <div class="section-header">
-          <div>
-            <p class="section-kicker">Transit &amp; Timetables</p>
-            <h2 class="section-title">交通班次查詢導覽</h2>
-            <p class="section-desc">機場快線、高速巴士、近郊鐵道與市區地鐵，一鍵開啟 Yahoo! 乗換案内或 Google Maps 的即時班次。</p>
-          </div>
-        </div>
-
-        <!-- Instant Route & Schedule Lookup Card -->
-        <div class="surface-card transit-lookup-card">
-          <div class="transit-lookup-head">
-            <div>
-              <h3 class="card-title">即時班次快速查詢</h3>
-              <p class="card-subtitle">選擇旅程站點與預計出發日期時間，直接跳轉即時時刻表（支援 Google Maps 與 Yahoo! 乗換案内）。</p>
-            </div>
-          </div>
-
-          <div class="transit-lookup-grid">
-            <div class="field">
-              <label for="transitFromSelect">出發站</label>
-              <select id="transitFromSelect" class="input"></select>
-              <input id="transitFromText" class="input" type="text" placeholder="例如：新大阪" aria-label="出發站" hidden />
-            </div>
-
-            <button id="transitSwapBtn" class="icon-btn transit-swap-btn" type="button" aria-label="互換起訖站" title="互換起訖站">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="17 1 21 5 17 9"></polyline>
-                <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
-                <polyline points="7 23 3 19 7 15"></polyline>
-                <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
-              </svg>
-            </button>
-
-            <div class="field">
-              <label for="transitToSelect">抵達站</label>
-              <select id="transitToSelect" class="input"></select>
-              <input id="transitToText" class="input" type="text" placeholder="例如：京都" aria-label="抵達站" hidden />
-            </div>
-
-            <div class="field">
-              <label for="transitDateInput">出發日期</label>
-              <input id="transitDateInput" class="input tabular" type="date" value="2027-01-06" />
-            </div>
-
-            <div class="field">
-              <label for="transitTimeInput">出發時間</label>
-              <input id="transitTimeInput" class="input tabular" type="time" value="09:00" />
-            </div>
-          </div>
-
-          <div class="transit-lookup-actions">
-            <a id="transitYahooBtn" class="btn btn-primary" href="#" target="_blank" rel="noopener noreferrer">
-              Yahoo! 乗換案内查班次 ↗
-            </a>
-            <a id="transitGmapsBtn" class="btn btn-secondary" href="#" target="_blank" rel="noopener noreferrer">
-              Google Maps 路線時刻 ↗
-            </a>
-            <a class="btn btn-ghost" href="https://japantravel.navitime.com/zh-tw/area/jp/route/" target="_blank" rel="noopener noreferrer">
-              NAVITIME 繁中轉乘 ↗
-            </a>
-          </div>
-        </div>
-
-        <!-- Transit Filter Pills -->
-        <div class="toolbar">
-          <div id="transitFilter" class="filter-pills" role="group" aria-label="依交通類型篩選">
-            <button class="filter-pill is-active" type="button" data-transit-filter="all">全部路段</button>
-            <button class="filter-pill" type="button" data-transit-filter="booking">需預約訂票</button>
-            <button class="filter-pill" type="button" data-transit-filter="airport">機場往返</button>
-            <button class="filter-pill" type="button" data-transit-filter="fuji">河口湖・近郊</button>
-            <button class="filter-pill" type="button" data-transit-filter="city">東京市區</button>
-          </div>
-        </div>
-
-        <!-- 8-Day Transit Guide Cards -->
-        <div id="transitGuideGrid" class="transit-guide-grid"></div>
       </div>
     </section>
 
@@ -918,7 +825,8 @@
 
               <div class="form-group">
                 <label class="form-label" for="stopTransitInput">交通方式</label>
-                <input id="stopTransitInput" class="input-field" type="text" placeholder="例如：半藏門線清澄白河站步行 8 分鐘" />
+                <input id="stopTransitInput" class="input-field" type="text" placeholder="例如：銀座線 淺草 → 上野" />
+                <p class="form-hint">寫成「A 站 → B 站」，行程上就會有「查班次」</p>
               </div>
 
               <div class="form-group">
@@ -1305,7 +1213,7 @@
             <div class="ess-edit-list" data-ess-list="dials"></div>
           </div>
 
-          <p id="essEditStaysNote" class="sheet-lead" hidden>住宿會自動列在這張卡片最上面，要改請長按那一行，或到首頁長按住宿。</p>
+          <p id="essEditAutoNote" class="sheet-lead" hidden></p>
 
           <div class="ess-edit-section" data-ess-section="rows">
             <div class="ess-edit-head">
@@ -1773,8 +1681,8 @@
           </details>
 
           <div class="day-manage-row" id="dayManageRow" hidden>
-            <button id="dayMovePrevBtn" class="btn btn-secondary btn-sm" type="button">← 前移一天</button>
-            <button id="dayMoveNextBtn" class="btn btn-secondary btn-sm" type="button">後移一天 →</button>
+            <button id="dayMovePrevBtn" class="btn btn-secondary btn-sm" type="button"></button>
+            <button id="dayMoveNextBtn" class="btn btn-secondary btn-sm" type="button"></button>
             <button id="dayClearStopsBtn" class="btn btn-ghost btn-sm day-clear-btn" type="button">清空本日景點</button>
           </div>
         </div>
