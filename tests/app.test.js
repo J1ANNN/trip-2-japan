@@ -79,6 +79,103 @@ test("主要流程", opts, async (group) => {
       assert.deepEqual((await page.state()).days[0].stops.map((s) => s.id), order);
     }),
 
+    check("整天對調：內容交換，日期留在原位", async (open) => {
+      const page = await open();
+      const before = (await page.state()).days;
+      await page.tab("itinerary");
+      await page.locator("#dayStrip .day-pill").nth(5).click();
+      await page.longPress("#dayBanner .day-banner-title");
+      assert.equal(await page.innerText("#dayMoveNextBtn"), "和 1/12 對調 →");
+      await page.click("#dayMoveNextBtn");
+      const { days, meta } = await page.state();
+      assert.deepEqual(days.map((d) => d.date), before.map((d) => d.date));
+      assert.deepEqual(days.map((d) => d.id), before.map((d) => d.id));
+      assert.equal(days[5].title, before[6].title);
+      assert.deepEqual(days[6].stops, before[5].stops);
+      assert.match(await page.toast(), /已把 1\/11 和 1\/12 對調/);
+
+      // 再對調一次就回到原樣
+      await page.click("#dayMovePrevBtn");
+      assert.deepEqual((await page.state()).days, before);
+
+      // 住宿日期跟著「入住」那一站：1/8 的河口湖和 1/9 的淺草互換
+      await page.click('[data-close-modal="dayModal"] >> visible=true');
+      await page.locator("#dayStrip .day-pill").nth(2).click();
+      await page.longPress("#dayBanner .day-banner-title");
+      await page.click("#dayMoveNextBtn");
+      const hotels = (await page.state()).meta.hotels;
+      assert.match(hotels.find((h) => h.id === "h2").when, /^1\/9/);
+      assert.equal(hotels.find((h) => h.id === "h1").when, meta.hotels[0].when);
+    }),
+
+    check("查班次：從那一站的交通方式帶入站名、日期、時間", async (open) => {
+      const page = await open();
+      const query = async (stopId) => {
+        const href = await page.locator(`.stop-timetable[data-timetable="${stopId}"]`).getAttribute("href");
+        const q = new URL(href).searchParams;
+        return [q.get("from"), q.get("to"), `${q.get("y")}-${q.get("m")}-${q.get("d")}`, `${q.get("hh")}:${q.get("m1")}${q.get("m2")}`, q.get("type")];
+      };
+      await page.tab("itinerary");
+      await page.locator("#dayStrip .day-pill").nth(2).click();
+      assert.deepEqual(await query("d3-1"), ["バスタ新宿", "河口湖", "2027-01-08", "08:00", "1"]);
+      await page.locator("#dayStrip .day-pill").nth(3).click();
+      assert.deepEqual(await query("d4-5"), ["秋葉原", "浅草(つくばエクスプレス)", "2027-01-09", "17:00", "1"]);
+      assert.equal(await page.locator('.stop-timetable[data-timetable="d4-0"]').count(), 0, "步行的站沒有班次可查");
+      // 展開備註看得到官方時刻表連結
+      await page.click('.timeline-item[data-stop-id="d4-4"] .stop-notes-toggle');
+      assert.match(await page.locator('.timeline-item[data-stop-id="d4-4"] .stop-bullets a').innerText(), /bus\.fujikyu\.co\.jp/);
+
+      // 寫成「A → B」就有，寫別的就沒有
+      await page.click('[data-action="edit-stop"][data-stop-id="d4-4"]');
+      const save = async (text) => {
+        await page.fill("#stopTransitInput", text);
+        await page.click('#stopModal button[type="submit"]');
+        const link = page.locator('.stop-timetable[data-timetable="d4-4"]');
+        const found = (await link.count()) ? (await query("d4-4")).slice(0, 2).join(">") : "";
+        await page.click('[data-action="edit-stop"][data-stop-id="d4-4"]');
+        return found;
+      };
+      assert.equal(await save("半藏門線澀谷→清澄白河"), "渋谷>清澄白河");
+      assert.equal(await save("JR 嵯峨野線 京都車站 → 嵯峨嵐山（15 分）"), "京都>嵯峨嵐山");
+      assert.equal(await save("惠比壽 → 新宿 → 御茶之水"), "恵比寿>御茶ノ水");
+      assert.equal(await save("N'EX 成田特快 → 新宿"), "");
+      assert.equal(await save("淺草寺 → 雷門 步行 3 分"), "");
+      assert.equal(await save("從飯店搭計程車"), "");
+    }),
+
+    check("舊資料升級：沒改過的交通換新寫法，改過的不動", async (open) => {
+      const first = await open();
+      const old = await first.state();
+      const stop = (id) => old.days.flatMap((d) => d.stops).find((s) => s.id === id);
+      delete old.meta.transitLinesAdded;
+      const oldBusNote = stop("d4-4").note.split("\n").slice(0, -1).join("\n");
+      Object.assign(stop("d4-4"), { transit: "河口湖 → 秋葉原直達巴士", note: oldBusNote });
+      Object.assign(stop("d8-2"), { transit: "都營淺草線直達成田 T2", note: "我自己寫的備註" });
+      stop("d3-1").transit = "我自己改的 Busta 新宿 → 河口湖";
+      Object.assign(old.essentials.find((c) => c.id === "ess-transit"), {
+        moves: undefined,
+        rows: [
+          { k: "1/6 進市區", v: "成田 T2 → N'EX 直達新宿（約 90 分）" },
+          { k: "1/8 去河口湖", v: "新宿高速巴士（約 2 小時）" },
+          { k: "1/9 回淺草", v: "河口湖直達秋葉原（¥2,200・2h15）→ 轉筑波快線 TX" },
+          { k: "1/13 去機場", v: "09:30 淺草搭都營淺草線直達成田 T2（約 60 分）" }
+        ]
+      });
+      const page = await open({ saved: { trip2japan_state_v6: JSON.stringify(old) } });
+      const state = await page.state();
+      const now = (id) => state.days.flatMap((d) => d.stops).find((s) => s.id === id);
+      assert.equal(now("d4-4").transit, "直達巴士 河口湖站 → 秋葉原");
+      assert.match(now("d4-4").note, /富士急秋葉原線時刻表：https/);
+      assert.equal(now("d8-2").transit, "都營淺草線直達 淺草 → 成田機場 T2");
+      assert.equal(now("d8-2").note, "我自己寫的備註");
+      assert.equal(now("d3-1").transit, "我自己改的 Busta 新宿 → 河口湖");
+      // 實用資訊的交通卡改成自動列出行程裡的班次
+      await page.tab("essentials");
+      assert.match(await page.innerText('[data-ess-id="ess-transit"]'), /1\/9 14:30[\s\S]*直達巴士 河口湖站 → 秋葉原/);
+      await page.longPress('[data-ess-id="ess-transit"] [data-ess-part="moves"]');
+      assert.equal(await page.inputValue("#stopTitleInput"), "抵達成田機場 T2（星宇 JX804）");
+    }),
+
     check("旅途中：首頁顯示下一站，直接記帳會先填好", async (open) => {
       const page = await open({ now: "2027-01-08T09:00:00+08:00" });
       assert.match(await page.innerText("#nowCard"), /下一站/);

@@ -6281,7 +6281,7 @@ button.ledger-day-head:hover .ledger-day-date {
   position: absolute;
   z-index: 1;
   left: calc(var(--pad-x) + var(--badge) / 2 - 0.5px);
-  top: calc(var(--pad-y) + var(--badge) + 6px);
+  top: calc(var(--lane-room, 0px) + var(--pad-y) + var(--badge) + 6px);
   bottom: calc(6px - var(--pad-y));
   width: 1px;
   background: var(--border-strong);
@@ -6383,7 +6383,6 @@ button.ledger-day-head:hover .ledger-day-date {
 
 #itinerary .stop-title {
   margin-top: 2px;
-  padding-right: 40px;
   font-size: 17px;
   line-height: 1.45;
 }
@@ -6476,7 +6475,7 @@ button.ledger-day-head:hover .ledger-day-date {
 
 #itinerary .check-circle {
   position: absolute;
-  top: calc(var(--pad-y) - 2px);
+  top: calc(var(--lane-room, 0px) + var(--pad-y) - 2px);
   right: var(--pad-x);
   width: 28px;
   height: 28px;
@@ -7262,7 +7261,7 @@ button.ledger-day-head:hover .ledger-day-date {
 
 /* Stops scrolled to (下一站, map pins) land below the sticky day row */
 #itinerary .timeline-item {
-  scroll-margin-top: calc(var(--itin-top, 140px) + 12px);
+  scroll-margin-top: calc(var(--itin-top, 140px) + 20px);
 }
 
 /* ---------- Finished stops fold to one line ---------- */
@@ -7308,14 +7307,22 @@ button.ledger-day-head:hover .ledger-day-date {
   text-underline-offset: 3px;
 }
 
-/* ---------- Transit track: only while something is passing ---------- */
+/* ---------- Transit track: runs in the gap above a stop, on the way there ---------- */
 #itinerary .transit-lane {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--lane-room, 0px) - 16px);
+  left: calc(var(--pad-x) + var(--badge) + 12px);
+  right: var(--pad-x);
   height: 28px;
-  margin: -2px 0 -8px;
+  margin: 0;
+  pointer-events: none;
 }
 
-#itinerary .transit-lane + .stop-foot {
-  margin-top: 6px;
+/* The first stop has no gap above it, so make a small one */
+#itinerary .timeline-item:first-child:not(.is-collapsed):has(.transit-lane) {
+  --lane-room: 14px;
+  padding-top: calc(var(--pad-y) + var(--lane-room));
 }
 
 #itinerary .transit-track {
@@ -8752,194 +8759,6 @@ body.is-share-no-budget [data-jump-tab="budget"] {
   }
 }
 
-/* ==========================================================================
-   Transit & Timetable Lookup Guide Page
-   ========================================================================== */
-
-.transit-lookup-card {
-  margin-bottom: 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.transit-lookup-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1.3fr) minmax(0, 0.9fr) minmax(0, 0.75fr);
-  gap: 12px;
-  align-items: end;
-}
-
-.transit-swap-btn {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-subtle);
-  margin-bottom: 1px;
-}
-
-.transit-swap-btn:hover {
-  background: var(--bg-control-hover);
-}
-
-.transit-lookup-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.transit-guide-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.transit-card {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-lg);
-  padding: 20px 22px;
-  box-shadow: var(--shadow-card);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  transition: transform 0.2s var(--ease-apple), box-shadow 0.2s var(--ease-apple);
-}
-
-.transit-card:hover {
-  box-shadow: var(--shadow-card-hover);
-}
-
-.transit-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.transit-day-pill {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  background: var(--bg-control);
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
-  font-variant-numeric: tabular-nums;
-}
-
-.transit-badge {
-  font-size: 11.5px;
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.transit-badge.is-booking {
-  background: var(--orange-soft);
-  color: var(--orange);
-}
-
-.transit-card-title {
-  font-size: 17px;
-  font-weight: 650;
-  letter-spacing: -0.015em;
-  color: var(--text-primary);
-}
-
-.transit-card-line {
-  font-size: 13.5px;
-  color: var(--text-secondary);
-}
-
-.transit-card-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  font-size: 12.5px;
-  color: var(--text-tertiary);
-  font-variant-numeric: tabular-nums;
-}
-
-.transit-card-actions {
-  margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid var(--border-hairline);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.transit-action-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12.5px;
-  font-weight: 600;
-  padding: 6px 12px;
-  border-radius: var(--radius-pill);
-  text-decoration: none;
-  background: var(--bg-control);
-  color: var(--text-primary);
-  border: none;
-  cursor: pointer;
-  font-family: inherit;
-  transition: background-color 0.16s var(--ease-apple), color 0.16s var(--ease-apple);
-}
-
-.transit-action-link:hover {
-  background: var(--bg-control-hover);
-}
-
-.transit-action-link.is-primary {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.transit-action-link.is-primary:hover {
-  background: var(--accent);
-  color: #ffffff;
-}
-
-@media (max-width: 900px) {
-  .transit-lookup-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .transit-swap-btn {
-    grid-column: span 2;
-    justify-self: start;
-    width: auto;
-    height: 34px;
-    padding: 0 14px;
-    border-radius: var(--radius-pill);
-  }
-
-  .transit-guide-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 680px) {
-  .transit-lookup-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .transit-swap-btn {
-    grid-column: span 1;
-  }
-
-  .transit-lookup-actions .btn {
-    flex: 1 1 auto;
-    justify-content: center;
-  }
-}
-
 /* Clickable Overview Metrics */
 .metric-item-btn {
   appearance: none;
@@ -9025,7 +8844,8 @@ body.is-share-no-budget [data-jump-tab="budget"] {
   transition: transform 0.2s ease;
 }
 
-.stop-notes.is-open .stop-notes-chevron {
+.stop-notes.is-open .stop-notes-chevron,
+.stop-notes-toggle[aria-expanded="true"] .stop-notes-chevron {
   margin-bottom: -1px;
   transform: rotate(-135deg);
 }
@@ -9085,28 +8905,6 @@ body.is-share-no-budget [data-jump-tab="budget"] {
 
 .metric-bar.is-over > span {
   background: var(--red);
-}
-
-/* ---------- 交通班次 opens from 行程 ---------- */
-.transit-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0 0 12px -6px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: none;
-  color: var(--text-secondary);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.transit-back:hover {
-  color: var(--text-primary);
-  background: var(--bg-control);
 }
 
 /* ==========================================================================
@@ -9924,9 +9722,40 @@ body.is-follow-view [data-action="toggle-check"] {
   margin: 0;
 }
 
+#itinerary .stop-notes-body > .stop-bullets {
+  margin: 0;
+}
+
+#itinerary .stop-notes.is-open .stop-bullets,
+#itinerary .timeline-item.is-done .stop-bullets {
+  margin: 4px 0 6px;
+}
+
+/* Sits right behind the title; the hit area reaches well past the small arrow */
 #itinerary .stop-notes-toggle {
-  min-height: 24px;
-  font-size: 12px;
+  position: relative;
+  min-width: 24px;
+  min-height: 0;
+  height: 1.2em;
+  margin-left: 4px;
+  padding: 0;
+  justify-content: center;
+  vertical-align: middle;
+}
+
+#itinerary .stop-notes-toggle::after {
+  content: "";
+  position: absolute;
+  inset: -12px -14px;
+}
+
+/* A finished stop has its own arrow: opening it shows the notes as well */
+#itinerary .timeline-item.is-done .stop-notes-toggle {
+  display: none;
+}
+
+#itinerary .timeline-item.is-done:not(.is-collapsed) .stop-notes-body {
+  grid-template-rows: 1fr;
 }
 
 #itinerary .stop-transit {
@@ -9934,8 +9763,34 @@ body.is-follow-view [data-action="toggle-check"] {
   font-size: 12px;
 }
 
+/* 查班次: opens the timetable for this ride */
+.stop-timetable {
+  position: relative;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding-left: 10px;
+  font-weight: 600;
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+
+.stop-timetable::after {
+  content: "";
+  position: absolute;
+  inset: -10px -8px;
+}
+
+.stop-timetable:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.now-how .stop-timetable {
+  font-size: 12.5px;
+}
+
 #itinerary .stop-foot {
-  margin-top: 6px;
+  margin-top: 4px;
   gap: 4px 8px;
 }
 
@@ -13536,4 +13391,11 @@ button.setting-row:active,
   .setting-row .segmented-btn {
     padding: 6px 8px;
   }
+}
+
+.form-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
 }
