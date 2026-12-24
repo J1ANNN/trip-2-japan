@@ -7365,7 +7365,7 @@ button.ledger-day-head:hover .ledger-day-date {
   display: inline-block;
   width: 6px;
   height: 6px;
-  margin: 0 0 3px 6px;
+  margin: 0 0 3px 2px;
   border-right: 1.5px solid currentColor;
   border-bottom: 1.5px solid currentColor;
   transform: rotate(45deg);
@@ -7441,14 +7441,22 @@ button.ledger-day-head:hover .ledger-day-date {
     display: none;
   }
 
+  /* chevron only: the button is wider than the mark so it stays easy to tap */
   .day-more-btn {
+    position: relative;
     display: inline-flex;
     align-items: center;
+    width: 44px;
+    height: 28px;
     margin-top: 4px;
-    padding: 4px 0;
+    padding: 0;
     color: var(--accent-text);
-    font-size: 13px;
-    font-weight: 600;
+  }
+
+  .day-more-btn::before {
+    content: "";
+    position: absolute;
+    inset: -8px 0 -8px -8px;
   }
 
   #itinerary .day-banner-copy {
@@ -9724,8 +9732,6 @@ body.is-follow-view [data-action="toggle-check"] {
 
   .day-more-btn {
     color: var(--text-tertiary);
-    font-size: 12px;
-    font-weight: 500;
   }
 }
 

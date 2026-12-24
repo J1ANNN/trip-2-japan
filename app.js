@@ -88,7 +88,7 @@
   let itinFiltersOpen = false;
   let itinMapOpen = false; // phones / tablets only: the map stays tucked away until asked for
   let itinToolsOpen = false; // banner tools (photo / transit / search / map) fold away to the right
-  let itinBannerExpanded = false; // phones: day tips hidden until 「備忘」
+  let itinBannerExpanded = false; // phones: day tips hidden until the chevron is tapped
   const expandedDoneStops = new Set(); // finished stops fold to one line unless reopened here
   const expandedNoteStops = new Set(); // a stop's small-print notes stay folded until opened
   let activeChecklistTab = "全部";
@@ -2354,7 +2354,7 @@
               ? `<div class="day-banner-subrow">
                   ${
                     hasMore
-                      ? `<button type="button" class="day-more-btn" data-action="toggle-banner-more" aria-expanded="${itinBannerExpanded}" aria-controls="dayMore">備忘<span class="day-more-chevron" aria-hidden="true"></span></button>`
+                      ? `<button type="button" class="day-more-btn" data-action="toggle-banner-more" aria-expanded="${itinBannerExpanded}" aria-controls="dayMore" aria-label="備忘"><span class="day-more-chevron" aria-hidden="true"></span></button>`
                       : ""
                   }
                   ${costHtml}
