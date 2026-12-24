@@ -59,7 +59,7 @@
   const SHARE_REPUBLISH_DELAY_MS = 4000;
   const EDITED_AT_KEY = "trip2japan_local_edited_at_v1";
 
-  const APP_VERSION = "v143"; // the same as CACHE_NAME in sw.js
+  const APP_VERSION = "v144"; // the same as CACHE_NAME in sw.js
   const DEFAULT_BUDGET_CAP = 150000; // yen
   const WEEKDAY_ZH = ["日", "一", "二", "三", "四", "五", "六"];
   const DEFAULT_RATE = 0.209; // NT$ per yen, until a real rate has been fetched
@@ -545,7 +545,8 @@
     showToast(`已切換至「${label}」`);
   }
 
-  function createNewTrip({ title, startIso, count, cityId, landmarkId, hideLandmark }) {
+  // fill: puts what an import brought into the new trip before it is saved
+  function createNewTrip({ title, startIso, count, cityId, landmarkId, hideLandmark, fill = null }) {
     const isFirst = isPlaceholder();
     // Keep the current trip safely saved in the Trip Library before creating the new one
     flushShareRepublish();
@@ -611,6 +612,7 @@
     writeActiveTripId(newId);
     state = nextState;
     syncDateRangeFromDays(Number(startIso.slice(0, 4)));
+    if (fill) fill();
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       localStorage.setItem(EDITED_AT_KEY, String(Date.now()));
@@ -625,7 +627,121 @@
     renderAll();
     closeModal("blankTripModal");
     navigateTo("overview", { force: true, freshScroll: true });
-    showToast(isFirst ? "行程建好了，到「行程」按 ＋ 加入景點" : "已建立新行程，原本的行程還在「我的行程」");
+    if (fill) showToast(isFirst ? "行程匯入好了" : "已匯入成新行程，原本的行程還在「我的行程」");
+    else showToast(isFirst ? "行程建好了，到「行程」按 ＋ 加入景點" : "已建立新行程，原本的行程還在「我的行程」");
+  }
+
+  // ---------- Import with the user's own AI (trip-import.js) ----------
+
+  let aiPlan = null; // what the pasted or chosen answer holds, once it can be read
+
+  function openAiImport(text = "") {
+    document.getElementById("aiPromptText").value = window.TRIP_IMPORT.buildPrompt();
+    document.getElementById("aiPromptMore").open = false;
+    document.getElementById("aiJsonInput").value = text;
+    document.getElementById("aiStartInput").value = "";
+    readAiAnswer();
+    document.querySelector("#aiImportModal .modal-body").scrollTop = 0;
+    openModal("aiImportModal");
+  }
+
+  function readAiAnswer() {
+    const text = document.getElementById("aiJsonInput").value;
+    const result = document.getElementById("aiImportResult");
+    aiPlan = null;
+    let error = "";
+    if (text.trim()) {
+      try {
+        aiPlan = window.TRIP_IMPORT.parse(text);
+      } catch (err) {
+        error = err.message;
+      }
+    }
+    result.hidden = !text.trim();
+    result.classList.toggle("is-error", Boolean(error));
+    if (aiPlan) {
+      const { title, start, days, hotels, checklist, expenses } = aiPlan;
+      const label = (iso) => formatIsoToDayLabel(iso);
+      const dates = start ? (days.length > 1 ? `${label(start)} — ${label(shiftIsoDate(start, days.length - 1))}` : label(start)) : "";
+      const stops = days.reduce((n, d) => n + d.stops.length, 0);
+      const counts = [
+        `${days.length} 天`,
+        `${stops} 個景點`,
+        hotels.length ? `${hotels.length} 間住宿` : "",
+        checklist.length ? `${checklist.length} 項清單` : "",
+        expenses.length ? `${expenses.length} 筆固定支出` : ""
+      ].filter(Boolean);
+      result.innerHTML = `
+        <span class="ai-result-title">${escapeHtml(title)}</span>
+        ${dates ? `<span class="setting-note tabular">${escapeHtml(dates)}</span>` : ""}
+        <span class="setting-note tabular">${escapeHtml(counts.join(" · "))}</span>`;
+    } else {
+      result.textContent = error;
+    }
+    document.getElementById("aiStartField").hidden = !aiPlan || Boolean(aiPlan.start);
+    syncAiSubmit();
+  }
+
+  function syncAiSubmit() {
+    const start = aiPlan && (aiPlan.start || document.getElementById("aiStartInput").value);
+    document.getElementById("aiImportSubmit").disabled = !start;
+  }
+
+  function createTripFromAi(plan, startIso) {
+    createNewTrip({
+      title: plan.title,
+      startIso,
+      count: plan.days.length,
+      cityId: plan.city ? plan.city.id : "tokyo",
+      landmarkId: plan.city ? plan.city.defaultLandmark : "tokyo-tower",
+      hideLandmark: !plan.city,
+      fill() {
+        const { meta } = state;
+        meta.travelers = plan.travelers;
+        meta.flight.outbound = plan.outbound ? flightLineFromFields(plan.outbound) : "";
+        meta.flight.inbound = plan.inbound ? flightLineFromFields(plan.inbound) : "";
+        state.days.forEach((day, i) => {
+          const from = plan.days[i];
+          if (from.title) {
+            day.title = from.title;
+            day.shortTitle = from.title.slice(0, 12);
+          }
+          day.area = from.area;
+          day.summary = from.summary;
+          day.stops = from.stops.map((s) => ({ id: makeId("stop"), ...s, mapQuery: s.mapQuery || buildDefaultPlaceQuery(s.title.replace(/^入住\s*/, "")), done: false }));
+        });
+
+        // Each hotel takes the 入住 stop of its first day, or gets one if the answer left it out
+        meta.hotels = plan.hotels.map(({ date, ...h }, i) => ({
+          id: makeId("hotel"),
+          ...h,
+          when: hotelWhenText(date || (i === 0 ? startIso : ""), h.nights),
+          mapQuery: h.mapQuery || [h.name, h.address].filter(Boolean).join(" ")
+        }));
+        linkHotels(state);
+        meta.hotels.forEach((h) => {
+          const found = h.stopId && findStopAndDayById(h.stopId);
+          if (found) h.mapQuery = found.stop.mapQuery;
+        });
+        syncStopsFromHotels([], meta.hotels);
+
+        state.checklist = plan.checklist.map((c) => {
+          const item = { id: makeId("chk"), text: c.text, category: c.category === "衣物與日常" ? "冬日衣物與日常" : c.category, done: false };
+          setCheckDue(item, c.due, "");
+          return item;
+        });
+        const rate = getRate();
+        state.expenses = plan.expenses.map((x) => ({
+          id: makeId("exp"),
+          name: x.name,
+          category: x.category,
+          jpy: x.currency === "TWD" ? Math.round(x.amount / rate) : x.amount,
+          ...(x.currency === "TWD" ? { currency: "TWD", twd: x.amount } : {}),
+          rate
+        }));
+      }
+    });
+    closeModal("aiImportModal");
   }
 
   function duplicateTrip(sourceId) {
@@ -8863,6 +8979,7 @@
     };
     index.innerHTML = tab("all", "全部") + cards.map((c) => tab(c.id, c.short || c.title)).join("");
     const isSingle = essFilter !== "all";
+    document.getElementById("aiImportBtn").hidden = shareView.active || isSingle;
     grid.classList.toggle("is-single", isSingle);
     grid.innerHTML =
       cards.map((c) => renderEssCard(c, isSingle && c.id !== essFilter)).join("") +
@@ -9299,6 +9416,7 @@
     "photoActionModal",
     "heroPhotoModal",
     "blankTripModal",
+    "aiImportModal",
     "logisticsModal",
     "ledgerSheet",
     "expenseModal",
@@ -12241,6 +12359,44 @@
 
     document.getElementById("welcomeNewBtn").addEventListener("click", openBlankTripModal);
     document.getElementById("welcomeSignInBtn").addEventListener("click", () => document.getElementById("cloudSignInBtn").click());
+    document.getElementById("welcomeAiBtn").addEventListener("click", () => openAiImport());
+
+    // Import with the user's own AI
+    document.getElementById("aiImportBtn").addEventListener("click", () => openAiImport());
+    document.getElementById("aiPromptCopyBtn").addEventListener("click", async () => {
+      const field = document.getElementById("aiPromptText");
+      try {
+        await navigator.clipboard.writeText(field.value);
+      } catch {
+        // No clipboard access: show the text, selected, and try the old way
+        document.getElementById("aiPromptMore").open = true;
+        field.focus();
+        field.select();
+        if (!document.execCommand("copy")) {
+          showToast("請長按選取的文字複製");
+          return;
+        }
+      }
+      showToast("已複製，貼到你的 AI 就可以了");
+    });
+    document.getElementById("aiFileBtn").addEventListener("click", () => document.getElementById("aiFileInput").click());
+    document.getElementById("aiFileInput").addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      e.target.value = "";
+      document.getElementById("aiJsonInput").value = text;
+      readAiAnswer();
+      document.getElementById("aiImportResult").scrollIntoView({ block: "nearest" });
+    });
+    document.getElementById("aiJsonInput").addEventListener("input", readAiAnswer);
+    document.getElementById("aiStartInput").addEventListener("input", syncAiSubmit);
+    document.getElementById("aiImportForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const start = aiPlan && (aiPlan.start || document.getElementById("aiStartInput").value);
+      if (start && !shareView.active) createTripFromAi(aiPlan, start);
+    });
+
     document.getElementById("welcomeImportBtn").addEventListener("click", () => document.getElementById("importFileInput").click());
 
     document.getElementById("importJsonBtn").addEventListener("click", () => {
@@ -12269,6 +12425,10 @@
             renderAll();
             closeModal("cloudModal");
             showToast(photoCount ? `已成功匯入旅程備份（含 ${photoCount} 張照片）` : "已成功匯入旅程備份");
+          } else if (raw && Array.isArray(raw.days)) {
+            // Not a backup but an AI's trip.json: it belongs in its own sheet
+            closeModal("cloudModal");
+            openAiImport(String(reader.result));
           } else {
             showToast("備份檔案格式不正確");
           }

@@ -569,6 +569,16 @@
         <nav id="essIndex" class="ess-index" role="tablist" aria-label="實用資訊分類"></nav>
 
         <div class="essentials-grid ess-compact-grid" id="essentialsGrid" title="長按任一區塊可編輯"></div>
+
+        <!-- Bring in a trip planned elsewhere, by way of the user's own AI -->
+        <button id="aiImportBtn" class="ai-import-card" type="button">
+          <svg class="setting-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9z"></path><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"></path></svg>
+          <span class="setting-text">
+            <span class="setting-name">用 AI 匯入行程</span>
+            <span class="setting-note">交給你的 AI 整理，帶回來就是新行程</span>
+          </span>
+          <svg class="setting-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"></polyline></svg>
+        </button>
       </div>
     </section>
   </main>
@@ -583,6 +593,7 @@
       <div class="welcome-actions">
         <button id="welcomeNewBtn" class="btn btn-primary" type="button">建立第一趟行程</button>
         <button id="welcomeSignInBtn" class="btn btn-secondary" type="button" hidden>用 Google 登入，帶回我的行程</button>
+        <button id="welcomeAiBtn" class="btn btn-secondary" type="button">已經排好行程？用 AI 匯入</button>
         <button id="welcomeImportBtn" class="welcome-link" type="button">用備份檔還原</button>
       </div>
     </div>
@@ -1741,6 +1752,54 @@
     </div>
   </div>
 
+  <!-- Modal: bring in a trip with the user's own AI (prompt and reader: trip-import.js) -->
+  <div id="aiImportModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="aiImportTitle">
+    <div class="modal-sheet ai-import-sheet">
+      <div class="modal-header">
+        <h3 id="aiImportTitle" class="modal-title">用 AI 匯入行程</h3>
+        <button class="icon-btn" type="button" data-close-modal="aiImportModal" aria-label="關閉視窗">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="aiImportForm" autocomplete="off">
+        <div class="modal-body">
+          <ol class="ai-steps">
+            <li class="ai-step">
+              <h4 class="ai-step-title">複製提示詞</h4>
+              <button id="aiPromptCopyBtn" class="btn btn-secondary" type="button">複製</button>
+              <details id="aiPromptMore" class="ai-prompt-more">
+                <summary>看提示詞內容</summary>
+                <textarea id="aiPromptText" class="input-field" rows="8" readonly aria-label="提示詞"></textarea>
+              </details>
+            </li>
+            <li class="ai-step">
+              <h4 class="ai-step-title">連同行程傳給你的 AI</h4>
+              <p class="setting-note">ChatGPT、Claude、Gemini 都可以。行程用文字、截圖、PDF 或試算表都行；護照號碼、訂位代號請先拿掉。</p>
+            </li>
+            <li class="ai-step">
+              <h4 class="ai-step-title">把 .json 帶回來</h4>
+              <button id="aiFileBtn" class="btn btn-secondary" type="button">選擇 .json 檔</button>
+              <input id="aiFileInput" type="file" accept="application/json,.json,text/plain,.txt" hidden />
+              <textarea id="aiJsonInput" class="input-field" rows="3" spellcheck="false" autocapitalize="off" placeholder="或把 AI 的回覆整段貼在這裡" aria-label="AI 的回覆"></textarea>
+            </li>
+          </ol>
+          <div id="aiImportResult" class="ai-result" role="status" hidden></div>
+          <div id="aiStartField" class="form-group" hidden>
+            <label class="form-label" for="aiStartInput">這份行程沒有日期，Day 1 是哪一天？</label>
+            <input id="aiStartInput" class="input-field tabular" type="date" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" type="button" data-close-modal="aiImportModal">取消</button>
+          <button id="aiImportSubmit" class="btn btn-primary" type="submit" disabled>建立行程</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="logisticsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="logisticsModalTitle">
     <div class="modal-sheet">
       <div class="modal-header">
@@ -2141,6 +2200,7 @@
   <!-- Leaflet + MapLibre (about 1 MB) are loaded by app.js after the page is up, so they never hold it back -->
   <script src="data.js"></script>
   <script src="landmarks.js"></script>
+  <script src="trip-import.js"></script>
   <script src="firebase-config.js"></script>
   <script src="app.js"></script>
   <script type="module" src="cloud.js"></script>

@@ -508,6 +508,84 @@ test("主要流程", opts, async (group) => {
       await late.locator("#shareBanner").getByText("舊格式").waitFor();
     }),
 
+    check("用 AI 匯入：提示詞、貼上回覆、建立成新行程", async (open) => {
+      const page = await open();
+      const original = await page.state();
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.tab("essentials");
+      await page.click("#aiImportBtn");
+      await page.click("#aiPromptCopyBtn");
+      await page.waitForFunction(() => document.getElementById("toast").innerText.includes("已複製"));
+      const prompt = await page.evaluate(() => navigator.clipboard.readText());
+      assert.match(prompt, /trip\.json[\s\S]*osaka（大阪）/);
+      // 提示詞裡的範例本身就要能匯入
+      const example = await page.evaluate((text) => window.TRIP_IMPORT.parse(text.slice(text.indexOf("【JSON 格式】"), text.indexOf("【欄位說明】"))), prompt);
+      assert.deepEqual([example.title, example.days.length, example.hotels.length], ["東京五日", 1, 1]);
+
+      // 看不懂的內容要說清楚原因，不能建立
+      const submit = page.locator("#aiImportSubmit");
+      const backup = JSON.stringify(original);
+      const bad = [["好的，我幫你整理！", /找不到 JSON/], ['{"days":[{"date":"2027-10-02","stops":[{"ti', /不完整/], [backup, /備份檔/], ['{"title":"x"}', /沒有每天的行程/]];
+      for (const [text, reason] of bad) {
+        await page.fill("#aiJsonInput", text);
+        assert.match(await page.innerText("#aiImportResult"), reason);
+        assert.equal(await submit.isDisabled(), true);
+      }
+
+      const answer = {
+        title: "大阪三日",
+        city: "osaka",
+        startDate: "2027-10-02",
+        travelers: "2 人",
+        flights: { outbound: { date: "2027-10-02", flightNo: "XX123", from: "TPE", fromTerminal: "1", departTime: "09:00", to: "KIX", toTerminal: "1", arriveTime: "12:40" } },
+        hotels: [{ name: "範例飯店", address: "範例市 1-2", checkInDate: "2027-10-02", nights: 2, checkInTime: "15:00", checkOutTime: "10:00" }],
+        days: [
+          { date: "2027-10-02", title: "抵達大阪", stops: [{ time: "14:30", title: "<b>午餐</b>", category: "餐飲", cost: "¥1,200" }, { title: "散步", category: "sight" }] },
+          { date: "2027-10-04", title: "回家", stops: [{ time: "9:00", title: "搭電車", category: "transit", transit: "南海電鐵 難波 → 關西機場" }] }
+        ],
+        checklist: [{ text: "買網卡", category: "行前待辦", due: "2027-09-20" }],
+        expenses: [{ name: "機票", category: "機票住宿", amount: 2049, currency: "TWD" }]
+      };
+      await page.fill("#aiJsonInput", `整理好了：\n\`\`\`json\n${JSON.stringify(answer, null, 2).replace(/\n}$/, ",\n}")}\n\`\`\`\n還需要什麼嗎？`);
+      assert.match(await page.innerText("#aiImportResult"), /大阪三日[\s\S]*10\/2 \(六\) — 10\/4 \(一\)[\s\S]*3 天 · 3 個景點 · 1 間住宿/);
+      await submit.click();
+
+      const { meta, days, checklist, expenses } = await page.state();
+      assert.deepEqual([meta.title, meta.city, meta.travelers], ["大阪三日", "osaka", "2 人"]);
+      assert.equal(meta.flight.outbound, "10/2 XX123 · TPE T1 09:00 → KIX T1 12:40");
+      assert.deepEqual(days.map((d) => [d.date, d.title]), [["10/2 (六)", "抵達大阪"], ["10/3 (日)", "第 2 天"], ["10/4 (一)", "回家"]]);
+      assert.deepEqual(days[0].stops.map((s) => [s.time, s.title, s.category, s.cost]), [
+        ["14:30", "<b>午餐</b>", "food", 1200],
+        ["14:30", "散步", "sight", 0],
+        ["15:00", "入住 範例飯店", "stay", 0]
+      ]);
+      assert.equal(meta.hotels[0].stopId, days[0].stops[2].id);
+      assert.equal(meta.hotels[0].when, "10/2–10/4");
+      assert.deepEqual([checklist[0].text, checklist[0].due], ["買網卡", "2027-09-20"]);
+      assert.deepEqual([expenses[0].twd, expenses[0].jpy], [2049, 10000]);
+      assert.equal(await page.locator("#aiImportModal.is-open").count(), 0);
+
+      // 原本的行程原封不動
+      await page.click("#cloudBtn");
+      await page.locator("[data-trip-switch]").filter({ hasText: "八日" }).click();
+      await page.waitForFunction((title) => window.TripApp.getState().meta.title === title, original.meta.title);
+      assert.deepEqual((await page.state()).days, original.days);
+    }),
+
+    check("用 AI 匯入：新使用者選檔案，沒有日期就先問", async (open) => {
+      const page = await open({ trip: null });
+      await page.click("#welcomeAiBtn");
+      const json = JSON.stringify({ title: "京都散步", city: "kyoto", days: [{ stops: [{ title: "清水寺", time: "10:00" }] }, { stops: [] }] });
+      await page.setInputFiles("#aiFileInput", { name: "trip.json", mimeType: "application/json", buffer: Buffer.from(json) });
+      await page.locator("#aiStartField").waitFor();
+      assert.equal(await page.locator("#aiImportSubmit").isDisabled(), true);
+      await page.fill("#aiStartInput", "2027-04-01");
+      await page.click("#aiImportSubmit");
+      await page.locator("#welcome").waitFor({ state: "hidden" });
+      const { meta, days } = await page.state();
+      assert.deepEqual([meta.title, meta.city, days.map((d) => d.date)], ["京都散步", "kyoto", ["4/1 (四)", "4/2 (五)"]]);
+    }),
+
     check("分享給別人看：不能修改", async (open) => {
       const payload = Buffer.from(JSON.stringify({ v: 2, o: "", b: 1, at: Date.now(), s: sampleTrip })).toString("base64url");
       const page = await open({ hash: `#share=j.${payload}`, colorScheme: "dark" });
@@ -520,6 +598,8 @@ test("主要流程", opts, async (group) => {
       assert.equal(await page.locator('[data-action="log-stop"]:visible, .timeline-hint:visible').count(), 0);
       await page.longPress(".timeline-item .stop-title");
       assert.equal(await page.locator("#stopModal.is-open").count(), 0);
+      await page.tab("essentials");
+      assert.equal(await page.isVisible("#aiImportBtn"), false);
       await page.tab("checklist");
       await page.longPress("#checklistGrid .check-row");
       assert.equal(await page.locator("#checkModal.is-open").count(), 0);
