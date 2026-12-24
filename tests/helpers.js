@@ -6,10 +6,11 @@ const http = require("node:http");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { chromium, devices } = require("playwright");
+const sampleTrip = require("./sample-trip");
 
 const ROOT = path.join(__dirname, "..");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg" };
-const BEFORE_TRIP = "2026-12-20T10:00:00+08:00";
+const BEFORE_TRIP = "2027-04-25T10:00:00+08:00";
 
 let server;
 let servedVersion = ""; // set to pretend a newer version was deployed
@@ -40,7 +41,11 @@ async function stop() {
 }
 
 // Returns a page with a few shortcuts. Any script error or unexpected question fails the test.
-async function openApp(t, { now = BEFORE_TRIP, hash = "", saved = null, rate = 0.2049, colorScheme = "light", serviceWorkers = "block" } = {}) {
+// trip: what this phone has stored (null: a new phone). saved: raw localStorage items instead.
+// cloud: { account, user, docs } answers in place of Firebase (tests/fake-firebase).
+async function openApp(t, options = {}) {
+  const { now = BEFORE_TRIP, hash = "", trip = sampleTrip, rate = 0.2049, colorScheme = "light", serviceWorkers = "block", cloud = null } = options;
+  const saved = options.saved || (trip && { trip2japan_state_v6: JSON.stringify(trip) });
   const context = await browser.newContext({ ...devices["iPhone 13"], serviceWorkers, timezoneId: "Asia/Taipei", locale: "zh-TW", colorScheme });
   t.after(() => context.close());
   const problems = [];
@@ -56,8 +61,21 @@ async function openApp(t, { now = BEFORE_TRIP, hash = "", saved = null, rate = 0
     if (rate && route.request().url().includes("currency-api")) {
       return route.fulfill({ json: { date: now.slice(0, 10), jpy: { twd: rate } }, headers: { "access-control-allow-origin": "*" } });
     }
+    const sdk = cloud && /firebasejs\/.*\/(firebase-\w+\.js)$/.exec(route.request().url());
+    if (sdk) {
+      return route.fulfill({
+        path: path.join(__dirname, "fake-firebase", sdk[1]),
+        contentType: "text/javascript",
+        headers: { "access-control-allow-origin": "*" }
+      });
+    }
     return route.abort();
   });
+  if (cloud) {
+    await page.addInitScript((c) => {
+      window.fakeCloud = { user: null, docs: {}, writes: [], ...c };
+    }, cloud);
+  }
   if (saved) {
     await page.addInitScript((items) => {
       if (sessionStorage.getItem("seeded")) return;
