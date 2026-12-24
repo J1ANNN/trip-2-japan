@@ -9277,6 +9277,7 @@ body.is-share-no-budget [data-jump-tab="budget"] {
 }
 
 .fold-peek .is-over {
+  display: inline-block; /* 超出 NT$… wraps as one piece */
   color: var(--red);
   font-weight: 600;
 }
@@ -9381,6 +9382,12 @@ body.is-share-no-budget [data-jump-tab="budget"] {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+/* Cards keep their height and the panel scrolls; otherwise the 預算總覽 card
+   (overflow: hidden) is squeezed to a line on screens shorter than the content */
+.budget-drawer-body > * {
+  flex-shrink: 0;
 }
 
 .budget-drawer-body .surface-card.fold-card {
