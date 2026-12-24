@@ -344,6 +344,18 @@ test("主要流程", opts, async (group) => {
       assert.match(await page.innerText("#budget"), /NT\$1,220/);
     }),
 
+    check("預算總覽：手機上看得到，摘要用台幣", async (open) => {
+      const page = await open();
+      await page.tab("budget");
+      await page.click("#budgetToolsBtn");
+      assert.ok((await page.locator("#budgetCard").boundingBox()).height > 60, "預算總覽被壓扁了");
+      const peek = (await page.innerText("#budgetPeek")).trim();
+      assert.match(peek, /^NT\$[\d,]+ \/ 上限 NT\$[\d,]+ · /);
+      await page.click("#budgetCard summary");
+      const total = /^NT\$[\d,]+/;
+      assert.equal(total.exec(await page.innerText("#budgetTotalTwd"))[0], total.exec(peek)[0]);
+    }),
+
     check("設定：外觀跟隨系統、匯出行事曆", async (open) => {
       const page = await open({ colorScheme: "dark" });
       const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
