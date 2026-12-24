@@ -13511,3 +13511,23 @@ body.is-welcome {
   font-size: 14px;
   color: var(--text-secondary);
 }
+
+/* 清單分類列: one height for every control, in both 圖標 and 純字 modes.
+   Tabs are always 34px tall, and the 字／圖 pill stretches to the row
+   (34px on phones, the segmented track's height where it has one). */
+#checklistTabs .segmented-btn,
+#checklistTabs.is-icon-mode .segmented-btn {
+  height: 34px;
+  box-sizing: border-box;
+}
+
+.checklist-tabs-row {
+  align-items: stretch;
+}
+
+.checklist-tabs-row .chk-tag-mode-btn {
+  align-self: stretch;
+  height: auto;
+  min-height: 34px;
+  box-sizing: border-box;
+}
