@@ -226,6 +226,140 @@ test("主要流程", opts, async (group) => {
       assert.equal((await page.state()).days.length, 8);
     }),
 
+    check("存檔打不開：原始資料留在備份，不會被空白行程蓋掉或傳上雲端", async (open) => {
+      const account = { uid: "u1", displayName: "旅人", email: "traveler@example.com", photoURL: "" };
+      const library = "trip2japan_trip_v1:tokyo-2027";
+      const good = JSON.stringify(sampleTrip);
+      const broken = {
+        "升級時出錯": JSON.stringify({ ...sampleTrip, days: [...sampleTrip.days, null] }),
+        "內容不完整": good.slice(0, -40)
+      };
+      const stored = (page) =>
+        page.evaluate((key) => {
+          const item = (k) => localStorage.getItem(k);
+          return { v6: item("trip2japan_state_v6"), library: item(key), backups: JSON.parse(item("trip2japan_state_backups_v2") || "[]") };
+        }, library);
+      const reload = async (page) => {
+        await page.reload();
+        await page.waitForFunction(() => window.TripApp);
+      };
+
+      for (const [why, raw] of Object.entries(broken)) {
+        const page = await open({ saved: { trip2japan_state_v6: raw, [library]: raw }, cloud: { account, user: account } });
+        await page.waitForFunction(() => document.getElementById("cloudBtn").dataset.status === "synced");
+        const now = await stored(page);
+        assert.deepEqual([now.v6, now.library], [raw, raw], `${why}：原本的存檔不能動`);
+        assert.deepEqual(now.backups.map((b) => [b.reason, b.stateJson]), [["unreadable", raw]], why);
+        assert.deepEqual(await page.evaluate(() => window.fakeCloud.writes), [], `${why}：不能上傳`);
+        assert.match(await page.innerText("#askModal"), /打不開[\s\S]*還原備份/);
+        await page.click("#askOkBtn");
+        assert.match(await page.innerText("#backupList"), /打不開的行程（原始資料）[\s\S]*內容有保留/);
+
+        // 只說一次，也不會每次打開都多一份；歡迎頁上找得到備份
+        await reload(page);
+        assert.equal(await page.locator("#askModal.is-open").count(), 0);
+        assert.equal((await stored(page)).backups.length, 1);
+        await page.click("#welcomeRestoreBtn");
+        await page.locator("#backupModal.is-open").waitFor();
+        await page.click('[data-close-modal="backupModal"]');
+
+        // 建立新行程之後還是找得回來
+        await page.click("#welcomeNewBtn");
+        await page.fill("#blankTripTitle", "福岡");
+        await page.fill("#blankTripStart", "2027-06-01");
+        await page.click('#blankTripForm button[type="submit"]');
+        await page.locator("#welcome").waitFor({ state: "hidden" });
+        const later = await stored(page);
+        assert.notEqual(later.v6, raw);
+        assert.deepEqual([later.library, later.backups[0].stateJson], [raw, raw]);
+      }
+
+      // 兩份存檔只壞了一份：用好的那份，壞的先備份才蓋掉
+      const raw = broken["升級時出錯"];
+      let page = await open({ saved: { trip2japan_state_v6: good, [library]: raw } });
+      assert.deepEqual((await page.state()).days, sampleTrip.days);
+      assert.equal((await stored(page)).backups[0].stateJson, raw);
+
+      // 雲端有同一趟：帶回雲端的，這台打不開的那份留在備份
+      const path = "users/u1/trips/tokyo-2027";
+      page = await open({
+        saved: { trip2japan_state_v6: raw },
+        cloud: { account, user: account, docs: { [path]: { stateJson: good, title: "東京", updatedAt: 1 } } }
+      });
+      await page.locator("#welcome").waitFor({ state: "hidden" });
+      assert.deepEqual((await page.state()).days, sampleTrip.days);
+      assert.equal((await stored(page)).backups[0].stateJson, raw);
+
+      // 打得開的備份可以直接還原
+      await page.evaluate((json) => window.TripApp.saveBackup(json, "unreadable"), JSON.stringify({ ...sampleTrip, days: sampleTrip.days.slice(0, 3) }));
+      await page.click("#askOkBtn");
+      await page.locator("#backupList [data-backup-index]").first().click();
+      await page.click("#askOkBtn");
+      await page.waitForFunction(() => window.TripApp.getState().days.length === 3);
+    }),
+
+    check("行程清單和雲端裡打不開的那一份，也不會被蓋掉", async (open) => {
+      const account = { uid: "u1", displayName: "旅人", email: "traveler@example.com", photoURL: "" };
+      const raw = JSON.stringify({ ...sampleTrip, days: [null] });
+      const doc = (stateJson, updatedAt) => ({ stateJson, title: "東京", updatedAt });
+      const status = (page, name) => page.waitForFunction((s) => document.getElementById("cloudBtn").dataset.status === s, name);
+      const backups = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("trip2japan_state_backups_v2") || "[]").map((b) => b.stateJson));
+
+      // 切換到打不開的行程：離線就留在原地；雲端有的話換成雲端那份，打不開的先備份
+      const osaka = { ...sampleTrip, meta: { ...sampleTrip.meta, title: "大阪" } };
+      const saved = {
+        trip2japan_state_v6: JSON.stringify(sampleTrip),
+        "trip2japan_trip_v1:osaka-1": raw,
+        trip2japan_trips_index_v1: JSON.stringify([{ id: "osaka-1", title: "大阪", updatedAt: 1 }])
+      };
+      const switchToOsaka = async (page) => {
+        await page.click("#cloudBtn");
+        await page.click('[data-trip-switch="osaka-1"]');
+      };
+      let page = await open({ saved });
+      await switchToOsaka(page);
+      await page.waitForFunction(() => document.getElementById("toast").innerText.includes("打不開"));
+      assert.equal((await page.state()).meta.title, sampleTrip.meta.title);
+      assert.equal(await page.evaluate(() => localStorage.getItem("trip2japan_trip_v1:osaka-1")), raw);
+
+      page = await open({ saved, cloud: { account, user: account, docs: { "users/u1/trips/osaka-1": doc(JSON.stringify(osaka), 1) } } });
+      await status(page, "synced");
+      await switchToOsaka(page);
+      await page.waitForFunction(() => window.TripApp.getState().meta.title === "大阪");
+      assert.ok((await backups(page)).includes(raw));
+      await page.locator("#askModal.is-open").waitFor();
+
+      // 雲端那份打不開：這台的行程照用，修改先不傳上去
+      const path = "users/u1/trips/tokyo-2027";
+      const stored = JSON.stringify(sampleTrip);
+      page = await open({ saved: { trip2japan_state_v6: stored }, cloud: { account, user: account, docs: { [path]: doc(raw, Date.now()) } } });
+      await status(page, "error");
+      assert.match(await page.locator("#accountSyncText").textContent(), /打不開[\s\S]*暫停同步/);
+      const cloudCopy = () => page.evaluate((p) => window.fakeCloud.docs[p].stateJson, path);
+      const addItem = async (text) => {
+        await page.tab("checklist");
+        await page.click("#navAddBtn");
+        await page.fill("#checkTextInput", text);
+        await page.press("#checkTextInput", "Enter");
+        await page.click("#checkCancelBtn");
+        await page.waitForTimeout(1000); // 上傳會等 0.7 秒
+      };
+      await addItem("買網卡");
+      assert.equal((await page.state()).checklist.length, sampleTrip.checklist.length + 1);
+      assert.equal(await cloudCopy(), raw);
+
+      // 同步到一半，別的裝置傳來打不開的內容：一樣先停住
+      page = await open({ saved: { trip2japan_state_v6: stored }, cloud: { account, user: account } });
+      await status(page, "synced");
+      await page.evaluate(async ([p, json]) => {
+        const { setDoc } = await import("https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js");
+        await setDoc({ path: p }, { stateJson: json, title: "東京", updatedAt: Date.now() });
+      }, [path, raw]);
+      await status(page, "error");
+      await addItem("買網卡");
+      assert.equal(await cloudCopy(), raw);
+    }),
+
     check("旅途中：首頁顯示下一站，直接記帳會先填好", async (open) => {
       const page = await open({ now: "2027-05-14T09:00:00+08:00" });
       assert.match(await page.innerText("#nowCard"), /下一站/);
