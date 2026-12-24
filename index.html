@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>東京、八日間</title>
+  <title>旅程</title>
   <meta
     name="description"
-    content="專為東京八天七夜自由行設計的極簡質感旅程指南，整合每日行程時間軸、日圓即時換算、預算管理、旅途記帳分帳、行前清單與實用旅遊資訊，並可透過 Firebase 跨裝置同步。"
+    content="行程、記帳、清單與實用資訊放在一起的旅行 App，離線也能看，可用 Google 帳號在自己的裝置間同步。"
   />
   <meta name="theme-color" content="#f7f4ee" id="themeColorMeta" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="東京、八日間" />
+  <meta name="apple-mobile-web-app-title" content="旅程" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./assets/icon-180.png" />
   <!-- iPhone launch screens, one per screen size (otherwise the app opens on a white page) -->
@@ -55,7 +55,7 @@
     <div class="container navbar-inner">
       <a href="#overview" class="brand" title="長按自訂 Logo 圖案與文字">
         <span id="brandMark" class="brand-mark" aria-hidden="true"><svg class="brand-mark-svg is-dot" width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.6" fill="currentColor" /></svg></span>
-        <span lang="ja" id="brandText">東京、八日間</span>
+        <span lang="ja" id="brandText"></span>
         <span id="navTitle" class="nav-title"></span>
       </a>
 
@@ -125,10 +125,10 @@
       <div class="container">
         <div class="hero-header">
           <p class="hero-eyebrow" title="長按編輯日期或隱藏">
-            <span id="heroDateRange">2027 / 01 / 06 (三) — 01 / 13 (三)</span>
+            <span id="heroDateRange"></span>
           </p>
           <div class="hero-title-row">
-            <h1 class="hero-title" id="heroTitle" lang="ja" title="長按編輯主題與日期">東京<span class="hero-title-sub">八日間<span class="hero-punct">。</span></span></h1>
+            <h1 class="hero-title" id="heroTitle" lang="ja" title="長按編輯主題與日期"></h1>
             <div class="hero-landmark-group">
               <span id="heroCountdown" class="hero-countdown tabular" title="長按設定倒數日期" hidden></span>
               <!-- Original line drawing: Mt. Fuji on the horizon, Tokyo Tower in front (swappable via long-press) -->
@@ -153,14 +153,12 @@
           <!-- Now / next stop: filled by app.js, hidden after the trip -->
           <section id="nowCard" class="now-card" aria-label="現在與下一站" aria-live="polite" hidden></section>
 
-          <p class="hero-subtitle" id="heroSubtitle" hidden>
-            新宿 · 河口湖 · 淺草。黃敦健的首次東京冬日慢旅，帶著 Sony a7C II + Tamron 28-75mm，chill 漫步不排太滿。
-          </p>
+          <p class="hero-subtitle" id="heroSubtitle" hidden></p>
 
           <div class="hero-metrics">
             <button type="button" id="metricDaysItem" class="metric-item metric-item-btn" data-jump-tab="itinerary" aria-label="前往每日行程（長按編輯同行小字）" title="點擊前往每日行程，長按編輯下方小字">
               <span class="metric-label">旅程天數</span>
-              <span class="metric-value tabular"><span id="heroTripDays">8 天 7 夜</span><span class="metric-sub" id="heroTravelers">1/6–9 四人團 · 1/9晚–13 兩人行</span></span>
+              <span class="metric-value tabular"><span id="heroTripDays"></span><span class="metric-sub" id="heroTravelers"></span></span>
             </button>
             <button type="button" id="metricProgressItem" class="metric-item metric-item-btn" data-jump-tab="itinerary" aria-label="前往每日行程查看進度">
               <span class="metric-label">行程進度</span>
@@ -180,15 +178,15 @@
           <div class="mobile-quick-actions" aria-label="快捷入口">
             <button class="quick-action-btn" type="button" data-jump-tab="itinerary">
               <span class="quick-action-label">每日行程</span>
-              <span class="quick-action-sub" id="quickItinSub">1/6–1/13 路線</span>
+              <span class="quick-action-sub" id="quickItinSub"></span>
             </button>
             <button class="quick-action-btn" type="button" data-jump-tab="budget">
               <span class="quick-action-label">記帳・換算</span>
               <span class="quick-action-sub">分帳與免稅試算</span>
             </button>
             <button class="quick-action-btn" type="button" data-jump-tab="essentials">
-              <span class="quick-action-label">攝影・購物</span>
-              <span class="quick-action-sub">拍點・備案・日語</span>
+              <span class="quick-action-label">實用資訊</span>
+              <span class="quick-action-sub">緊急電話・日語卡</span>
             </button>
           </div>
         </div>
@@ -196,20 +194,19 @@
         <!-- Dynamic Overview Timeline (connected nodes) -->
         <div class="overview-days-card">
           <div class="logistics-top">
-            <span class="logistics-kicker"><span id="overviewDaysKicker">8 日行程</span><span class="overview-days-hint">長按可預覽</span></span>
+            <span class="logistics-kicker"><span id="overviewDaysKicker"></span><span class="overview-days-hint">長按可預覽</span></span>
             <button type="button" class="btn btn-ghost" data-jump-tab="itinerary">每日行程<svg class="chevron-end" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 5 16 12 9 19"></polyline></svg></button>
           </div>
           <ol id="overviewDaysList" class="overview-timeline" aria-label="行程時間軸"></ol>
         </div>
 
-        <figure id="heroMedia" class="hero-media" title="長按可更換或移除封面照片">
+        <figure id="heroMedia" hidden class="hero-media" title="長按可更換或移除封面照片">
           <img
             id="heroMediaImg"
-            src="assets/tokyo-hero.jpg"
             alt="旅程封面照片"
             loading="eager"
           />
-          <figcaption id="heroCaption" class="hero-caption">Tokyo Winter 2027 · Sony a7C II + Tamron 28-75mm</figcaption>
+          <figcaption id="heroCaption" class="hero-caption"></figcaption>
         </figure>
         <div id="heroMediaAddBar" class="hero-media-add-bar" hidden>
           <button id="heroMediaAddBtn" class="hero-media-add-btn" type="button">
@@ -495,7 +492,7 @@
         <div class="section-header">
           <div>
             <h2 class="section-title" title="長按編輯下方小字">行前待辦與行李清單</h2>
-            <p id="checklistDesc" class="section-desc" title="長按編輯小字">含 12/8 巴士訂票、12/28 搶澀谷 Sky、未查證住宿與冬季防寒攝影裝備，狀態自動儲存。</p>
+            <p id="checklistDesc" class="section-desc" title="長按編輯小字"></p>
           </div>
         </div>
 
@@ -567,6 +564,21 @@
       </div>
     </section>
   </main>
+
+  <!-- Nothing here yet: the first screen of a new user, or of a new phone -->
+  <section id="welcome" class="welcome" aria-labelledby="welcomeTitle" hidden>
+    <div class="welcome-inner">
+      <span class="welcome-mark" aria-hidden="true"></span>
+      <h1 id="welcomeTitle" class="welcome-title">旅程</h1>
+      <p class="welcome-text">行程、記帳和清單放在一起，<br />沒有網路也能看。</p>
+      <p id="welcomeStatus" class="welcome-status" role="status" hidden></p>
+      <div class="welcome-actions">
+        <button id="welcomeNewBtn" class="btn btn-primary" type="button">建立第一趟行程</button>
+        <button id="welcomeSignInBtn" class="btn btn-secondary" type="button" hidden>用 Google 登入，帶回我的行程</button>
+        <button id="welcomeImportBtn" class="welcome-link" type="button">用備份檔還原</button>
+      </div>
+    </div>
+  </section>
 
   <!-- Minimal Footer -->
   <input id="dayPhotoInput" type="file" accept="image/*" hidden />
@@ -1376,7 +1388,7 @@
             <div class="brand-preview-bar" aria-live="polite">
               <span class="brand-preview-pill">
                 <span id="brandPreviewMark" class="brand-mark" aria-hidden="true"></span>
-                <span id="brandPreviewText" lang="ja" class="brand-preview-text">東京、八日間</span>
+                <span id="brandPreviewText" lang="ja" class="brand-preview-text"></span>
               </span>
               <span class="brand-preview-caption">即時預覽</span>
             </div>
@@ -1693,7 +1705,7 @@
       </div>
       <form id="blankTripForm" autocomplete="off">
         <div class="modal-body">
-          <p class="sheet-lead">建立一份全新空白行程，原本的行程會自動保留，隨時可以從右上角雲朵的「我的行程」切換回來。</p>
+          <p id="blankTripLead" class="sheet-lead">建立一份全新空白行程，原本的行程會自動保留，隨時可以從右上角雲朵的「我的行程」切換回來。</p>
           <div class="form-group">
             <span class="form-label">直接選擇目的地與圖標</span>
             <div id="blankTripCityGrid" class="blank-city-grid" role="radiogroup" aria-label="選擇目的地城市與圖標"></div>
@@ -1737,13 +1749,13 @@
           <div id="logisticsTripFields">
             <div class="form-group">
               <label class="form-label" for="metaTripTitle">旅程名稱</label>
-              <input id="metaTripTitle" class="input-field" type="text" maxlength="20" placeholder="東京、八日間。" />
+              <input id="metaTripTitle" class="input-field" type="text" maxlength="20" placeholder="例如：大阪五日" />
             </div>
 
             <div class="form-row">
               <div class="form-group">
                 <label class="form-label" for="metaDateRange">出發日期區間</label>
-                <input id="metaDateRange" class="input-field" type="text" placeholder="2027 / 01 / 07 (四) — 01 / 13 (三)" />
+                <input id="metaDateRange" class="input-field" type="text" placeholder="例如：2027 / 05 / 01 (六) — 05 / 05 (三)" />
               </div>
               <div class="form-group">
                 <label class="form-label" for="metaTravelers">同行人數</label>
@@ -1762,7 +1774,7 @@
                 </div>
                 <div class="form-group">
                   <label class="form-label" for="metaOutFlightNo">航班號碼</label>
-                  <input id="metaOutFlightNo" class="input-field tabular" type="text" maxlength="8" autocapitalize="characters" placeholder="例如 JX804" />
+                  <input id="metaOutFlightNo" class="input-field tabular" type="text" maxlength="8" autocapitalize="characters" placeholder="例如 BR198" />
                 </div>
                 <div class="form-group flight-span-2">
                   <label class="form-label" for="metaOutAirline">航空公司</label>
@@ -1813,7 +1825,7 @@
                 </div>
                 <div class="form-group">
                   <label class="form-label" for="metaInFlightNo">航班號碼</label>
-                  <input id="metaInFlightNo" class="input-field tabular" type="text" maxlength="8" autocapitalize="characters" placeholder="例如 JX801" />
+                  <input id="metaInFlightNo" class="input-field tabular" type="text" maxlength="8" autocapitalize="characters" placeholder="例如 BR197" />
                 </div>
                 <div class="form-group flight-span-2">
                   <label class="form-label" for="metaInAirline">航空公司</label>
@@ -2004,9 +2016,6 @@
                   <span class="setting-note">回到這台裝置自動存下的最近 3 份</span>
                 </span>
               </button>
-              <button id="resetDataBtn" class="setting-row is-sub is-danger" type="button">
-                <span class="setting-name">重設為預設行程</span>
-              </button>
             </details>
           </div>
           <input id="importFileInput" type="file" accept="application/json" hidden />
@@ -2035,7 +2044,7 @@
 
         <div class="form-group">
           <label class="form-label" for="shareOwnerInput">分享者顯示名稱</label>
-          <input id="shareOwnerInput" class="input-field" type="text" maxlength="24" placeholder="例如：黃敦健" />
+          <input id="shareOwnerInput" class="input-field" type="text" maxlength="24" placeholder="例如：小明" />
         </div>
 
         <label class="share-toggle-row" for="shareIncludeBudgetToggle">

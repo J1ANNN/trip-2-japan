@@ -556,8 +556,8 @@ async function main() {
     }
     return {
       id: docSnap.id,
-      title: title || "東京、八日間",
-      brand: brand || title || "東京、八日間",
+      title: title || "我的旅程",
+      brand: brand || title || "我的旅程",
       brandIcon,
       landmark,
       hideLandmark,
@@ -672,10 +672,13 @@ async function main() {
     const localHash = fingerprint(localJson);
     const meta = readMeta(tripId);
     const syncedBefore = meta.uid === uid && Boolean(meta.hash);
+    // A device without any trip yet has nothing to upload and nothing to compare
+    const empty = tripApp.isPlaceholder();
 
     if (!snap.exists()) {
       // Never trust "missing" from the offline cache: the server may have it.
       if (snap.metadata.fromCache) return false;
+      if (empty) return true;
       writeRemote(localJson, docRef, null, tripId);
       if (tripId === DEFAULT_TRIP_ID) tripApp.toast("已將這台裝置的資料上傳到雲端");
       return true;
@@ -686,6 +689,11 @@ async function main() {
 
     const remoteJson = snap.get("stateJson") || "";
     const remoteHash = fingerprint(remoteJson);
+
+    if (empty) {
+      applyRemote(remoteJson);
+      return true;
+    }
 
     if (remoteHash === localHash) {
       writeMeta(uid, remoteHash, tripId);
@@ -761,7 +769,7 @@ async function main() {
         } else if (snap.metadata.fromCache) {
           setWaiting("connecting");
         } else {
-          writeMeta(uid, fingerprint(snap.get("stateJson") || ""), targetTripId);
+          if (snap.exists()) writeMeta(uid, fingerprint(snap.get("stateJson") || ""), targetTripId);
           setSettled("synced", { lastSyncedAt: Date.now(), message: "" });
         }
       },

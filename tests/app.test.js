@@ -2,6 +2,7 @@ const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const { start, stop, openApp, deploy } = require("./helpers");
+const sampleTrip = require("./sample-trip");
 
 before(start);
 after(stop);
@@ -85,26 +86,26 @@ test("主要流程", opts, async (group) => {
       await page.tab("itinerary");
       await page.locator("#dayStrip .day-pill").nth(5).click();
       await page.longPress("#dayBanner .day-banner-title");
-      assert.equal(await page.innerText("#dayMoveNextBtn"), "和 1/12 對調 →");
+      assert.equal(await page.innerText("#dayMoveNextBtn"), "和 5/18 對調 →");
       await page.click("#dayMoveNextBtn");
       const { days, meta } = await page.state();
       assert.deepEqual(days.map((d) => d.date), before.map((d) => d.date));
       assert.deepEqual(days.map((d) => d.id), before.map((d) => d.id));
       assert.equal(days[5].title, before[6].title);
       assert.deepEqual(days[6].stops, before[5].stops);
-      assert.match(await page.toast(), /已把 1\/11 和 1\/12 對調/);
+      assert.match(await page.toast(), /已把 5\/17 和 5\/18 對調/);
 
       // 再對調一次就回到原樣
       await page.click("#dayMovePrevBtn");
       assert.deepEqual((await page.state()).days, before);
 
-      // 住宿日期跟著「入住」那一站：1/8 的河口湖和 1/9 的淺草互換
+      // 住宿日期跟著「入住」那一站：5/14 和 5/15 互換
       await page.click('[data-close-modal="dayModal"] >> visible=true');
       await page.locator("#dayStrip .day-pill").nth(2).click();
       await page.longPress("#dayBanner .day-banner-title");
       await page.click("#dayMoveNextBtn");
       const hotels = (await page.state()).meta.hotels;
-      assert.match(hotels.find((h) => h.id === "h2").when, /^1\/9/);
+      assert.match(hotels.find((h) => h.id === "h2").when, /^5\/15/);
       assert.equal(hotels.find((h) => h.id === "h1").when, meta.hotels[0].when);
     }),
 
@@ -117,22 +118,22 @@ test("主要流程", opts, async (group) => {
       };
       await page.tab("itinerary");
       await page.locator("#dayStrip .day-pill").nth(2).click();
-      assert.deepEqual(await query("d3-1"), ["バスタ新宿", "河口湖", "2027-01-08", "08:00", "1"]);
+      assert.deepEqual(await query("s3-1"), ["バスタ新宿", "河口湖", "2027-05-14", "08:00", "1"]);
       await page.locator("#dayStrip .day-pill").nth(3).click();
-      assert.deepEqual(await query("d4-5"), ["秋葉原", "浅草(つくばエクスプレス)", "2027-01-09", "17:00", "1"]);
-      assert.equal(await page.locator('.stop-timetable[data-timetable="d4-0"]').count(), 0, "步行的站沒有班次可查");
+      assert.deepEqual(await query("s4-3"), ["秋葉原", "浅草(つくばエクスプレス)", "2027-05-15", "17:00", "1"]);
+      assert.equal(await page.locator('.stop-timetable[data-timetable="s4-1"]').count(), 0, "步行的站沒有班次可查");
       // 展開備註看得到官方時刻表連結
-      await page.click('.timeline-item[data-stop-id="d4-4"] .stop-notes-toggle');
-      assert.match(await page.locator('.timeline-item[data-stop-id="d4-4"] .stop-bullets a').innerText(), /bus\.fujikyu\.co\.jp/);
+      await page.click('.timeline-item[data-stop-id="s4-2"] .stop-notes-toggle');
+      assert.match(await page.locator('.timeline-item[data-stop-id="s4-2"] .stop-bullets a').innerText(), /bus\.example\.com/);
 
       // 寫成「A → B」就有，寫別的就沒有
-      await page.longPress('.timeline-item[data-stop-id="d4-4"] .stop-title');
+      await page.longPress('.timeline-item[data-stop-id="s4-2"] .stop-title');
       const save = async (text) => {
         await page.fill("#stopTransitInput", text);
         await page.click('#stopModal button[type="submit"]');
-        const link = page.locator('.stop-timetable[data-timetable="d4-4"]');
-        const found = (await link.count()) ? (await query("d4-4")).slice(0, 2).join(">") : "";
-        await page.longPress('.timeline-item[data-stop-id="d4-4"] .stop-title');
+        const link = page.locator('.stop-timetable[data-timetable="s4-2"]');
+        const found = (await link.count()) ? (await query("s4-2")).slice(0, 2).join(">") : "";
+        await page.longPress('.timeline-item[data-stop-id="s4-2"] .stop-title');
         return found;
       };
       assert.equal(await save("半藏門線澀谷→清澄白河"), "渋谷>清澄白河");
@@ -143,46 +144,95 @@ test("主要流程", opts, async (group) => {
       assert.equal(await save("從飯店搭計程車"), "");
     }),
 
-    check("舊資料升級：沒改過的交通換新寫法，改過的不動", async (open) => {
-      const first = await open();
-      const old = await first.state();
-      const stop = (id) => old.days.flatMap((d) => d.stops).find((s) => s.id === id);
-      delete old.meta.transitLinesAdded;
-      const oldBusNote = stop("d4-4").note.split("\n").slice(0, -1).join("\n");
-      Object.assign(stop("d4-4"), { transit: "河口湖 → 秋葉原直達巴士", note: oldBusNote });
-      Object.assign(stop("d8-2"), { transit: "都營淺草線直達成田 T2", note: "我自己寫的備註" });
-      stop("d3-1").transit = "我自己改的 Busta 新宿 → 河口湖";
-      Object.assign(old.essentials.find((c) => c.id === "ess-transit"), {
-        moves: undefined,
-        rows: [
-          { k: "1/6 進市區", v: "成田 T2 → N'EX 直達新宿（約 90 分）" },
-          { k: "1/8 去河口湖", v: "新宿高速巴士（約 2 小時）" },
-          { k: "1/9 回淺草", v: "河口湖直達秋葉原（¥2,200・2h15）→ 轉筑波快線 TX" },
-          { k: "1/13 去機場", v: "09:30 淺草搭都營淺草線直達成田 T2（約 60 分）" }
-        ]
+    check("v139 以前的手機：App 原本代為顯示的文字，寫進行程裡", async (open) => {
+      const old = JSON.parse(JSON.stringify(sampleTrip));
+      ["hideHeroPhoto", "checklistDesc", "transitLinesAdded"].forEach((key) => delete old.meta[key]);
+      old.days[0].stops[0].id = "d1-1"; // 只有當時內建的那趟行程有這種編號
+      const page = await open({ saved: { "trip2japan_trip_v1:tokyo-2027": JSON.stringify(old) } });
+      const { meta, days } = await page.state();
+      assert.ok(meta.heroPhoto && meta.heroCaption && meta.checklistDesc);
+      assert.deepEqual(days, old.days);
+      assert.equal(await page.isVisible("#heroMedia"), true);
+      // 別的行程不會多出這些文字
+      const other = await open();
+      assert.equal((await other.state()).meta.heroCaption, undefined);
+    }),
+
+    check("第一次打開：歡迎頁，建立第一趟行程", async (open) => {
+      const page = await open({ trip: null });
+      assert.equal(await page.isVisible("#welcome"), true);
+      const stored = () => page.evaluate(() => Object.keys(localStorage).filter((key) => /state_v6|trip_v1:|trips_index/.test(key)));
+      assert.deepEqual(await stored(), [], "還沒有行程就不存任何東西");
+      assert.deepEqual(await page.evaluate(() => Object.keys(window.STARTER_DATA)), ["essentials", "phrases"], "App 不內建行程");
+      await page.click("#welcomeNewBtn");
+      await page.fill("#blankTripTitle", "京都三日");
+      await page.fill("#blankTripStart", "2027-06-01");
+      await page.fill("#blankTripDays", "3");
+      await page.click('#blankTripForm button[type="submit"]');
+      await page.locator("#welcome").waitFor({ state: "hidden" });
+      const { meta, days } = await page.state();
+      assert.deepEqual([meta.title, meta.city, days.length, meta.placeholder], ["京都三日", "kyoto", 3, undefined]);
+      await page.reload();
+      await page.waitForFunction(() => window.TripApp);
+      assert.equal(await page.isVisible("#welcome"), false);
+      assert.equal((await page.state()).meta.title, "京都三日");
+    }),
+
+    check("新手機登入：帶回帳號裡的行程，不會把空白的傳上去", async (open) => {
+      const account = { uid: "u1", displayName: "旅人", email: "traveler@example.com", photoURL: "" };
+      const doc = (trip, updatedAt) => ({ stateJson: JSON.stringify(trip), title: trip.meta.title, updatedAt });
+      const synced = (page) => page.waitForFunction(() => document.getElementById("cloudBtn").dataset.status === "synced");
+      const cloud = (page) => page.evaluate(() => ({ docs: window.fakeCloud.docs, writes: window.fakeCloud.writes }));
+
+      // 第一趟行程（固定編號）
+      let page = await open({ trip: null, cloud: { account, docs: { "users/u1/trips/tokyo-2027": doc(sampleTrip, 1) } } });
+      await page.click("#welcomeSignInBtn");
+      await page.locator("#welcome").waitFor({ state: "hidden" });
+      await synced(page);
+      assert.equal((await page.state()).meta.title, "東京八日。");
+      assert.equal(JSON.parse((await cloud(page)).docs["users/u1/trips/tokyo-2027"].stateJson).days.length, 8);
+
+      // 帳號裡只有別的行程：打開最近的一趟
+      const trip = (title) => ({ ...sampleTrip, meta: { ...sampleTrip.meta, title } });
+      const docs = { "users/u1/trips/osaka-1": doc(trip("大阪"), 5), "users/u1/trips/kyoto-2": doc(trip("京都"), 9) };
+      page = await open({ trip: null, cloud: { account, user: account, docs } });
+      await page.locator("#welcome").waitFor({ state: "hidden" });
+      assert.equal((await page.state()).meta.title, "京都");
+      assert.equal("users/u1/trips/tokyo-2027" in (await cloud(page)).docs, false);
+
+      // 全新的帳號：什麼都不傳，建立之後才上傳
+      page = await open({ trip: null, cloud: { account, user: account } });
+      await synced(page);
+      assert.match(await page.innerText("#welcomeStatus"), /還沒有行程/);
+      assert.deepEqual((await cloud(page)).writes, []);
+      await page.click("#welcomeNewBtn");
+      await page.fill("#blankTripTitle", "福岡");
+      await page.fill("#blankTripStart", "2027-06-01");
+      await page.click('#blankTripForm button[type="submit"]');
+      await page.waitForFunction(() => window.fakeCloud.writes.length > 0);
+      const after = await cloud(page);
+      assert.deepEqual(Object.values(after.docs).map((d) => d.title), ["福岡"]);
+    }),
+
+    check("原本的手機更新後：自己的行程照樣同步到帳號", async (open) => {
+      const account = { uid: "u1", displayName: "旅人", email: "traveler@example.com", photoURL: "" };
+      const path = "users/u1/trips/tokyo-2027";
+      const older = { ...sampleTrip, days: sampleTrip.days.slice(0, 2) };
+      const page = await open({
+        saved: { trip2japan_state_v6: JSON.stringify(sampleTrip), trip2japan_local_edited_at_v1: String(Date.parse("2027-04-25T09:00:00+08:00")) },
+        cloud: { account, user: account, docs: { [path]: { stateJson: JSON.stringify(older), title: "舊的", updatedAt: Date.parse("2027-04-20T09:00:00+08:00") } } }
       });
-      const page = await open({ saved: { trip2japan_state_v6: JSON.stringify(old) } });
-      const state = await page.state();
-      const now = (id) => state.days.flatMap((d) => d.stops).find((s) => s.id === id);
-      assert.equal(now("d4-4").transit, "直達巴士 河口湖站 → 秋葉原");
-      assert.match(now("d4-4").note, /富士急秋葉原線時刻表：https/);
-      assert.equal(now("d8-2").transit, "都營淺草線直達 淺草 → 成田機場 T2");
-      assert.equal(now("d8-2").note, "我自己寫的備註");
-      assert.equal(now("d3-1").transit, "我自己改的 Busta 新宿 → 河口湖");
-      // 實用資訊的交通卡改成自動列出行程裡的班次
-      await page.tab("essentials");
-      assert.match(await page.innerText('[data-ess-id="ess-transit"]'), /1\/9 14:30[\s\S]*直達巴士 河口湖站 → 秋葉原/);
-      await page.longPress('[data-ess-id="ess-transit"] [data-ess-part="moves"]');
-      assert.equal(await page.inputValue("#stopTitleInput"), "抵達成田機場 T2（星宇 JX804）");
+      await page.waitForFunction((p) => JSON.parse(window.fakeCloud.docs[p].stateJson).days.length === 8, path);
+      assert.equal((await page.state()).days.length, 8);
     }),
 
     check("旅途中：首頁顯示下一站，直接記帳會先填好", async (open) => {
-      const page = await open({ now: "2027-01-08T09:00:00+08:00" });
+      const page = await open({ now: "2027-05-14T09:00:00+08:00" });
       assert.match(await page.innerText("#nowCard"), /下一站/);
       await page.click("[data-now-log]");
       const form = page.locator("#ledgerForm");
       assert.notEqual(await form.locator('[name="title"]').inputValue(), "");
-      assert.equal(await form.locator('[name="date"]').inputValue(), "2027-01-08");
+      assert.equal(await form.locator('[name="date"]').inputValue(), "2027-05-14");
       // 預估金額：按第一個數字就換掉
       await page.click('#ledgerSheet [data-key="7"]');
       await page.click('#ledgerSheet [data-key="00"]');
@@ -196,11 +246,11 @@ test("主要流程", opts, async (group) => {
       const page = await open();
       assert.equal(await page.isVisible("#nowCard"), false, "出發前首頁不顯示待辦");
       await page.tab("checklist");
-      assert.match(await page.innerText("#checklistGrid"), /澀谷 Sky[\s\S]*12\/27 \(日\) 23:00 · 7 天後/);
+      assert.match(await page.innerText("#checklistGrid"), /搶美術館的票[\s\S]*5\/2 \(日\) 23:00 · 7 天後/);
       const total = (await page.state()).checklist.length;
       await page.click("#navAddBtn");
       await page.fill("#checkTextInput", "買轉接頭");
-      await page.fill("#checkDueInput", "2026-12-22");
+      await page.fill("#checkDueInput", "2027-04-27");
       await page.press("#checkTextInput", "Enter");
       // 視窗留著，可以接著加；按「完成」離開
       assert.equal(await page.inputValue("#checkTextInput"), "");
@@ -208,7 +258,7 @@ test("主要流程", opts, async (group) => {
       await page.click("#checkCancelBtn");
       assert.equal((await page.state()).checklist.length, total + 1);
       const first = page.locator("#checklistGrid .check-row").first();
-      assert.match(await first.innerText(), /買轉接頭[\s\S]*12\/22 \(二\) · 2 天後/);
+      assert.match(await first.innerText(), /買轉接頭[\s\S]*4\/27 \(二\) · 2 天後/);
 
       await page.longPress("#checklistGrid .check-row");
       await page.fill("#checkTextInput", "買萬用轉接頭");
@@ -231,21 +281,21 @@ test("主要流程", opts, async (group) => {
       const page = await open();
       await page.tab("essentials");
       await page.longPress('[data-ess-id="ess-stay"] [data-ess-part="stays"]');
-      await page.fill("#metaHotelName0", "新宿格拉斯麗酒店");
+      await page.fill("#metaHotelName0", "車站前旅館");
       await page.click('#logisticsForm button[type="submit"]');
-      assert.match(await page.innerText('[data-ess-id="ess-stay"]'), /新宿格拉斯麗酒店/);
-      assert.match(await page.locator("#hotelsCard").textContent(), /新宿格拉斯麗酒店/);
+      assert.match(await page.innerText('[data-ess-id="ess-stay"]'), /車站前旅館/);
+      assert.match(await page.locator("#hotelsCard").textContent(), /車站前旅館/);
       const { days, meta } = await page.state();
       const titles = days.flatMap((d) => d.stops.map((s) => s.title));
-      assert.ok(titles.includes("入住 新宿格拉斯麗酒店"));
-      assert.ok(titles.includes("從新宿格拉斯麗酒店出發"));
+      assert.ok(titles.includes("入住 車站前旅館"));
+      assert.ok(titles.includes("從車站前旅館出發"));
 
       // 反過來，從行程改也會回到住宿清單
       await page.tab("itinerary");
       await page.longPress(`.timeline-item[data-stop-id="${meta.hotels[0].stopId}"] .stop-title`);
-      await page.fill("#stopTitleInput", "入住 新宿華盛頓酒店");
+      await page.fill("#stopTitleInput", "入住 公園旁旅館");
       await page.click('#stopModal button[type="submit"]');
-      assert.equal((await page.state()).meta.hotels[0].name, "新宿華盛頓酒店");
+      assert.equal((await page.state()).meta.hotels[0].name, "公園旁旅館");
     }),
 
     check("切換行程：新行程沒有東京的內容，切回來資料都在", async (open) => {
@@ -259,12 +309,12 @@ test("主要流程", opts, async (group) => {
       const fresh = await page.state();
       assert.equal(fresh.meta.city, "osaka");
       assert.equal(fresh.checklist.length, 0);
-      assert.doesNotMatch(JSON.stringify(fresh), /東京|新宿|淺草|河口湖|Tokyo/);
+      assert.doesNotMatch(JSON.stringify(fresh), /東京|新宿|淺草|河口湖|Tokyo|範例/);
       await page.tab("essentials");
       assert.doesNotMatch(await page.innerText("#essentials"), /東京|新宿|淺草|河口湖/);
 
       await page.click("#cloudBtn");
-      await page.locator("[data-trip-switch]").filter({ hasText: "八日間" }).click();
+      await page.locator("[data-trip-switch]").filter({ hasText: "東京八日" }).click();
       await page.waitForFunction((title) => window.TripApp.getState().meta.title === title, original.meta.title);
       const back = await page.state();
       assert.deepEqual(back.days, original.days);
@@ -275,8 +325,8 @@ test("主要流程", opts, async (group) => {
       const first = await open({ rate: 0.22 });
       const saved = await first.state();
       saved.ledger.entries = [
-        { id: "e1", date: "2026-12-20", title: "日圓帳", jpy: 1000, category: "餐飲", paidBy: "m1", method: "現金", split: ["m1"], rate: 0.22 },
-        { id: "e2", date: "2026-12-20", title: "台幣帳", jpy: 4545, currency: "TWD", twd: 1000, category: "其他", paidBy: "m1", method: "信用卡", split: ["m1"], rate: 0.22 }
+        { id: "e1", date: "2027-04-25", title: "日圓帳", jpy: 1000, category: "餐飲", paidBy: "m1", method: "現金", split: ["m1"], rate: 0.22 },
+        { id: "e2", date: "2027-04-25", title: "台幣帳", jpy: 4545, currency: "TWD", twd: 1000, category: "其他", paidBy: "m1", method: "信用卡", split: ["m1"], rate: 0.22 }
       ];
       const page = await open({ rate: 0.2, saved: { trip2japan_state_v6: JSON.stringify(saved) } });
       await page.waitForFunction(() => /0\.2[,}]/.test(localStorage.getItem("trip2japan_auto_rate_v1") || ""));
@@ -308,9 +358,9 @@ test("主要流程", opts, async (group) => {
       const text = ics.replace(/\r\n /g, "");
       assert.equal(text.match(/BEGIN:VEVENT/g).length, text.match(/END:VEVENT/g).length);
       assert.equal(new Set(text.match(/^UID:.*$/gm)).size, text.match(/^UID:.*$/gm).length);
-      // 去程 1/6 15:00 台灣時間；搶票 12/27 23:00 台灣時間
-      assert.match(text, /DTSTART:20270106T070000Z[\s\S]*?SUMMARY:JX804/);
-      assert.match(text, /DTSTART:20261227T150000Z[\s\S]*?澀谷 Sky[\s\S]*?TRIGGER:-PT30M/);
+      // 去程 5/12 08:50 台灣時間；搶票 5/2 23:00 台灣時間
+      assert.match(text, /DTSTART:20270512T005000Z[\s\S]*?SUMMARY:BR198/);
+      assert.match(text, /DTSTART:20270502T150000Z[\s\S]*?搶美術館的票[\s\S]*?TRIGGER:-PT30M/);
     }),
 
     check("設定：打開就看得到登入與登出", async (open) => {
@@ -328,7 +378,7 @@ test("主要流程", opts, async (group) => {
       // 上次捲到最下面，再打開也要從帳號開始
       await page.click("#cloudBtn");
       await page.click(".setting-more > summary");
-      await page.locator("#resetDataBtn").scrollIntoViewIfNeeded();
+      await page.locator("#exportJsonBtn").scrollIntoViewIfNeeded();
       await page.click('[data-close-modal="cloudModal"]');
       await page.click("#cloudBtn");
       await page.waitForTimeout(350);
@@ -338,7 +388,7 @@ test("主要流程", opts, async (group) => {
 
       const user = { uid: "u1", displayName: "旅人", email: "traveler@example.com", photoURL: "" };
       const set = (status, more = {}) => page.evaluate((info) => window.TripApp.setCloudStatus(info), { status, user, ...more });
-      await set("synced", { lastSyncedAt: Date.parse("2026-12-20T09:58:00+08:00") });
+      await set("synced", { lastSyncedAt: Date.parse("2027-04-25T09:58:00+08:00") });
       assert.match(await page.innerText(".account-card"), /旅人[\s\S]*traveler@example\.com[\s\S]*已同步[\s\S]*今天 09:58/);
       assert.equal(await page.isVisible("#cloudSignInBtn"), false);
       assert.equal(await page.isVisible("#cloudReconnectBtn"), false);
@@ -365,7 +415,7 @@ test("主要流程", opts, async (group) => {
       await page.reload();
       await page.waitForFunction(() => window.TripApp && document.body.dataset.view);
       assert.equal(await page.evaluate(() => document.body.dataset.view), "itinerary");
-      assert.match(await page.innerText("#dayStrip .day-pill.is-active"), /1\/10/);
+      assert.match(await page.innerText("#dayStrip .day-pill.is-active"), /5\/16/);
     }),
 
     check("刪除前用 App 自己的視窗問，可以取消", async (open) => {
@@ -426,8 +476,28 @@ test("主要流程", opts, async (group) => {
       deploy("");
     }),
 
+    check("分享連結：帶著整趟行程；舊格式會請對方重新分享", async (open) => {
+      const page = await open();
+      await page.click("#cloudBtn");
+      await page.locator("#cloudModal").getByText("分享行程").click();
+      await page.click("#sharePublishBtn");
+      await page.waitForFunction(() => document.getElementById("shareUrlInput").value.includes("#share="));
+      const hash = new URL(await page.inputValue("#shareUrlInput")).hash;
+      const friend = await open({ trip: null, hash });
+      await friend.locator("body.is-share-view").waitFor();
+      await friend.waitForFunction(() => window.TripApp.getState().days.length === 8);
+      assert.equal(await friend.isVisible("#welcome"), false);
+      const shared = await friend.state();
+      assert.deepEqual(shared.days, (await page.state()).days);
+      assert.deepEqual(shared.expenses, [], "預設不含記帳");
+
+      const v1 = Buffer.from(JSON.stringify({ v: 1, d: {} })).toString("base64url");
+      const late = await open({ trip: null, hash: `#share=j.${v1}` });
+      await late.locator("#shareBanner").getByText("舊格式").waitFor();
+    }),
+
     check("分享給別人看：不能修改", async (open) => {
-      const payload = Buffer.from(JSON.stringify({ v: 1, o: "", b: 1, at: Date.now(), d: {} })).toString("base64url");
+      const payload = Buffer.from(JSON.stringify({ v: 2, o: "", b: 1, at: Date.now(), s: sampleTrip })).toString("base64url");
       const page = await open({ hash: `#share=j.${payload}`, colorScheme: "dark" });
       await page.locator("body.is-share-view").waitFor();
       const before = JSON.stringify(await page.state());
