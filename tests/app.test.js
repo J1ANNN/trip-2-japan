@@ -720,6 +720,47 @@ test("主要流程", opts, async (group) => {
       assert.deepEqual([meta.title, meta.city, days.map((d) => d.date)], ["京都散步", "kyoto", ["4/1 (四)", "4/2 (五)"]]);
     }),
 
+    check("行程：步行沒有動畫，搭車才有", async (open) => {
+      const page = await open();
+      await page.tab("itinerary");
+      const lane = (stopId) => page.locator(`.timeline-item[data-stop-id="${stopId}"] .transit-lane`).count();
+      await page.click('#dayStrip [data-day-id="2"]');
+      await page.locator('.timeline-item[data-stop-id="s2-1"]').waitFor();
+      assert.deepEqual([await lane("s2-1"), await lane("s2-2")], [0, 1]);
+    }),
+
+    check("前一天／下一天的圖示：依關鍵字自動挑選", async (open) => {
+      // [圖示, 標題, 當天景點]
+      const cases = [
+        ["plane", "抵達大阪"],
+        ["castle", "大阪城・梅田"],
+        ["park", "環球影城"],
+        ["aquarium", "天保山海遊館"],
+        ["food", "大阪", ["黑門市場", "通天閣", "木津市場"]],
+        ["temple", "京都"],
+        ["onsen", "有馬溫泉"],
+        ["wave", "神戶港"],
+        ["city", "北海道・札幌"],
+        ["city", "香港"],
+        ["pin", "Day 11"],
+        ["shop", "Day 12", ["臨空城 Outlet"]],
+        ["plane", "Day 13"]
+      ];
+      const days = cases.map(([, title, stops = []], i) => ({
+        id: i + 1, date: "", shortTitle: title, title, area: "", summary: "", highlights: {}, photo: "",
+        stops: stops.map((name, n) => ({ ...sampleTrip.days[4].stops[0], id: `k${i}-${n}`, title: name }))
+      }));
+      const page = await open({ trip: { ...sampleTrip, meta: { ...sampleTrip.meta, city: "osaka", hotels: [] }, days } });
+      await page.tab("itinerary");
+      const icons = [];
+      for (let id = 1; id <= days.length; id += 1) {
+        // Each day's button is on the page of the day next to it
+        await page.click(`#dayStrip [data-day-id="${id === 1 ? 2 : id - 1}"]`);
+        icons.push(await page.locator(`#dayPager [data-day-id="${id}"] svg`).getAttribute("data-icon"));
+      }
+      assert.deepEqual(icons, cases.map(([icon]) => icon));
+    }),
+
     check("分享給別人看：不能修改", async (open) => {
       const payload = Buffer.from(JSON.stringify({ v: 2, o: "", b: 1, at: Date.now(), s: sampleTrip })).toString("base64url");
       const page = await open({ hash: `#share=j.${payload}`, colorScheme: "dark" });
