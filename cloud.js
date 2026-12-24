@@ -27,6 +27,8 @@ const PROBE_TIMEOUT_MS = 10000;
 // (VPNs, content blockers, some carrier/corporate networks): use long polling.
 const LONG_POLL_KEY = "trip2japan_force_long_polling_v1";
 
+const UNREADABLE_MESSAGE = "雲端的這份行程打不開，已先暫停同步，雲端的資料沒有更動。請更新 App 後再試。";
+
 const tripApp = window.TripApp;
 let status = { status: "loading", user: null, lastSyncedAt: null, message: "" };
 
@@ -207,6 +209,7 @@ async function main() {
   let unsubscribe = null;
   let tripListUnsub = null;
   let reconciled = false;
+  let remoteUnreadable = false; // the last cloud copy could not be opened by this version
   let pushTimer = null;
   let pendingState = null;
   let pendingTripId = null;
@@ -652,14 +655,11 @@ async function main() {
     setWaiting("syncing");
   }
 
+  // false: the cloud copy cannot be opened. Syncing this trip then stops (reconciled stays
+  // false), so an edit made here is not uploaded over it.
   function applyRemote(json) {
-    let parsed;
-    try {
-      parsed = JSON.parse(json);
-    } catch {
-      return false;
-    }
-    if (!tripApp.applyRemoteState(parsed)) return false;
+    remoteUnreadable = !tripApp.applyRemoteState(json);
+    if (remoteUnreadable) return false;
     // Migrations in the app may add fields; write the upgraded copy back once.
     const after = JSON.stringify(tripApp.getState());
     if (after !== json) push(tripApp.getState(), activeTripId);
@@ -690,10 +690,7 @@ async function main() {
     const remoteJson = snap.get("stateJson") || "";
     const remoteHash = fingerprint(remoteJson);
 
-    if (empty) {
-      applyRemote(remoteJson);
-      return true;
-    }
+    if (empty) return applyRemote(remoteJson);
 
     if (remoteHash === localHash) {
       writeMeta(uid, remoteHash, tripId);
@@ -702,8 +699,7 @@ async function main() {
 
     if (syncedBefore && meta.hash === localHash) {
       // Nothing changed here since the last sync: take the cloud copy.
-      applyRemote(remoteJson);
-      return true;
+      return applyRemote(remoteJson);
     }
 
     if (syncedBefore && meta.hash === remoteHash) {
@@ -727,7 +723,7 @@ async function main() {
       tripApp.toast("已用這台裝置較新的資料更新雲端（舊資料可用「還原備份」找回）");
     } else {
       backupState(localJson, "replaced-by-cloud");
-      applyRemote(remoteJson);
+      if (!applyRemote(remoteJson)) return false;
       tripApp.toast("已載入雲端較新的資料（這台原本的資料可用「還原備份」找回）");
     }
     return true;
@@ -750,18 +746,20 @@ async function main() {
       (snap) => {
         if (uid !== currentUid || targetRef !== docRef) return;
 
+        remoteUnreadable = false;
         if (!reconciled) {
           reconciled = reconcile(snap, uid, targetTripId);
-          if (!reconciled) {
-            setWaiting("connecting");
-            return;
-          }
         } else if (snap.exists() && !snap.metadata.hasPendingWrites && !pushTimer) {
           // A change from another device (or our own write coming back).
           const remoteJson = snap.get("stateJson") || "";
           if (remoteJson && remoteJson !== JSON.stringify(tripApp.getState())) {
-            applyRemote(remoteJson);
+            reconciled = applyRemote(remoteJson);
           }
+        }
+        if (!reconciled) {
+          if (remoteUnreadable) setSettled("error", { message: UNREADABLE_MESSAGE });
+          else setWaiting("connecting");
+          return;
         }
 
         if (snap.metadata.hasPendingWrites || pushTimer) {

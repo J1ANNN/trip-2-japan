@@ -51,6 +51,15 @@
     }
     window.dispatchEvent(new Event("trip-backup-saved"));
   }
+
+  // A save this version cannot open is kept as it is, before anything else takes its place.
+  let unreadableFound = false; // one was just kept, and the user has not been told yet
+  function keepUnreadable(raw) {
+    if (!raw || readBackups().some((b) => b.reason === "unreadable" && b.stateJson === raw)) return;
+    pushBackup(raw, "unreadable");
+    unreadableFound = true;
+  }
+
   // A companion who opened a cloud share link keeps following it (also from the home screen).
   const FOLLOW_KEY = "trip2japan_follow_v1";
   // A companion's own ticks on a followed trip, one entry per share link.
@@ -59,7 +68,7 @@
   const SHARE_REPUBLISH_DELAY_MS = 4000;
   const EDITED_AT_KEY = "trip2japan_local_edited_at_v1";
 
-  const APP_VERSION = "v145"; // the same as CACHE_NAME in sw.js
+  const APP_VERSION = "v148"; // the same as CACHE_NAME in sw.js
   const DEFAULT_BUDGET_CAP = 150000; // yen
   const WEEKDAY_ZH = ["日", "一", "二", "三", "四", "五", "六"];
   const DEFAULT_RATE = 0.209; // NT$ per yen, until a real rate has been fetched
@@ -88,7 +97,7 @@
   let itinFiltersOpen = false;
   let itinMapOpen = false; // phones / tablets only: the map stays tucked away until asked for
   let itinToolsOpen = false; // banner tools (photo / transit / search / map) fold away to the right
-  let itinBannerExpanded = false; // phones: day tips hidden until 「備忘」
+  let itinBannerExpanded = false; // phones: day tips hidden until the chevron is tapped
   const openStops = new Set(); // a stop shows only its time, name and cost until tapped
   let autoOpenedStopId = null; // the 下一站 opens by itself, once
   let activeChecklistTab = "全部";
@@ -403,17 +412,27 @@
     return `trip-${safeCity}-${Date.now().toString(36)}${rand}`;
   }
 
-  function readTripState(id) {
+  function readStored(key) {
     try {
-      const raw = localStorage.getItem(`${TRIP_STATE_PREFIX}${id}`);
-      if (raw) {
-        const normalized = normalizeState(JSON.parse(raw));
-        if (normalized) return normalized;
-      }
-    } catch (err) {
-      console.warn("Unable to read saved trip:", id, err);
+      return localStorage.getItem(key);
+    } catch {
+      return null;
     }
-    return null;
+  }
+
+  // null: not a trip, or not one this version can open
+  function parseTrip(json) {
+    try {
+      return normalizeState(JSON.parse(json));
+    } catch (err) {
+      console.warn("Unable to read saved trip:", err);
+      return null;
+    }
+  }
+
+  function readTripState(id) {
+    const raw = readStored(`${TRIP_STATE_PREFIX}${id}`);
+    return raw ? parseTrip(raw) : null;
   }
 
   function upsertTripSummary(summary) {
@@ -510,6 +529,7 @@
     }
 
     let nextState = readTripState(targetId);
+    const unreadable = nextState ? null : readStored(`${TRIP_STATE_PREFIX}${targetId}`);
     if (!nextState && window.TripCloud && typeof window.TripCloud.loadTripDoc === "function") {
       showToast("正在從雲端載入行程…");
       try {
@@ -522,9 +542,11 @@
       }
     }
     if (!nextState) {
-      showToast("找不到這份行程資料，請確認網路連線後再試");
+      if (unreadable) showToast("這份行程打不開，資料還留在這台裝置，請更新 App 後再試", 3600);
+      else showToast("找不到這份行程資料，請確認網路連線後再試");
       return;
     }
+    keepUnreadable(unreadable); // the cloud copy takes its place
 
     writeActiveTripId(targetId);
     state = nextState;
@@ -543,6 +565,7 @@
     navigateTo(options.view || "overview", { force: true, freshScroll: true });
     const label = String((state.meta && state.meta.title) || DEFAULT_BRAND).replace(/[。.]$/, "");
     showToast(`已切換至「${label}」`);
+    tellUnreadable();
   }
 
   // fill: puts what an import brought into the new trip before it is saved
@@ -802,19 +825,25 @@
     showToast(`已刪除「${name}」`);
   }
 
+  // Runs before most of this file: a const it needs must be declared above `let state`.
   function loadState() {
-    try {
-      const fromLibrary = readTripState(activeTripId);
-      if (fromLibrary) return fromLibrary;
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const normalized = normalizeState(JSON.parse(saved));
-        if (normalized) return normalized;
-      }
-    } catch (err) {
-      console.warn("Unable to read saved trip state:", err);
+    for (const key of [`${TRIP_STATE_PREFIX}${activeTripId}`, STORAGE_KEY]) {
+      const raw = readStored(key);
+      const trip = raw ? parseTrip(raw) : null;
+      if (trip) return trip;
+      keepUnreadable(raw);
     }
     return placeholderTrip();
+  }
+
+  // Said once per save that could not be opened, and not on top of someone else's shared trip
+  async function tellUnreadable() {
+    if (!unreadableFound || shareView.active) return;
+    unreadableFound = false;
+    const text = "原始資料已經另存成備份，之後可以到「雲朵 → 備份與還原 → 還原備份」找回。";
+    if (await askConfirm("這台裝置存的行程打不開", { text, ok: "看備份" })) {
+      document.getElementById("restoreBackupBtn").click();
+    }
   }
 
   // Persists locally, then hands the state to the optional Firebase layer
@@ -2354,7 +2383,7 @@
               ? `<div class="day-banner-subrow">
                   ${
                     hasMore
-                      ? `<button type="button" class="day-more-btn" data-action="toggle-banner-more" aria-expanded="${itinBannerExpanded}" aria-controls="dayMore">備忘<span class="day-more-chevron" aria-hidden="true"></span></button>`
+                      ? `<button type="button" class="day-more-btn" data-action="toggle-banner-more" aria-expanded="${itinBannerExpanded}" aria-controls="dayMore" aria-label="備忘"><span class="day-more-chevron" aria-hidden="true"></span></button>`
                       : ""
                   }
                   ${costHtml}
@@ -2537,39 +2566,113 @@
     section.style.setProperty("--itin-map-h", `${mapPinned ? mapCard.offsetHeight : 0}px`);
   }
 
-  // Minimal line icons for the previous / next day buttons, picked from the
-  // day's places (a day can also set `icon` to one of these keys).
+  // Line icons for the previous / next day buttons. They are kinds of days rather than
+  // places, so any destination can use them; getDayIconKey picks one from the day's words
+  // (a day can also set `icon` to one of these keys).
   const DAY_ICONS = {
-    plane: '<path d="M3 13.2 21 6.5l-5.2 12.3-3.4-4.7L3 13.2z"></path><path d="M12.4 14.1 21 6.5"></path>',
+    plane:
+      '<path d="M3 13.2 21 6.5l-5.2 12.3-3.4-4.7L3 13.2z"></path><path d="M12.4 14.1 21 6.5"></path>',
+    train:
+      '<rect x="6" y="3" width="12" height="14" rx="3"></rect><path d="M6 11h12M12 3v8"></path><path d="M9 14h.01M15 14h.01"></path><path d="M9 17l-2 4M15 17l2 4M8 19.2h8"></path>',
+    sun:
+      '<path d="M3 18h18"></path><path d="M7 18a5 5 0 0 1 10 0"></path><path d="M12 6v3M5.6 9.6l1.8 1.8M18.4 9.6l-1.8 1.8"></path>',
     torii:
       '<path d="M3 6.2c3.2 1 14.8 1 18 0"></path><path d="M5 10h14"></path><path d="M7 7v13M17 7v13"></path><path d="M12 7.3V10"></path>',
+    temple:
+      '<path d="M12 2.5V5"></path><path d="M6 9.2C8.6 8.6 10.7 7.3 12 5c1.3 2.3 3.4 3.6 6 4.2z"></path><path d="M8.5 9.2V13M15.5 9.2V13"></path><path d="M3.8 16.6c2.4-.6 4-1.8 5-3.6h6.4c1 1.8 2.6 3 5 3.6z"></path><path d="M6.5 16.6V21M17.5 16.6V21M10 21v-2.2h4V21M4 21h16"></path>',
     castle:
       '<path d="M4 20l2-4h12l2 4H4z"></path><path d="M6.5 16v-3.5L5 11.5h14l-1.5 1V16"></path><path d="M8.5 11.5V8.5L7.5 7.5h9l-1 1v3"></path><path d="M9.5 7.5 12 4.5l2.5 3"></path>',
-    fuji: '<path d="M2 19 9.6 8h4.8L22 19z"></path><path d="M7.4 11.2 9.6 12.6 12 11l2.4 1.6 2.2-1.4"></path>',
-    sun: '<path d="M3 18h18"></path><path d="M7 18a5 5 0 0 1 10 0"></path><path d="M12 6v3M5.6 9.6l1.8 1.8M18.4 9.6l-1.8 1.8"></path>',
     lantern:
       '<path d="M9.5 3h5M9.5 21h5"></path><path d="M12 3v1.6M12 19.4V21"></path><ellipse cx="12" cy="12" rx="5.6" ry="7.4"></ellipse><path d="M6.7 9.4h10.6M6.7 14.6h10.6"></path>',
-    wave: '<path d="M5 14.5c1.6-3.3 3.9-5 7-5s5.4 1.7 7 5"></path><path d="M12 9.5V4.8"></path><path d="M10.7 4.8h2.6"></path><path d="M2 18.5c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"></path>',
-    city: '<path d="M3 21h18"></path><path d="M5 21V10.5l4-2V21"></path><path d="M9 21V4h6v17"></path><path d="M15 21V9l4 2v10"></path><path d="M11.5 8h1M11.5 12h1M11.5 16h1"></path>',
-    pin: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"></path><circle cx="12" cy="10" r="2.3"></circle>'
+    fuji:
+      '<path d="M2 19 9.6 8h4.8L22 19z"></path><path d="M7.4 11.2 9.6 12.6 12 11l2.4 1.6 2.2-1.4"></path>',
+    wave:
+      '<path d="M5 14.5c1.6-3.3 3.9-5 7-5s5.4 1.7 7 5"></path><path d="M12 9.5V4.8"></path><path d="M10.7 4.8h2.6"></path><path d="M2 18.5c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"></path>',
+    flower:
+      '<circle cx="12" cy="6.8" r="3"></circle><circle cx="16.95" cy="10.4" r="3"></circle><circle cx="15.05" cy="16.2" r="3"></circle><circle cx="8.95" cy="16.2" r="3"></circle><circle cx="7.05" cy="10.4" r="3"></circle><path d="M12 12h.01"></path>',
+    snow:
+      '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"></path><path d="M9.8 4.8 12 7l2.2-2.2M9.8 19.2 12 17l2.2 2.2M17.1 6.5l-.8 3 3 .8M6.9 17.5l.8-3-3-.8M6.9 6.5l.8 3-3 .8M17.1 17.5l-.8-3 3-.8"></path>',
+    onsen:
+      '<path d="M6 12.8c-1.9.9-3 2.1-3 3.5 0 2.6 4 4.2 9 4.2s9-1.6 9-4.2c0-1.4-1.1-2.6-3-3.5"></path><path d="M8 15c-1.5-1.8 1.4-3.2 0-5s1-2.9.2-4.4M12 15.6c-1.5-2 1.4-3.8 0-5.8s1-3.6.2-5.6M16 15c-1.5-1.8 1.4-3.2 0-5s1-2.9.2-4.4"></path>',
+    park:
+      '<circle cx="12" cy="10" r="7"></circle><circle cx="12" cy="10" r="1.4"></circle><path d="M12 3v5.6M12 11.4V17M5 10h5.6M13.4 10H19"></path><path d="M11 11 7.5 21M13 11l3.5 10M5.5 21h13"></path>',
+    aquarium:
+      '<path d="M2.5 12c2.2-3.5 4.9-5.2 8-5.2s5.6 1.7 7 5.2c-1.4 3.5-3.9 5.2-7 5.2s-5.8-1.7-8-5.2z"></path><path d="M17.5 12l4-3.8v7.6z"></path><path d="M6.8 11h.01M10.4 9.6c.9 1.6.9 3.2 0 4.8"></path>',
+    museum:
+      '<path d="M3 9.5 12 4l9 5.5z"></path><path d="M5.5 9.5V17M10 9.5V17M14 9.5V17M18.5 9.5V17"></path><path d="M4 17h16M3 20.5h18"></path>',
+    tower:
+      '<path d="M12 2v3"></path><path d="M10.6 5h2.8l.6 5h-4z"></path><path d="M8.6 10h6.8"></path><path d="M10 10c-.5 4.5-1.9 8-4.4 11M14 10c.5 4.5 1.9 8 4.4 11"></path><path d="M8.7 15.2h6.6M9.6 21a2.4 2.4 0 0 1 4.8 0"></path>',
+    food:
+      '<path d="M3 11.5h18c0 3.7-2.2 6.8-5.5 8.2h-7C5.2 18.3 3 15.2 3 11.5z"></path><path d="M10 11.5 18 3M13.8 11.5 20.5 5"></path>',
+    shop:
+      '<path d="M5.5 8.5h13l1 12h-15z"></path><path d="M9 11.5V7a3 3 0 0 1 6 0v4.5"></path>',
+    city:
+      '<path d="M3 21h18"></path><path d="M5 21V10.5l4-2V21"></path><path d="M9 21V4h6v17"></path><path d="M15 21V9l4 2v10"></path><path d="M11.5 8h1M11.5 12h1M11.5 16h1"></path>',
+    pin:
+      '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"></path><circle cx="12" cy="10" r="2.3"></circle>'
   };
 
-  const DAY_ICON_RULES = [
-    ["plane", /回台|返台|返國|回程|抵達|機場|成田|羽田|關西|KIX|伊丹|新千歲|那霸機場|中部國際|福岡機場|仙台機場|熊本機場|小松/],
-    ["sun", /日出|日落|夕陽|朝陽/],
-    ["castle", /大阪城|熊本城|名古屋城|首里城|二條城|二条城|金澤城|金沢城|姫路城|姬路城|松本城|青葉城|天守閣|守禮門/],
-    ["torii", /神宮|神社|鳥居|稻荷|伏見|太宰府|嚴島|熱田|白鳥居|二見浦/],
-    ["fuji", /富士|河口湖|忍野|箱根|阿蘇|嵐山|藏王|蔵王|富良野|美瑛|洞爺|立山/],
-    ["lantern", /淺草|浅草|寺|上野|雷門|清水|金閣|銀閣|祇園|產寧坂|産寧坂|二年坂|道頓堀|屋台|通天閣|大須|茶屋街|兼六園/],
-    ["wave", /江之島|江ノ島|鎌倉|湘南|海|沖繩|沖縄|那霸|那覇|美國村|古宇利|美麗海|小樽|松島|博多灣|糸島|台場/],
-    ["city", /澀谷|渋谷|新宿|銀座|築地|池袋|秋葉原|東京|大阪|梅田|難波|心齋橋|心斎橋|京都|博多|天神|札幌|薄野|大通|名古屋|榮|仙台|金澤|金沢|熊本|國際通/]
+  // What the day is about. The first rule that matches wins, so the more telling ones come first.
+  const DAY_THEME_RULES = [
+    ["plane", /回台|返台|返國|回國|回程|回家|機場|空港|搭機|飛機|航班|成田(?!山)|羽田|關空|新千歲|KIX|NRT|HND/i],
+    ["sun", /日出|日落|夕陽|朝陽|夕日/],
+    ["park", /環球影城|迪士尼|樂園|富士急|豪斯登堡|吉卜力公園|哈利波特|摩天輪|USJ|Disney|Universal Studios/i],
+    ["aquarium", /水族館|海遊館|海生館|美麗海|美ら海|Aquarium/i],
+    ["museum", /博物館|美術館|藝術|科學館|紀念館|資料館|展覽|teamLab|Museum/i],
+    ["onsen", /溫泉|温泉|泡湯|錢湯|湯布院|由布院|有馬|草津|別府|城崎|登別|Onsen/i],
+    ["snow", /滑雪|賞雪|玩雪|雪祭|雪場|雪地|樹冰|藏王|蔵王|二世古|合掌村|白川鄉|白川郷|Ski/i],
+    ["castle", /大阪城|熊本城|名古屋城|首里城|二條城|二条城|金澤城|金沢城|姫路城|姬路城|松本城|青葉城|城堡|城跡|天守閣|守禮門|Castle/i],
+    ["lantern", /淺草|浅草|雷門/],
+    ["torii", /神宮|神社|大社|天滿宮|八幡宮|鳥居|稻荷|伏見|太宰府|嚴島|宮島|熱田|二見浦|Shrine/i],
+    ["temple", /寺|清水|金閣|銀閣|五重塔|大佛|高野山|成田山|Temple/i],
+    ["fuji", /富士|河口湖|忍野|箱根|阿蘇|嵐山|洞爺|立山|上高地|輕井澤|櫻島|湖|登山|健行|爬山|纜車|高原|峽谷|溪谷|瀑布|火山/],
+    ["tower", /晴空塔|東京鐵塔|東京塔|通天閣|電視塔|港塔|展望台|瞭望台|夜景|藍天大廈|空中庭園|Skytree|Tower/i],
+    ["lantern", /上野|祇園|產寧坂|産寧坂|二年坂|三年坂|道頓堀|新世界|大須|屋台|茶屋街|老街|古街|祭典|夏祭|花火|煙火/],
+    ["flower", /櫻花|賞櫻|夜櫻|桜|梅花|紅葉|楓|銀杏|薰衣草|花海|花田|花園|公園|庭園|植物園|兼六園|富良野|美瑛/],
+    ["wave", /海(?!鮮|關|外|報|道)|江之島|江ノ島|鎌倉|湘南|沖繩|沖縄|那霸|那覇|美國村|古宇利|小樽|松島|博多灣|糸島|台場|沙灘|浮潛|潛水|遊船|渡輪|運河|港(?!式|區)|Beach/i],
+    ["shop", /購物|逛街|血拼|暢貨|百貨|商店街|藥妝|伴手禮|採買|Outlet|Shopping/i],
+    ["food", /美食|拉麵|市場|壽司|燒肉|居酒屋|咖啡|甜點|夜市|小吃|料理|餐廳|吃到飽|海鮮|Food/i],
+    ["train", /新幹線|移動日|拉車|搭車|電車|鐵道|自駕|包車/],
+    ["city", /澀谷|渋谷|新宿|銀座|築地|池袋|秋葉原|原宿|表參道|六本木|梅田|難波|心齋橋|心斎橋|天神|中洲|薄野|狸小路|大通|河原町|三宮|國際通/]
   ];
 
+  // Only says which city it is, so the day's own stops get a say before these do
+  const DAY_PLACE_RULES = [
+    ["temple", /京都|奈良|日光/],
+    ["city", /東京|大阪|神戶|神戸|橫濱|横浜|名古屋|札幌|仙台|博多|福岡|金澤|金沢|熊本|廣島|広島|首爾|釜山|台北|香港|上海|曼谷|新加坡|市區|市中心|City/i]
+  ];
+
+  const matchDayIcon = (rules, text) => (rules.find(([, re]) => re.test(text)) || [""])[0];
+  // 香港 and 上海 are cities, not a harbour and a sea
+  const matchDayTheme = (text) => matchDayIcon(DAY_THEME_RULES, String(text || "").replace(/香港|上海/g, " "));
+
+  // The key that comes up most often; the earliest one when tied
+  function mostCommon(keys) {
+    const counts = new Map();
+    keys.filter(Boolean).forEach((key) => counts.set(key, (counts.get(key) || 0) + 1));
+    return [...counts].reduce((best, item) => (item[1] > best[1] ? item : best), ["", 0])[0];
+  }
+
+  // The day's title first, then its stops, then the city it is in
   function getDayIconKey(day) {
     if (day.icon && DAY_ICONS[day.icon]) return day.icon;
-    const text = `${day.shortTitle || ""} ${day.title || ""} ${day.area || ""}`;
-    const rule = DAY_ICON_RULES.find(([, re]) => re.test(text));
-    return rule ? rule[0] : "pin";
+    const idx = state.days.indexOf(day);
+    const isFirst = idx === 0;
+    const isTripEnd = state.days.length > 1 && (isFirst || idx === state.days.length - 1);
+    const title = `${day.shortTitle || ""} ${day.title || ""}`;
+    const stops = day.stops || [];
+    const visits = stops.filter((s) => s.category !== "transit" && s.category !== "stay");
+    const flies = () => stops.some((s) => s.category === "transit" && matchDayTheme(`${s.title} ${s.transit || ""}`) === "plane");
+    return (
+      (isFirst && /抵達|出發/.test(title) && "plane") ||
+      matchDayTheme(title) ||
+      matchDayTheme(day.area) ||
+      (isTripEnd && (!stops.length || flies()) && "plane") ||
+      mostCommon(visits.map((s) => matchDayTheme(s.title))) ||
+      matchDayIcon(DAY_PLACE_RULES, `${title} ${day.area || ""}`) ||
+      mostCommon(visits.map((s) => (s.category === "food" || s.category === "shop" ? s.category : ""))) ||
+      "pin"
+    );
   }
 
   function renderDayPager() {
@@ -2580,6 +2683,7 @@
     const next = idx >= 0 && idx < state.days.length - 1 ? state.days[idx + 1] : null;
     const btn = (day, dir) => {
       if (!day) return `<span class="day-pager-spacer"></span>`;
+      const icon = getDayIconKey(day);
       const name = `DAY ${day.id} · ${day.shortTitle}`;
       const label = dir === "prev" ? `← DAY ${day.id}` : `DAY ${day.id} →`;
       return `
@@ -2592,7 +2696,7 @@
           title="${escapeHtml(name)}"
         >
           <span class="day-hop-orb" aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${DAY_ICONS[getDayIconKey(day)]}</svg>
+            <svg data-icon="${icon}" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${DAY_ICONS[icon]}</svg>
           </span>
           <span class="day-hop-label tabular" aria-hidden="true">${label}</span>
         </button>
@@ -2842,27 +2946,19 @@
       '<svg viewBox="0 0 54 22" width="54" height="22"><path d="M3 12.5c0-1.6 1.3-2.5 3-2.5h33l9 2c2.2.5 2.2 2.5 0 3l-9 1H6c-1.7 0-3-1.6-3-3.5z" class="v-body"/><path d="M19 10.5 27 3h4l-4 7.5M21 16l5 5h3.5l-2.5-5M4.5 10 2 5h3l5 5" class="v-body"/><path d="M12 13h22" class="v-windows"/></svg>'
   };
 
-  function footprintsHtml() {
-    return Array.from(
-      { length: 9 },
-      (_, i) => `<span class="foot${i % 2 ? " is-right" : ""}" style="--i:${i}"></span>`
-    ).join("");
-  }
-
   // vehicles: one or more in travel order (the day preview chains them).
   // lines: the rail line for each vehicle (same order), so trains wear real colours.
+  // Walking has no vehicle, so it draws nothing.
   function transitLaneHtml(vehicles, key, extraClass = "", lines = []) {
     const raw = Array.isArray(vehicles) ? vehicles : [vehicles];
     const lineList = Array.isArray(lines) ? lines : [lines];
-    const list = raw.map((v, i) => ({ v, line: lineList[i] || null })).filter((x) => x.v);
+    const list = raw.map((v, i) => ({ v, line: lineList[i] || null })).filter((x) => VEHICLE_SVGS[x.v]);
     if (!list.length) return "";
     const inner = list
       .map(({ v, line }, i) =>
-        v === "walk"
-          ? `<span class="transit-feet" style="--seq:${i}">${footprintsHtml()}</span>`
-          : line
-            ? `<span class="transit-vehicle" data-v="${v}"${lineStyleAttrs(line)}--seq:${i}">${VEHICLE_SVGS[v]}</span>`
-            : `<span class="transit-vehicle" data-v="${v}" style="--seq:${i}">${VEHICLE_SVGS[v]}</span>`
+        line
+          ? `<span class="transit-vehicle" data-v="${v}"${lineStyleAttrs(line)}--seq:${i}">${VEHICLE_SVGS[v]}</span>`
+          : `<span class="transit-vehicle" data-v="${v}" style="--seq:${i}">${VEHICLE_SVGS[v]}</span>`
       )
       .join("");
     const label = list.map(({ v, line }) => (line ? line.name : VEHICLE_LABELS[v])).join(" → ");
@@ -2879,8 +2975,7 @@
     lane.style.setProperty("--travel", `${lane.clientWidth + 96}px`);
     // How long the dashed track stays visible: the whole run, then it fades away again
     const count = Number(lane.dataset.count) || 1;
-    const walkOnly = !lane.querySelector(".transit-vehicle");
-    lane.style.setProperty("--track-dur", `${((count - 1) * 2.4 + (walkOnly ? 4.8 : 4.2)).toFixed(2)}s`);
+    lane.style.setProperty("--track-dur", `${((count - 1) * 2.4 + 4.2).toFixed(2)}s`);
     lane.classList.add("is-playing");
   }
 
@@ -2965,7 +3060,7 @@
             transitVehicle(stop.transit) || (stop.transit && stop.category === "transit" ? transitVehicle(stop.title) : null);
           const rails = vehicle === "train" || vehicle === "express" ? railLinesIn(stop.transit) : [];
           const transitHtml = stop.transit
-            ? `<p class="stop-transit"${vehicle ? ` data-action="play-transit" role="button" tabindex="0"` : ""}>${
+            ? `<p class="stop-transit"${VEHICLE_SVGS[vehicle] ? ` data-action="play-transit" role="button" tabindex="0"` : ""}>${
                 rails.length ? `<span class="line-badges">${rails.map(lineBadgeHtml).join("")}</span>` : TRANSIT_ARROW_SVG
               }<span>${escapeHtml(transitTextAfterBadge(stop.transit, rails[0]))}</span></p>`
             : "";
@@ -7727,6 +7822,7 @@
     const { status = "local", user, message = "" } = cloudInfo;
     const failed = status === "stalled" || status === "error";
     const note = !user ? "" : failed ? message : status === "synced" ? "這個帳號裡還沒有行程。" : "正在帶回你的行程…";
+    document.getElementById("welcomeRestoreBtn").hidden = !readBackups().length;
     const noteEl = document.getElementById("welcomeStatus");
     noteEl.textContent = note;
     noteEl.hidden = !note;
@@ -8741,6 +8837,7 @@
       window.TripCloud.resumePersonalSync();
     }
     showToast("已回到你的行程");
+    tellUnreadable();
   }
 
   // ---------- Rendering: Checklist ----------
@@ -12375,6 +12472,8 @@
 
     document.getElementById("welcomeImportBtn").addEventListener("click", () => document.getElementById("importFileInput").click());
 
+    document.getElementById("welcomeRestoreBtn").addEventListener("click", () => document.getElementById("restoreBackupBtn").click());
+
     document.getElementById("importJsonBtn").addEventListener("click", () => {
       if (shareView.active) return;
       document.getElementById("importFileInput").click();
@@ -12426,7 +12525,8 @@
       "before-delete-trip": "刪除行程前",
       "before-reset": "重設為預設行程前",
       "before-import": "匯入備份前",
-      "before-restore": "上次還原備份前"
+      "before-restore": "上次還原備份前",
+      unreadable: "打不開的行程（原始資料）"
     };
 
     function writeLocalBackup(reason) {
@@ -12450,25 +12550,17 @@
       renderLedger();
     });
 
-    function parseBackup(backup) {
-      try {
-        return normalizeState(JSON.parse(backup.stateJson));
-      } catch {
-        return null;
-      }
-    }
-
     function renderBackupList() {
       const list = readBackups();
       document.getElementById("backupList").innerHTML = list.length
         ? list
             .map((backup, i) => {
-              const parsed = parseBackup(backup);
+              const parsed = parseTrip(backup.stateJson);
               const when = new Date(backup.savedAt || 0).toLocaleString("zh-TW", { hour12: false });
               const why = BACKUP_REASONS[backup.reason] || backup.reason || "備份";
               const detail = parsed
                 ? `記帳 ${(parsed.ledger.entries || []).length} 筆 · 行程 ${parsed.days.reduce((n, d) => n + d.stops.length, 0)} 個景點<br>成員：${escapeHtml((parsed.ledger.members || []).map((m) => m.name).join("、") || "—")}`
-                : "內容無法讀取";
+                : "這個版本打不開，內容有保留，更新 App 後再試";
               return `
                 <div class="backup-item">
                   <div class="backup-info">
@@ -12494,7 +12586,7 @@
       const btn = e.target.closest("[data-backup-index]");
       if (!btn) return;
       const backup = readBackups()[Number(btn.dataset.backupIndex)];
-      const parsed = backup && parseBackup(backup);
+      const parsed = backup && parseTrip(backup.stateJson);
       if (!parsed) {
         showToast("備份內容無法讀取");
         renderBackupList();
@@ -12668,9 +12760,10 @@
     saveBackup(stateJson, reason) {
       pushBackup(stateJson, reason);
     },
-    applyRemoteState(next) {
+    // false: this version cannot open it, and nothing was changed.
+    applyRemoteState(json) {
       if (shareView.active) return false;
-      const normalized = normalizeState(next);
+      const normalized = parseTrip(json);
       if (!normalized) return false;
       state = normalized;
       if (!state.days.some((d) => d.id === activeDayId)) {
@@ -12715,6 +12808,7 @@
   switchView(activeView);
   bindEvents();
   registerServiceWorker();
+  tellUnreadable();
   // The navbar's hairline and denser glass appear only once the page scrolls under it
   if (window.CSS && CSS.supports && CSS.supports("view-transition-name", "none") && document.startViewTransition) {
     document.documentElement.classList.add("has-vt");
