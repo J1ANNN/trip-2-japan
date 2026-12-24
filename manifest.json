@@ -1,7 +1,8 @@
 {
-  "name": "東京、八日間 — 極簡旅程指南",
+  "id": "./",
+  "name": "東京、八日間",
   "short_name": "東京、八日間",
-  "description": "專為手機與旅途打造的 Apple 簡約風東京 8 日自由行指南",
+  "description": "行程、記帳、清單與實用資訊，離線也能看。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

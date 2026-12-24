@@ -1,7 +1,7 @@
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
-const { start, stop, openApp } = require("./helpers");
+const { start, stop, openApp, deploy } = require("./helpers");
 
 before(start);
 after(stop);
@@ -57,7 +57,7 @@ test("主要流程", opts, async (group) => {
     check("景點：填三欄新增、修改、刪除後復原", async (open) => {
       const page = await open();
       await page.tab("itinerary");
-      await page.click("#openAddStopNavBtn");
+      await page.click("#navAddBtn");
       assert.equal(await page.isVisible("#stopNoteInput"), false);
       const last = (await page.state()).days[0].stops.map((s) => s.time).sort().at(-1);
       assert.ok((await page.inputValue("#stopTimeInput")) > last, "時間接在最後一站之後");
@@ -198,12 +198,15 @@ test("主要流程", opts, async (group) => {
       await page.tab("checklist");
       assert.match(await page.innerText("#checklistGrid"), /澀谷 Sky[\s\S]*12\/27 \(日\) 23:00 · 7 天後/);
       const total = (await page.state()).checklist.length;
-      await page.fill("#checklistTextInput", "買轉接頭");
-      await page.locator("#checklistDueInput").evaluate((el) => {
-        el.value = "2026-12-22";
-        el.dispatchEvent(new Event("change", { bubbles: true }));
-      });
-      await page.click('#addChecklistForm button[type="submit"]');
+      await page.click("#navAddBtn");
+      await page.fill("#checkTextInput", "買轉接頭");
+      await page.fill("#checkDueInput", "2026-12-22");
+      await page.press("#checkTextInput", "Enter");
+      // 視窗留著，可以接著加；按「完成」離開
+      assert.equal(await page.inputValue("#checkTextInput"), "");
+      assert.equal(await page.innerText("#checkCancelBtn"), "完成");
+      await page.click("#checkCancelBtn");
+      assert.equal((await page.state()).checklist.length, total + 1);
       const first = page.locator("#checklistGrid .check-row").first();
       assert.match(await first.innerText(), /買轉接頭[\s\S]*12\/22 \(二\) · 2 天後/);
 
@@ -314,7 +317,6 @@ test("主要流程", opts, async (group) => {
       const page = await open();
       await page.evaluate(() => {
         window.calls = [];
-        window.confirm = () => true;
         window.TripCloud = { signIn: () => window.calls.push("in"), signOut: () => window.calls.push("out"), reconnect: () => window.calls.push("again") };
         window.TripApp.setCloudStatus({ status: "signed-out", user: null });
       });
@@ -342,11 +344,86 @@ test("主要流程", opts, async (group) => {
       assert.equal(await page.isVisible("#cloudReconnectBtn"), false);
       assert.equal(await inView("#cloudSignOutBtn"), true);
       await page.click("#cloudSignOutBtn");
+      await page.click("#askOkBtn");
 
       await set("stalled", { message: "雲端資料庫一直沒有回應。" });
       assert.match(await page.innerText(".account-card"), /一直沒有回應[\s\S]*不會遺失/);
       await page.click("#cloudReconnectBtn");
       assert.deepEqual(await page.evaluate(() => window.calls), ["in", "out", "again"]);
+    }),
+
+    check("手機：標題列就是頁名，切回來停在原本的地方", async (open) => {
+      const page = await open();
+      const title = () => page.locator(".navbar .brand").innerText();
+      assert.match(await title(), /東京/);
+      await page.tab("checklist");
+      assert.equal((await title()).trim(), "清單");
+      assert.equal(await page.isVisible("#checklist .section-title"), false);
+      await page.tab("itinerary");
+      await page.locator("#dayStrip .day-pill").nth(4).click();
+      // 系統在背景關掉 App，再打開
+      await page.reload();
+      await page.waitForFunction(() => window.TripApp && document.body.dataset.view);
+      assert.equal(await page.evaluate(() => document.body.dataset.view), "itinerary");
+      assert.match(await page.innerText("#dayStrip .day-pill.is-active"), /1\/10/);
+    }),
+
+    check("刪除前用 App 自己的視窗問，可以取消", async (open) => {
+      const page = await open();
+      await page.tab("itinerary");
+      await page.longPress("#dayBanner .day-banner-title");
+      await page.click("#dayDeleteBtn");
+      assert.match(await page.innerText("#askModal"), /刪除 Day 1/);
+      await page.click("#askCancelBtn");
+      assert.equal((await page.state()).days.length, 8);
+      await page.click("#dayDeleteBtn");
+      await page.click("#askOkBtn");
+      await page.waitForFunction(() => window.TripApp.getState().days.length === 7);
+
+      await page.tab("budget");
+      await page.locator('[data-action="rename-member"]').first().click();
+      await page.fill("#askInput", "小明");
+      await page.press("#askInput", "Enter");
+      await page.waitForFunction(() => window.TripApp.getState().ledger.members[0].name === "小明");
+    }),
+
+    check("視窗往下拉就關，拉一點點會彈回去", async (open) => {
+      const page = await open();
+      await page.tab("checklist");
+      const pull = (distance) =>
+        page.evaluate(async (dy) => {
+          const header = document.querySelector("#checkModal .modal-header");
+          const fire = (type, y) => {
+            const touch = new Touch({ identifier: 1, target: header, clientX: 100, clientY: y });
+            const touches = type === "touchend" ? [] : [touch];
+            header.dispatchEvent(new TouchEvent(type, { bubbles: true, touches, changedTouches: [touch] }));
+          };
+          fire("touchstart", 400);
+          for (let i = 1; i <= 5; i += 1) fire("touchmove", 400 + (dy * i) / 5);
+          await new Promise((r) => setTimeout(r, 30));
+          fire("touchend", 400 + dy);
+        }, distance);
+      await page.click("#navAddBtn");
+      await pull(20);
+      assert.equal(await page.locator("#checkModal.is-open").count(), 1);
+      await pull(300);
+      assert.equal(await page.locator("#checkModal.is-open").count(), 0);
+    }),
+
+    check("有新版本：提示更新，已經是新版就不吵", async (open) => {
+      const { APP, SW } = {
+        APP: /APP_VERSION = "(v\d+)"/.exec(await fs.readFile("app.js", "utf8"))[1],
+        SW: /CACHE_NAME = "tokyo-8-days-(v\d+)"/.exec(await fs.readFile("sw.js", "utf8"))[1]
+      };
+      assert.equal(APP, SW, "app.js 和 sw.js 的版本要一起改");
+      const page = await open({ serviceWorkers: "allow" });
+      await page.waitForFunction(() => navigator.serviceWorker.controller);
+      assert.equal(await page.locator("#toast.has-action").count(), 0, "第一次打開不提示");
+      deploy("v9999");
+      await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
+      await page.locator("#toast.has-action").waitFor();
+      assert.match(await page.toast(), /有新版本[\s\S]*更新/);
+      deploy("");
     }),
 
     check("分享給別人看：不能修改", async (open) => {

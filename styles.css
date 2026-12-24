@@ -1703,12 +1703,6 @@ textarea.input-field {
   text-decoration: line-through;
 }
 
-.checklist-add {
-  display: flex;
-  gap: 10px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border-hairline);
-}
 
 /* ==========================================================================
    Tokyo Travel Essentials
@@ -1799,20 +1793,7 @@ textarea.input-field {
    Footer
    ========================================================================== */
 
-.footer {
-  padding: 40px 0 56px;
-  border-top: 1px solid var(--border-hairline);
-  font-size: 13px;
-  color: var(--text-tertiary);
-}
 
-.footer-inner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-}
 
 /* ==========================================================================
    Apple Sheet Modal & Toast
@@ -2363,13 +2344,7 @@ textarea.input-field {
     padding: 14px 2px;
   }
 
-  .checklist-add {
-    flex-direction: column;
-  }
 
-  .checklist-add select {
-    max-width: none !important;
-  }
 
   .inline-form {
     grid-template-columns: 1fr 1fr;
@@ -2392,9 +2367,6 @@ textarea.input-field {
     font-size: 16px;
   }
 
-  .footer {
-    padding: 24px 0 32px;
-  }
 
   /* iOS Bottom Sheet Modals (dim only: a full-screen blur makes sheets stutter on iPhone) */
   .modal-backdrop {
@@ -3592,11 +3564,6 @@ body {
 }
 
 /* ---------- Footer ---------- */
-.footer {
-  padding: 48px 0 64px;
-  font-size: 12px;
-  letter-spacing: 0.04em;
-}
 
 /* ---------- Mobile refinements ---------- */
 @media (max-width: 900px) {
@@ -7592,13 +7559,9 @@ button.ledger-day-head:hover .ledger-day-date {
   box-shadow: 0 6px 20px -16px rgba(40, 30, 15, 0.35);
 }
 
-/* The "新增行程" (+) button belongs to the itinerary page only */
-body:not([data-view="itinerary"]) #openAddStopNavBtn {
-  display: none;
-}
-
-/* The backup/sync footer belongs to the overview page only */
-body[data-view]:not([data-view="overview"]) .footer {
+/* The bar's own buttons change with the page: ＋ on 行程 and 清單, ⇄ on 記帳 */
+body:not([data-view="itinerary"]):not([data-view="checklist"]) #navAddBtn,
+body:not([data-view="budget"]) #budgetToolsBtn {
   display: none;
 }
 
@@ -7771,9 +7734,6 @@ body[data-view]:not([data-view="overview"]) .footer {
   color: var(--text-secondary);
 }
 
-.checklist-add-cat {
-  max-width: 170px;
-}
 
 /* ---------- Essentials: a quick index ---------- */
 .ess-index {
@@ -7816,7 +7776,7 @@ body[data-view]:not([data-view="overview"]) .footer {
 /* ---------- Phones ---------- */
 @media (max-width: 768px) {
   /* Navbar "新增行程": a quiet round + instead of a heavy black pill */
-  #openAddStopNavBtn {
+  #navAddBtn {
     width: 38px;
     height: 38px;
     padding: 0;
@@ -7827,7 +7787,7 @@ body[data-view]:not([data-view="overview"]) .footer {
     box-shadow: none;
   }
 
-  #openAddStopNavBtn span {
+  #navAddBtn span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -7836,7 +7796,7 @@ body[data-view]:not([data-view="overview"]) .footer {
     white-space: nowrap;
   }
 
-  #openAddStopNavBtn svg {
+  #navAddBtn svg {
     width: 16px;
     height: 16px;
   }
@@ -7927,19 +7887,8 @@ body[data-view]:not([data-view="overview"]) .footer {
     width: auto;
   }
 
-  .checklist-add {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    flex-direction: row;
-  }
 
-  .checklist-add #checklistTextInput {
-    grid-column: 1 / -1;
-  }
 
-  .checklist-add-cat {
-    max-width: none;
-  }
 
   /* Essentials index sticks under the navbar while you read */
   .ess-index {
@@ -8265,7 +8214,7 @@ body[data-view]:not([data-view="overview"]) .footer {
 .ess-index-link:not(.is-active),
 .filter-pill:not(.is-active),
 .day-pager-btn,
-#openAddStopNavBtn {
+#navAddBtn {
   border: 1px solid var(--btn-edge) !important;
   background: var(--btn-face) !important;
   box-shadow: var(--btn-shadow);
@@ -8340,7 +8289,7 @@ body[data-view]:not([data-view="overview"]) .footer {
 .filter-pill:active,
 .day-pager-btn:active,
 .day-pill:active,
-#openAddStopNavBtn:active {
+#navAddBtn:active {
   transform: translateY(1px) !important;
   box-shadow: var(--btn-shadow-pressed) !important;
 }
@@ -8597,7 +8546,7 @@ body[data-view]:not([data-view="overview"]) .footer {
 }
 
 /* Read-only share mode: hide edit/create/delete UI cleanly */
-body.is-share-view #openAddStopNavBtn,
+body.is-share-view #navAddBtn,
 body.is-share-view #cloudBtn,
 body.is-share-view [data-action="edit-day"],
 body.is-share-view [data-action="add-day"],
@@ -8612,7 +8561,6 @@ body.is-share-view #ledgerAddSettleBtn,
 body.is-share-view #ledgerMemberForm,
 body.is-share-view .ledger-settle-btn,
 body.is-share-view [data-action="remove-member"],
-body.is-share-view #addChecklistForm,
 body.is-share-view .checklist-hint,
 body.is-share-view [data-action="log-stop"],
 body.is-share-view [data-now-log],
@@ -8824,8 +8772,9 @@ body.is-share-no-budget [data-jump-tab="budget"] {
 }
 
 .metric-item-btn .metric-label::after {
-  content: "→";
-  font-size: 11px;
+  content: "›";
+  font-size: 15px;
+  line-height: 1;
   letter-spacing: 0;
   opacity: 0.4;
   transition: opacity 0.16s var(--ease-apple), transform 0.16s var(--ease-apple);
@@ -9337,168 +9286,6 @@ body.is-share-no-budget [data-jump-tab="budget"] {
   padding: 4px 8px;
 }
 
-/* ==========================================================================
-   Ledger Standalone App Bar — frozen header pinned under the navbar
-   ========================================================================== */
-
-#budget.lt-page {
-  padding-top: 0;
-}
-
-body[data-view="budget"] .navbar.is-scrolled {
-  border-bottom-color: transparent;
-  box-shadow: none;
-}
-
-.budget-app-bar {
-  position: sticky;
-  top: var(--nav-height);
-  z-index: 40;
-  padding: 18px 0 14px;
-  background: var(--bg-page);
-  border-bottom: 1px solid var(--border-hairline);
-  transition: background-color 0.25s var(--ease-apple), border-color 0.25s var(--ease-apple),
-    box-shadow 0.25s var(--ease-apple);
-}
-
-.budget-app-bar.is-scrolled {
-  background: var(--bg-glass);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  box-shadow: 0 8px 24px -18px rgba(40, 30, 15, 0.35);
-}
-
-[data-theme="dark"] .budget-app-bar.is-scrolled {
-  box-shadow: 0 10px 26px -16px rgba(0, 0, 0, 0.72);
-}
-
-.budget-app-bar-inner {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.budget-app-brand {
-  min-width: 0;
-}
-
-.budget-app-bar .section-kicker {
-  margin-bottom: 6px;
-}
-
-.budget-app-bar .section-title {
-  margin: 0;
-  font-size: clamp(22px, 3vw, 28px);
-  line-height: 1.2;
-}
-
-.budget-mini-total {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 7px;
-  padding: 6px 12px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  cursor: pointer;
-  opacity: 0;
-  transform: translateY(4px);
-  pointer-events: none;
-  transition: opacity 0.22s var(--ease-apple), transform 0.22s var(--ease-apple),
-    border-color 0.2s var(--ease-apple), background-color 0.2s var(--ease-apple);
-}
-
-.budget-app-bar.show-mini .budget-mini-total {
-  opacity: 1;
-  transform: translateY(0);
-  pointer-events: auto;
-}
-
-.budget-mini-total:hover {
-  border-color: var(--border-strong);
-}
-
-.budget-mini-label {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-tertiary);
-}
-
-.budget-mini-value {
-  font-family: var(--font-serif);
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.budget-app-body {
-  padding-top: 20px;
-}
-
-@media (max-width: 768px) {
-  main > section.section#budget.lt-page {
-    padding-top: 0;
-  }
-
-  .budget-app-bar {
-    top: calc(52px + env(safe-area-inset-top));
-    padding: 10px 0 11px;
-  }
-
-  .budget-app-bar .section-kicker {
-    margin-bottom: 4px;
-    font-size: 10px;
-  }
-
-  .budget-app-bar .section-title {
-    font-size: 21px;
-    line-height: 1.25;
-  }
-
-  .budget-mini-total {
-    padding: 5px 10px;
-    gap: 5px;
-  }
-
-  .budget-mini-value {
-    font-size: 14px;
-  }
-
-  .budget-app-body {
-    padding-top: 14px;
-  }
-}
-
-.budget-app-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.budget-menu-btn {
-  width: 38px;
-  height: 38px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-  transition: background-color 0.2s var(--ease-apple), border-color 0.2s var(--ease-apple),
-    transform 0.15s var(--ease-apple);
-}
-
-.budget-menu-btn:hover {
-  background: var(--bg-control);
-  border-color: var(--border-strong);
-}
-
-.budget-menu-btn:active {
-  transform: scale(0.95);
-}
-
 /* Right-side slide-in drawer for 日圓即時換算 & 預算總覽 */
 .budget-drawer-backdrop {
   z-index: 280;
@@ -9541,14 +9328,6 @@ body[data-view="budget"] .navbar.is-scrolled {
   border-bottom: 1px solid var(--border-hairline);
 }
 
-.budget-drawer-kicker {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--text-tertiary);
-  margin-bottom: 2px;
-}
 
 .budget-drawer-header .modal-title {
   font-size: 20px;
@@ -10437,7 +10216,6 @@ body.is-follow-view [data-action="toggle-check"] {
 .hero-title,
 .section-title,
 main > section.section .section-title,
-.budget-app-bar .section-title,
 .day-banner-title,
 #itinerary .day-banner-title {
   font-family: var(--font-display);
@@ -10918,12 +10696,12 @@ main > section.section .section-title,
 }
 
 /* Desktop "+ 新增行程" button: keep ink text legible on the raised light face */
-#openAddStopNavBtn {
+#navAddBtn {
   color: var(--text-primary);
 }
 
 @media (hover: hover) {
-  #openAddStopNavBtn:hover {
+  #navAddBtn:hover {
     background: var(--btn-face) !important;
     color: var(--text-primary);
     box-shadow: var(--btn-shadow-hover);
@@ -12955,47 +12733,6 @@ body.is-share-view .hero-media {
   color: var(--text-secondary);
 }
 
-.checklist-add-due {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 12px;
-  border-radius: var(--radius-pill);
-  color: var(--text-secondary);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.checklist-add-due:hover,
-.checklist-add-due.has-date {
-  background: var(--bg-control);
-  color: var(--text-primary);
-}
-
-.checklist-add-due:focus-within {
-  outline: 2px solid var(--border-strong);
-  outline-offset: 1px;
-}
-
-/* The native date field lies over the whole button, so a tap opens the phone's picker */
-.checklist-add-due input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.checklist-add-due span:empty {
-  display: none;
-}
-
 /* ---------- Forms: fields that can wait ---------- */
 /* Two short fields stay side by side on a phone too */
 .form-row.is-pair {
@@ -13402,4 +13139,219 @@ button.setting-row:active,
   font-size: 12px;
   line-height: 1.5;
   color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   An app, not a page: one title bar, sheets that follow the finger, and none of the
+   things a browser does with text and scrolling
+   ========================================================================== */
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overscroll-behavior-y: none; /* no pull-to-refresh, no page dragged off its bars */
+}
+
+.modal-body,
+.budget-drawer-body {
+  overscroll-behavior: contain;
+}
+
+/* A field shows its focus with its own border and glow; the browser's outline doubles it */
+.input-field:focus-visible {
+  outline: none;
+}
+
+@media (hover: none) {
+  textarea {
+    resize: none;
+  }
+
+  html {
+    touch-action: manipulation; /* no double-tap zoom */
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  input,
+  textarea,
+  select {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+}
+
+@media (max-width: 768px) {
+  .has-vt main > section,
+  main > section.is-active-view {
+    animation: none; /* tabs switch at once */
+  }
+}
+
+/* ---------- Title bar ---------- */
+.nav-title {
+  display: none;
+}
+
+.chevron-end {
+  margin-left: 2px;
+}
+
+@media (max-width: 768px) {
+  body[data-view]:not([data-view="overview"]) .brand > :not(.nav-title) {
+    display: none;
+  }
+
+  body[data-view]:not([data-view="overview"]) .nav-title {
+    display: block;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.3;
+  }
+
+  /* The bar already says which page this is */
+  main > section.section .section-title,
+  #budget .section-header,
+  #essentials .section-header,
+  #checklist .section-header:has(#checklistDesc[hidden]) {
+    display: none;
+  }
+
+  #checklist .section-header {
+    margin-bottom: 12px;
+    padding: 0;
+    border: 0;
+  }
+
+  main > section.section#checklist .section-desc {
+    margin: 0;
+  }
+
+  main > section.section:not(#itinerary) {
+    padding-top: 10px;
+  }
+
+  #budgetToolsBtn {
+    color: var(--text-primary);
+  }
+}
+
+/* ---------- Sheets ---------- */
+@media (max-width: 768px) {
+  .modal-sheet:not(.settings-sheet, .lt-sheet, .ask-sheet),
+  .budget-drawer {
+    position: relative;
+  }
+
+  .modal-sheet:not(.settings-sheet, .lt-sheet, .ask-sheet)::before,
+  .budget-drawer::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    top: 7px;
+    left: 50%;
+    width: 36px;
+    height: 5px;
+    margin-left: -18px;
+    border-radius: var(--radius-pill);
+    background: var(--border-strong);
+    pointer-events: none;
+  }
+
+  .modal-header,
+  .budget-drawer-header {
+    touch-action: none;
+  }
+
+  .budget-drawer-backdrop {
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .budget-drawer {
+    width: 100%;
+    height: auto;
+    max-height: calc(100dvh - 44px - env(safe-area-inset-top));
+    overflow: hidden;
+    border-left: 0;
+    border-radius: 24px 24px 0 0;
+    transform: translateY(100%);
+  }
+
+  .budget-drawer-backdrop.is-open .budget-drawer {
+    transform: translateY(0);
+  }
+
+  .budget-drawer-header {
+    padding: 20px 16px 14px 24px;
+  }
+}
+
+/* ---------- Questions ---------- */
+.ask-backdrop {
+  z-index: 520;
+  align-items: center;
+  padding: 24px;
+}
+
+.ask-sheet {
+  max-width: 330px;
+  padding: 24px 20px 18px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 22px;
+  transform: scale(0.94);
+}
+
+.modal-backdrop.is-open .ask-sheet {
+  transform: none;
+}
+
+.ask-title {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.ask-text {
+  margin-top: 8px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  text-align: center;
+  white-space: pre-line;
+  color: var(--text-secondary);
+}
+
+.ask-sheet .input-field {
+  margin-top: 16px;
+}
+
+.ask-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.ask-actions .btn {
+  justify-content: center;
+  min-height: 46px;
+}
+
+.ask-actions .btn.is-danger {
+  border-color: transparent;
+  background: var(--red);
+  color: #fff;
+}
+
+[data-theme="dark"] .ask-actions .btn.is-danger {
+  color: var(--text-inverse);
 }

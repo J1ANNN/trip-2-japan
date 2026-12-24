@@ -12,6 +12,7 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const BEFORE_TRIP = "2026-12-20T10:00:00+08:00";
 
 let server;
+let servedVersion = ""; // set to pretend a newer version was deployed
 let browser;
 let baseUrl;
 
@@ -21,7 +22,8 @@ async function start() {
     const file = path.join(ROOT, name === "/" ? "index.html" : name);
     try {
       if (!file.startsWith(ROOT + path.sep)) throw new Error("outside");
-      const body = await fs.readFile(file);
+      let body = await fs.readFile(file);
+      if (servedVersion && name === "/sw.js") body = String(body).replace(/-v\d+"/, `-${servedVersion}"`);
       res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" }).end(body);
     } catch {
       res.writeHead(404).end();
@@ -38,15 +40,15 @@ async function stop() {
 }
 
 // Returns a page with a few shortcuts. Any script error or unexpected question fails the test.
-async function openApp(t, { now = BEFORE_TRIP, hash = "", saved = null, rate = 0.2049, colorScheme = "light" } = {}) {
-  const context = await browser.newContext({ ...devices["iPhone 13"], serviceWorkers: "block", timezoneId: "Asia/Taipei", locale: "zh-TW", colorScheme });
+async function openApp(t, { now = BEFORE_TRIP, hash = "", saved = null, rate = 0.2049, colorScheme = "light", serviceWorkers = "block" } = {}) {
+  const context = await browser.newContext({ ...devices["iPhone 13"], serviceWorkers, timezoneId: "Asia/Taipei", locale: "zh-TW", colorScheme });
   t.after(() => context.close());
   const problems = [];
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   page.on("pageerror", (e) => problems.push(e.message));
   page.on("dialog", (d) => {
-    problems.push(`跳出詢問：${d.message()}`);
+    problems.push(`跳出瀏覽器的對話框：${d.message()}`);
     d.accept();
   });
   await page.clock.setFixedTime(new Date(now));
@@ -95,4 +97,8 @@ async function openApp(t, { now = BEFORE_TRIP, hash = "", saved = null, rate = 0
   });
 }
 
-module.exports = { start, stop, openApp };
+function deploy(version) {
+  servedVersion = version;
+}
+
+module.exports = { start, stop, openApp, deploy };

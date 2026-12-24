@@ -65,6 +65,7 @@
   const BUILT_IN_STOP_IDS = new Set(
     (window.DEFAULT_TRIP_DATA.days || []).flatMap((d) => (d.stops || []).map((s) => s.id))
   );
+  const APP_VERSION = "v139"; // the same as CACHE_NAME in sw.js
   const DEFAULT_RATE = 0.209; // NT$ per yen, until a real rate has been fetched
   // 交通方式 of the built-in stops as they were before they named their stations
   // (used while saved data is loaded, so it has to be up here)
@@ -109,7 +110,7 @@
   let itinFiltersOpen = false;
   let itinMapOpen = false; // phones / tablets only: the map stays tucked away until asked for
   let itinToolsOpen = false; // banner tools (photo / transit / search / map) fold away to the right
-  let itinBannerExpanded = false; // phones: day tips hidden until "Notice"
+  let itinBannerExpanded = false; // phones: day tips hidden until 「備忘」
   const expandedDoneStops = new Set(); // finished stops fold to one line unless reopened here
   const expandedNoteStops = new Set(); // a stop's small-print notes stay folded until opened
   let activeChecklistTab = "全部";
@@ -1004,7 +1005,7 @@
     }
     const entry = tripLibraryIndex.find((item) => item.id === targetId);
     const name = (entry && entry.title) || "這份行程";
-    if (!confirm(`確定要刪除「${name}」嗎？\n刪除前會先在本機留存一份備份。`)) return;
+    if (!(await askConfirm(`刪除「${name}」？`, { text: "刪除前會先在這台裝置留一份備份。", ok: "刪除", danger: true }))) return;
 
     const rawCopy = targetId === activeTripId ? JSON.stringify(state) : localStorage.getItem(`${TRIP_STATE_PREFIX}${targetId}`);
     if (rawCopy) {
@@ -1316,7 +1317,7 @@
     const hasCustom = Boolean(customPhotos[photoStorageKey(dayId)]);
     const hasDefault = Boolean(day && day.photo);
     if (!hasCustom && !hasDefault) return;
-    if (!confirm(`確定要刪除 Day ${dayId} 的封面照片嗎？`)) return;
+    if (!(await askConfirm(`刪除 Day ${dayId} 的照片？`, { ok: "刪除", danger: true }))) return;
     if (hasCustom) {
       await storeCustomPhoto(dayId, null);
       if (window.TripCloud && typeof window.TripCloud.pushPhoto === "function") {
@@ -1343,19 +1344,25 @@
     }, duration);
   }
 
+  function showActionToast(message, label, onTap, duration) {
+    showToast(message, duration);
+    const toast = document.getElementById("toast");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "toast-action";
+    btn.textContent = label;
+    btn.addEventListener("click", onTap);
+    toast.append(btn);
+    toast.classList.add("has-action");
+  }
+
   // Deleting a stop, an entry or a list item happens right away; for 5 seconds the toast
   // can bring it back. restore() works on the current state, so it is dropped if the trip
   // was switched in the meantime.
   const UNDO_MS = 5000;
   function showUndoToast(message, restore) {
     const tripId = activeTripId;
-    showToast(message, UNDO_MS);
-    const toast = document.getElementById("toast");
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "toast-action";
-    btn.textContent = "復原";
-    btn.addEventListener("click", () => {
+    const undo = () => {
       if (shareView.active || activeTripId !== tripId) {
         showToast("已切換行程，無法復原");
         return;
@@ -1364,9 +1371,8 @@
       saveState();
       renderAll();
       showToast("已復原");
-    });
-    toast.append(btn);
-    toast.classList.add("has-action");
+    };
+    showActionToast(message, "復原", undo, UNDO_MS);
   }
 
   // Puts a removed item back where it was (unless it is already there again)
@@ -2582,7 +2588,7 @@
               ? `<div class="day-banner-subrow">
                   ${
                     hasMore
-                      ? `<button type="button" class="day-more-btn" data-action="toggle-banner-more" aria-expanded="${itinBannerExpanded}" aria-controls="dayMore">Notice<span class="day-more-chevron" aria-hidden="true"></span></button>`
+                      ? `<button type="button" class="day-more-btn" data-action="toggle-banner-more" aria-expanded="${itinBannerExpanded}" aria-controls="dayMore">備忘<span class="day-more-chevron" aria-hidden="true"></span></button>`
                       : ""
                   }
                   ${costHtml}
@@ -5404,8 +5410,6 @@
     const currencyBtn = document.getElementById("ledgerCurrencyBtn");
     currencyBtn.querySelector(".lt-currency-sym").textContent = primaryCurrency === "TWD" ? "¥" : "NT$";
     currencyBtn.setAttribute("aria-label", primaryCurrency === "TWD" ? "改為日幣為主顯示" : "改為台幣為主顯示");
-    const miniJpy = document.getElementById("budgetMiniJpy");
-    if (miniJpy) miniJpy.textContent = mainTotal;
     document.getElementById("ledgerMyShareLabel").textContent = `${me ? me.name : "我"}的分攤`;
     document.getElementById("ledgerMyShareJpy").textContent = formatJpy(me ? me.share : 0);
     document.getElementById("ledgerMyShareTwd").textContent = formatTwd(me ? me.share : 0);
@@ -5655,13 +5659,14 @@
     form.querySelector("[data-scan-key-remove]").hidden = !key;
   }
 
-  function askGeminiKey() {
-    const key = prompt(
-      "發票辨識（Beta）需要 Google Gemini API key（有免費額度）。\n" +
-        "到 aistudio.google.com/apikey 用 Google 帳號免費建立，再貼到下面。\n\n" +
-        "登入 Google 雲端同步時，key 會存在你自己的帳號裡，其他裝置自動帶入；不會出現在分享連結或備份檔。",
-      getGeminiKey()
-    );
+  async function askGeminiKey() {
+    const key = await askText("Google Gemini API key", {
+      text:
+        "發票辨識（Beta）需要，有免費額度。到 aistudio.google.com/apikey 用 Google 帳號免費建立，再貼到下面。\n" +
+        "登入雲端同步時，key 會存在你自己的帳號裡，其他裝置自動帶入；不會出現在分享連結或備份檔。",
+      value: getGeminiKey(),
+      placeholder: "貼上 API key"
+    });
     if (key === null) return false;
     const trimmed = key.trim();
     if (trimmed && !/^[\x21-\x7e]{20,}$/.test(trimmed)) {
@@ -6148,7 +6153,7 @@
   function bindReceiptScan() {
     const form = document.getElementById("ledgerForm");
     const input = document.getElementById("ledgerScanInput");
-    document.getElementById("ledgerScanBtn").addEventListener("click", () => {
+    document.getElementById("ledgerScanBtn").addEventListener("click", async () => {
       if (scanBusy) return;
       if (!navigator.onLine) {
         showToast("離線中，無法辨識發票");
@@ -6157,7 +6162,7 @@
       if (!getGeminiKey()) {
         // Browsers only open the file picker straight from a tap, not after a dialog,
         // so the first time we save the key and ask for one more tap.
-        if (askGeminiKey()) showToast("已儲存 API key，再點一次掃描按鈕選照片");
+        if (await askGeminiKey()) showToast("已儲存 API key，再點一次掃描按鈕選照片");
         return;
       }
       input.click();
@@ -6205,8 +6210,9 @@
       }
     });
     form.querySelector("[data-scan-key-edit]").addEventListener("click", askGeminiKey);
-    form.querySelector("[data-scan-key-remove]").addEventListener("click", () => {
-      if (!confirm(isKeySynced() ? "移除 API key？已同步的其他裝置也會一起移除。" : "移除這台裝置上的 API key？")) return;
+    form.querySelector("[data-scan-key-remove]").addEventListener("click", async () => {
+      const text = isKeySynced() ? "已同步的其他裝置也會一起移除。" : "";
+      if (!(await askConfirm("移除 API key？", { text, ok: "移除", danger: true }))) return;
       setGeminiKey("");
       showToast("已移除 API key");
     });
@@ -7959,18 +7965,6 @@
       btn.title = `帳號、行程與設定（${text}）`;
     }
 
-    const footer = document.getElementById("footerSyncText");
-    if (footer) {
-      const footerTitle = String((state && state.meta && (state.meta.brand || state.meta.title)) || DEFAULT_BRAND)
-        .replace(/[。.]$/, "")
-        .trim();
-      footer.textContent = shareView.active
-        ? "正在檢視唯讀分享行程 · 不會影響你的本機與雲端資料"
-        : status === "synced" || status === "syncing" || status === "connecting" || status === "offline"
-          ? `${footerTitle} · 已與 Firebase 雲端同步，本機也保留一份`
-          : `${footerTitle} · 所有修改自動儲存於本機瀏覽器`;
-    }
-
     // Resetting only makes sense for the trip the app comes with
     const resetBtn = document.getElementById("resetDataBtn");
     if (resetBtn) resetBtn.hidden = !isBuiltInTrip();
@@ -8587,7 +8581,7 @@
   async function revokeShareLink() {
     const meta = getActiveShareLink() || {};
     if (!meta.shareId) return;
-    if (!confirm("確定要停用這條雲端分享連結嗎？原本的連結將會失效，朋友無法再打開。")) return;
+    if (!(await askConfirm("停用分享連結？", { text: "原本的連結會失效，朋友無法再打開。", ok: "停用", danger: true }))) return;
     const revokeBtn = document.getElementById("shareRevokeBtn");
     revokeBtn.disabled = true;
     try {
@@ -9012,7 +9006,7 @@
     }
   }
 
-  function saveSharedCopyToLocal() {
+  async function saveSharedCopyToLocal() {
     if (!shareView.active || shareView.loading || shareView.error) return;
     let existingRaw = null;
     try {
@@ -9021,13 +9015,7 @@
       /* ignore */
     }
     if (existingRaw) {
-      if (
-        !confirm(
-          "確定要將這份分享行程另存成你的行程嗎？\n你這台裝置原本的資料會自動備份在本機，不會直接遺失。"
-        )
-      ) {
-        return;
-      }
+      if (!(await askConfirm("另存成我的行程？", { text: "這台裝置原本的行程會先自動備份。", ok: "另存" }))) return;
       pushBackup(existingRaw, "replaced-by-shared-copy");
     }
 
@@ -9054,12 +9042,15 @@
     showToast("已另存為你的行程，現在可以自由編輯");
   }
 
-  function exitShareView() {
+  async function exitShareView() {
     if (!shareView.active) return;
     const isPreview =
       new URLSearchParams(location.search).get("preview") === "1" ||
       Boolean(followUser && shareView.ownerUid && followUser.uid === shareView.ownerUid);
-    if (isFollowing() && !isPreview && !confirm("不再跟著這份行程？之後要再看，重新打開對方給你的連結就好，你的勾選會保留。")) return;
+    if (isFollowing() && !isPreview) {
+      const text = "之後要再看，重新打開對方給你的連結就好，你的勾選會保留。";
+      if (!(await askConfirm("不再跟著這份行程？", { text, ok: "不再跟著" }))) return;
+    }
     stopFollowing();
     shareView = blankShareView();
     initTheme();
@@ -9189,18 +9180,24 @@
         : "");
   }
 
-  // Long-press an item: change its words, category or deadline, or delete it
+  // One sheet for a list item: ＋ adds one, a long press changes or deletes it
   let checkEditingId = null;
 
-  function openCheckModal(id) {
-    const item = state.checklist.find((c) => c.id === id);
-    if (!item) return;
+  function openCheckModal(id = null) {
+    const item = id ? state.checklist.find((c) => c.id === id) : null;
+    if (id && !item) return;
     checkEditingId = id;
-    document.getElementById("checkTextInput").value = item.text || "";
-    setSelectValue(document.getElementById("checkCategoryInput"), item.category || "行前待辦");
-    document.getElementById("checkDueInput").value = item.due || "";
-    document.getElementById("checkDueTimeInput").value = item.dueTime || "";
+    const { text = "", category = activeChecklistTab === "全部" ? "行前待辦" : activeChecklistTab, due = "", dueTime = "" } = item || {};
+    document.getElementById("checkModalTitle").textContent = item ? "編輯清單項目" : "新增清單項目";
+    document.getElementById("checkTextInput").value = text;
+    setSelectValue(document.getElementById("checkCategoryInput"), category || "行前待辦");
+    document.getElementById("checkDueInput").value = due;
+    document.getElementById("checkDueTimeInput").value = dueTime;
+    document.getElementById("checkDeleteBtn").hidden = !item;
+    document.getElementById("checkCancelBtn").textContent = "取消";
+    document.getElementById("checkSubmitBtn").textContent = item ? "儲存" : "新增";
     openModal("checkModal");
+    if (!item) document.getElementById("checkTextInput").focus({ preventScroll: true });
   }
 
   // Keeps `due` / `dueTime` off items that have no deadline
@@ -9210,14 +9207,6 @@
     if (!parseIsoDate(due)) return;
     item.due = due;
     if (/^\d{2}:\d{2}$/.test(time || "")) item.dueTime = time;
-  }
-
-  // Shows the date picked in the add row's small calendar button
-  function renderCheckDueDraft() {
-    const value = document.getElementById("checklistDueInput").value;
-    const d = parseIsoDate(value);
-    document.getElementById("checklistDueText").textContent = d ? `${d.getMonth() + 1}/${d.getDate()}` : "";
-    document.getElementById("checklistDuePicker").classList.toggle("has-date", Boolean(d));
   }
 
   function toggleCheck(id) {
@@ -9486,6 +9475,30 @@
   const scrollMemory = {};
   const SCROLL_MEMORY_MS = 15 * 60 * 1000;
 
+  // A phone quietly closes apps in the background. Coming back within a quarter of an
+  // hour (or after an update) opens the same page, day and spot again.
+  const PLACE_KEY = "trip2japan_last_place_v1";
+
+  function rememberPlace() {
+    if (shareView.active) return;
+    try {
+      const place = { view: activeView, day: activeDayId, y: Math.round(window.scrollY), trip: activeTripId, at: Date.now() };
+      localStorage.setItem(PLACE_KEY, JSON.stringify(place));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function takeRememberedPlace() {
+    try {
+      const place = JSON.parse(localStorage.getItem(PLACE_KEY));
+      const fresh = place && Date.now() - place.at < SCROLL_MEMORY_MS && place.trip === activeTripId;
+      return fresh && document.querySelector(`main > section[id="${CSS.escape(place.view)}"]`) ? place : null;
+    } catch {
+      return null;
+    }
+  }
+
   // Tab changes from the nav: cross-fade with the View Transitions API where the browser has it.
   // Tapping the tab you're already on scrolls back to the top, like iOS.
   function navigateTo(viewId, options = {}) {
@@ -9500,7 +9513,9 @@
       if (options.before) options.before();
       switchView(viewId, options);
     };
-    if (document.startViewTransition && !prefersReducedMotion()) {
+    // On a phone tabs simply switch, as in any app; two pages melting together is a website thing
+    const isPhone = window.matchMedia("(max-width: 768px)").matches;
+    if (!isPhone && document.startViewTransition && !prefersReducedMotion()) {
       const transition = document.startViewTransition(go);
       // A transition can be cut short (e.g. the phone rotates mid-fade). Swallow that, and make
       // sure the tab still changes even if the browser skipped the update.
@@ -9512,6 +9527,14 @@
       go();
     }
   }
+
+  function showsPageTitle() {
+    return document.getElementById("navTitle").offsetParent !== null;
+  }
+
+  // Phones: the top bar carries the name of the page, the same word as its tab
+  const VIEW_TITLES = { itinerary: "行程", budget: "記帳", checklist: "清單", essentials: "資訊" };
+  const NAV_ADD_LABELS = { itinerary: "新增景點", checklist: "新增項目" };
 
   function switchView(viewId, options = {}) {
     if (viewId === "budget" && isBudgetHiddenInShare()) {
@@ -9536,6 +9559,12 @@
     });
     window.scrollTo({ top: restoreY || 0, behavior: "instant" });
     document.body.dataset.view = viewId;
+    document.getElementById("navTitle").textContent = VIEW_TITLES[viewId] || "";
+    const addLabel = NAV_ADD_LABELS[viewId] || "";
+    const addBtn = document.getElementById("navAddBtn");
+    addBtn.setAttribute("aria-label", addLabel);
+    addBtn.querySelector("span").textContent = addLabel;
+    rememberPlace();
     const fab = document.getElementById("ledgerFab");
     if (fab) fab.hidden = viewId !== "budget" || shareView.active;
     if (viewId === "itinerary") {
@@ -9771,6 +9800,88 @@
     openModal("stayActionModal");
   }
 
+  // Phones: pull a sheet down by its header to close it
+  function bindSheetDrag() {
+    let drag = null;
+    document.addEventListener(
+      "touchstart",
+      (e) => {
+        const header = e.touches.length === 1 && e.target.closest(".modal-header, .budget-drawer-header");
+        const sheet = header && !e.target.closest("button, a, input") && header.closest(".modal-sheet, .budget-drawer");
+        // Only the ones that come up from the bottom, not full pages or centred dialogs
+        if (!sheet || getComputedStyle(sheet, "::before").content === "none") return;
+        drag = { sheet, startY: e.touches[0].clientY, y: 0, at: Date.now() };
+      },
+      { passive: true }
+    );
+    document.addEventListener(
+      "touchmove",
+      (e) => {
+        if (!drag) return;
+        drag.y = Math.max(0, e.touches[0].clientY - drag.startY);
+        drag.sheet.style.transition = "none";
+        drag.sheet.style.transform = `translateY(${drag.y}px)`;
+      },
+      { passive: true } // the header has touch-action: none, so nothing scrolls along
+    );
+    const release = () => {
+      if (!drag) return;
+      const { sheet, y, at } = drag;
+      drag = null;
+      sheet.style.transition = "";
+      sheet.style.transform = "";
+      const fast = y > 40 && y / (Date.now() - at) > 0.5;
+      if (y > sheet.offsetHeight * 0.3 || fast) closeModal(sheet.closest(".modal-backdrop").id);
+    };
+    document.addEventListener("touchend", release);
+    document.addEventListener("touchcancel", release);
+  }
+
+  // ---------- Questions: the app's own dialog instead of the browser's ----------
+  // Both answer later: `if (!(await askConfirm(…))) return;`
+
+  let settleAsk = null; // answers the question that is open
+
+  function ask({ title, text = "", ok = "確定", danger = false, input = null }) {
+    if (settleAsk) settleAsk(null);
+    const field = document.getElementById("askInput");
+    const okBtn = document.getElementById("askOkBtn");
+    document.getElementById("askTitle").textContent = title;
+    const body = document.getElementById("askText");
+    body.textContent = text;
+    body.hidden = !text;
+    field.hidden = !input;
+    field.value = input ? input.value || "" : "";
+    field.placeholder = (input && input.placeholder) || "";
+    field.setAttribute("aria-label", title);
+    okBtn.textContent = ok;
+    okBtn.classList.toggle("is-danger", danger);
+    openModal("askModal");
+    if (input) {
+      field.focus({ preventScroll: true });
+      field.select();
+    } else {
+      document.getElementById("askCancelBtn").focus({ preventScroll: true });
+    }
+    return new Promise((resolve) => {
+      settleAsk = (answer) => {
+        settleAsk = null;
+        closeModal("askModal");
+        resolve(answer);
+      };
+    });
+  }
+
+  // → true / false. danger: a red button, for things that are gone afterwards
+  function askConfirm(title, { text, ok, danger } = {}) {
+    return ask({ title, text, ok, danger }).then(Boolean);
+  }
+
+  // → what was typed, or null when cancelled
+  function askText(title, { text, ok = "儲存", value, placeholder } = {}) {
+    return ask({ title, text, ok, input: { value, placeholder } });
+  }
+
   function openModal(id) {
     if (shareView.active && READONLY_BLOCKED_MODALS.has(id)) {
       showToast("唯讀分享模式無法編輯，請先點「另存成我的行程」");
@@ -9787,6 +9898,7 @@
     }
     if (id === "ledgerSheet") ledgerEditingId = null;
     if (id === "expenseModal") expenseEditingId = null;
+    if (id === "askModal" && settleAsk) settleAsk(null); // closed without an answer
   }
 
   function goToDay(dayId) {
@@ -10320,7 +10432,9 @@
     if (brandLink) {
       brandLink.addEventListener("click", (e) => {
         e.preventDefault();
-        navigateTo("overview");
+        // With a page title showing instead of the trip's name, it goes back to the top
+        if (showsPageTitle()) window.scrollTo({ top: 0, behavior: "smooth" });
+        else navigateTo("overview");
       });
     }
 
@@ -10419,10 +10533,10 @@
       e.preventDefault();
       saveEssEditor();
     });
-    document.getElementById("essEditDelete").addEventListener("click", () => {
+    document.getElementById("essEditDelete").addEventListener("click", async () => {
       if (!essDraft) return;
       const card = state.essentials.find((c) => c.id === essDraft.id);
-      if (!card || !confirm(`刪除「${card.title}」這個區塊？`)) return;
+      if (!card || !(await askConfirm(`刪除「${card.title}」這個區塊？`, { ok: "刪除", danger: true }))) return;
       state.essentials = state.essentials.filter((c) => c.id !== card.id);
       saveState();
       closeModal("essEditModal");
@@ -10778,7 +10892,10 @@
     }
 
     // Open Add Stop Modals
-    document.getElementById("openAddStopNavBtn").addEventListener("click", openAddStopModal);
+    document.getElementById("navAddBtn").addEventListener("click", () => {
+      if (activeView === "checklist") openCheckModal();
+      else openAddStopModal();
+    });
 
     // Delete lives in the edit sheet (with a confirm) instead of on every card
     document.getElementById("stopDeleteBtn").addEventListener("click", () => {
@@ -11166,7 +11283,9 @@
     }
 
     bindLongPress(document.querySelector(".brand"), ".brand", () => {
-      if (!shareView.active) openTitleModal({ kind: "brand" });
+      if (shareView.active) return;
+      if (!showsPageTitle()) openTitleModal({ kind: "brand" });
+      else if (activeView === "checklist") openTitleModal({ kind: "checklistDesc" });
     });
     bindLongPress(
       document.getElementById("flightCard"),
@@ -11513,11 +11632,11 @@
     document.getElementById("dayMovePrevBtn").addEventListener("click", () => moveEditingDay(-1));
     document.getElementById("dayMoveNextBtn").addEventListener("click", () => moveEditingDay(1));
 
-    document.getElementById("dayClearStopsBtn").addEventListener("click", () => {
+    document.getElementById("dayClearStopsBtn").addEventListener("click", async () => {
       const editId = Number(document.getElementById("dayEditId").value);
       const day = state.days.find((d) => d.id === editId);
       if (!day || !day.stops.length) return;
-      if (!confirm(`確定要清空 Day ${day.id} 的所有景點嗎？（共 ${day.stops.length} 個）`)) return;
+      if (!(await askConfirm(`清空 Day ${day.id} 的景點？`, { text: `共 ${day.stops.length} 個景點會刪除。`, ok: "清空", danger: true }))) return;
       day.stops = [];
       saveState();
       renderAll();
@@ -11525,16 +11644,15 @@
       showToast(`已清空 Day ${day.id} 景點`);
     });
 
-    document.getElementById("dayDeleteBtn").addEventListener("click", () => {
+    document.getElementById("dayDeleteBtn").addEventListener("click", async () => {
       if (state.days.length <= 1) return;
       const editId = Number(document.getElementById("dayEditId").value);
       const idx = state.days.findIndex((d) => d.id === editId);
       if (idx < 0) return;
       const day = state.days[idx];
-      const stopNote = day.stops.length ? `，含 ${day.stops.length} 個景點` : "";
-      if (!confirm(`確定刪除 Day ${day.id}（${day.shortTitle || day.title}${stopNote}）嗎？\n後面的天數會自動往前遞補。`)) {
-        return;
-      }
+      const stopNote = day.stops.length ? `裡面的 ${day.stops.length} 個景點也會刪除，` : "";
+      const text = `${stopNote}後面的天數會自動往前遞補。`;
+      if (!(await askConfirm(`刪除 Day ${day.id}「${day.shortTitle || day.title}」？`, { text, ok: "刪除", danger: true }))) return;
       state.days.splice(idx, 1);
       renumberDaysAndPhotos();
       activeDayId = state.days[Math.min(idx, state.days.length - 1)].id;
@@ -11575,7 +11693,7 @@
         },
         true
       );
-      flightCardEl.addEventListener("click", (e) => {
+      flightCardEl.addEventListener("click", async (e) => {
         if (e.target.closest("a")) return;
         if (e.target.closest("#flightNoteToggle")) {
           toggleFlightNotes();
@@ -11591,8 +11709,8 @@
         if (edit && !shareView.active) {
           const { leg, field } = edit.dataset;
           const current = flightLegExtras(leg)[field] || "";
-          const label = field === "seat" ? "座位（例如 43H）" : "登機區 Zone（例如 4）";
-          const next = prompt(`${label}，留白則顯示 N/A：`, current);
+          const seat = field === "seat";
+          const next = await askText(seat ? "座位" : "登機區（Zone）", { value: current, placeholder: seat ? "例如 43H" : "例如 4" });
           if (next === null) return;
           if (!state.meta.flight) state.meta.flight = {};
           if (!state.meta.flight.legs) state.meta.flight.legs = {};
@@ -11738,6 +11856,8 @@
         if (e.target === backdrop) closeModal(backdrop.id);
       });
     });
+    bindSheetDrag();
+
     // The converter is ready to type in as soon as the drawer opens
     document.getElementById("budgetToolsBtn")?.addEventListener("click", () => {
       openModal("budgetToolsModal");
@@ -11750,6 +11870,13 @@
       const el = document.getElementById(id);
       el.addEventListener("focus", () => el.select());
     });
+
+    document.getElementById("askForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const field = document.getElementById("askInput");
+      if (settleAsk) settleAsk(field.hidden ? true : field.value);
+    });
+    document.getElementById("askCancelBtn").addEventListener("click", () => closeModal("askModal"));
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
@@ -11911,20 +12038,36 @@
 
     document.getElementById("checkForm").addEventListener("submit", (e) => {
       e.preventDefault();
-      const item = state.checklist.find((c) => c.id === checkEditingId);
-      const text = document.getElementById("checkTextInput").value.trim();
-      if (!item || !text) {
-        if (!item) closeModal("checkModal");
-        return;
-      }
+      const input = document.getElementById("checkTextInput");
+      const text = input.value.trim();
+      const editing = checkEditingId ? state.checklist.find((c) => c.id === checkEditingId) : null;
+      if (checkEditingId && !editing) closeModal("checkModal");
+      if (!text || (checkEditingId && !editing)) return;
+      const item = editing || { id: makeId("chk"), done: false };
       item.text = text;
       item.category = document.getElementById("checkCategoryInput").value;
       setCheckDue(item, document.getElementById("checkDueInput").value, document.getElementById("checkDueTimeInput").value);
+      if (!editing) state.checklist.push(item);
       saveState();
-      closeModal("checkModal");
       renderOverview();
       renderChecklist();
-      showToast("已更新");
+      if (editing) {
+        closeModal("checkModal");
+        showToast("已更新");
+        return;
+      }
+      // Packing lists come in runs: stay open for the next one
+      ["checkTextInput", "checkDueInput", "checkDueTimeInput"].forEach((id) => (document.getElementById(id).value = ""));
+      document.getElementById("checkCancelBtn").textContent = "完成";
+      input.focus({ preventScroll: true });
+      showToast("已新增，可以接著加下一項");
+    });
+
+    // Enter saves; an item is one line (Shift+Enter still breaks it)
+    document.getElementById("checkTextInput").addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+      e.preventDefault();
+      document.getElementById("checkForm").requestSubmit();
     });
 
     document.getElementById("checkDeleteBtn").addEventListener("click", () => {
@@ -11936,38 +12079,6 @@
       renderOverview();
       renderChecklist();
       showUndoToast("已刪除清單項目", () => putBack(state.checklist, item, index));
-    });
-
-    const duePicker = document.getElementById("checklistDuePicker");
-    const dueInput = document.getElementById("checklistDueInput");
-    dueInput.addEventListener("change", renderCheckDueDraft);
-    duePicker.addEventListener("click", () => {
-      if (typeof dueInput.showPicker !== "function") return;
-      try {
-        dueInput.showPicker();
-      } catch {
-        /* phones open the native picker from the overlaid input itself */
-      }
-    });
-
-    document.getElementById("addChecklistForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      if (shareView.active) return;
-      const input = document.getElementById("checklistTextInput");
-      const cat = document.getElementById("checklistCategoryInput").value;
-      const text = input.value.trim();
-      if (!text) return;
-
-      const item = { id: makeId("chk"), category: cat, text, done: false };
-      setCheckDue(item, dueInput.value, "");
-      state.checklist.push(item);
-      input.value = "";
-      dueInput.value = "";
-      renderCheckDueDraft();
-      saveState();
-      renderOverview();
-      renderChecklist();
-      showToast("已新增至清單");
     });
 
     // Phrase Show-to-Staff Modal & Copy
@@ -12347,13 +12458,13 @@
     document.getElementById("ledgerExportXlsxBtn")?.addEventListener("click", exportLedgerXlsx);
     document.getElementById("ledgerExportCsvBtn")?.addEventListener("click", exportLedgerCsv);
 
-    document.getElementById("ledgerMembers").addEventListener("click", (e) => {
+    document.getElementById("ledgerMembers").addEventListener("click", async (e) => {
       if (shareView.active) return;
       const rename = e.target.closest('[data-action="rename-member"]');
       if (rename) {
         const member = getLedgerMembers().find((m) => m.id === rename.dataset.memberId);
         if (!member) return;
-        const next = prompt("成員名稱：", member.name);
+        const next = await askText("成員名稱", { value: member.name });
         if (next === null) return;
         const name = next.trim().slice(0, 12);
         if (!name) return;
@@ -12502,8 +12613,8 @@
       }
     });
 
-    document.getElementById("cloudSignOutBtn").addEventListener("click", () => {
-      if (!confirm("登出後資料仍會保留在這台裝置，但不再與雲端同步。確定登出？")) return;
+    document.getElementById("cloudSignOutBtn").addEventListener("click", async () => {
+      if (!(await askConfirm("登出？", { text: "資料會留在這台裝置，但不再和雲端同步。", ok: "登出" }))) return;
       if (window.TripCloud && typeof window.TripCloud.signOut === "function") {
         window.TripCloud.signOut();
       }
@@ -12663,7 +12774,7 @@
       openModal("backupModal");
     });
 
-    document.getElementById("backupList").addEventListener("click", (e) => {
+    document.getElementById("backupList").addEventListener("click", async (e) => {
       const btn = e.target.closest("[data-backup-index]");
       if (!btn) return;
       const backup = readBackups()[Number(btn.dataset.backupIndex)];
@@ -12673,7 +12784,7 @@
         renderBackupList();
         return;
       }
-      if (!confirm("要用這份備份取代目前的資料嗎？\n目前的資料也會先另存成一份備份，可以再還原回來。")) return;
+      if (!(await askConfirm("還原這份備份？", { text: "會取代目前的資料；目前的資料會先另存一份，可以再還原回來。", ok: "還原" }))) return;
       writeLocalBackup("before-restore");
       state = parsed;
       activeDayId = state.days[0]?.id || 1;
@@ -12722,11 +12833,10 @@
       });
     });
 
-    document.getElementById("resetDataBtn").addEventListener("click", () => {
+    document.getElementById("resetDataBtn").addEventListener("click", async () => {
       if (shareView.active) return;
-      if (!confirm("確定要重設為預設的東京 8 日行程嗎？這會覆蓋目前的自訂修改。\n（目前的資料會先另存備份，可用「還原備份」找回）")) {
-        return;
-      }
+      const text = "你的修改會被蓋掉。目前的資料會先另存一份，可以用「還原備份」找回。";
+      if (!(await askConfirm("重設為預設的東京 8 日行程？", { text, ok: "重設", danger: true }))) return;
       writeLocalBackup("before-reset");
       refreshRestoreBtn();
       state = cloneDefault();
@@ -12747,9 +12857,37 @@
   // ---------- Offline PWA Registration ----------
 
   function registerServiceWorker() {
-    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
-    }
+    if (!("serviceWorker" in navigator) || !location.protocol.startsWith("http")) return;
+    const sw = navigator.serviceWorker;
+    let updateReady = false;
+    let checkedAt = Date.now();
+
+    // An open app never reloads by itself, so look for a new version when it comes back.
+    // The offline cache is named after the version it holds; the old one may still be
+    // around for a moment, and this page may already be running the new one.
+    const versionOf = (name) => Number((/v(\d+)$/.exec(name) || [])[1]) || 0;
+    sw.addEventListener("controllerchange", async () => {
+      const newest = Math.max(0, ...(await caches.keys()).map(versionOf));
+      if (newest <= versionOf(APP_VERSION)) return;
+      updateReady = true;
+      showActionToast("有新版本", "更新", () => location.reload(), 8000);
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        rememberPlace();
+        return;
+      }
+      // Nothing half-typed on screen: just open the new version, at the same spot
+      if (updateReady && !document.querySelector(".modal-backdrop.is-open")) {
+        location.reload();
+        return;
+      }
+      if (Date.now() - checkedAt < 10 * 60 * 1000) return;
+      checkedAt = Date.now();
+      sw.getRegistration().then((reg) => reg && reg.update()).catch(() => {});
+    });
+    window.addEventListener("pagehide", rememberPlace);
+    sw.register("./sw.js").catch(() => {});
   }
 
   // ---------- Bridge for the optional Firebase layer (cloud.js) ----------
@@ -12860,6 +12998,12 @@
   const todayTripDayId = getTodayTripDayId();
   if (todayTripDayId) activeDayId = todayTripDayId;
   initIncomingShare();
+  const lastPlace = shareView.active ? null : takeRememberedPlace();
+  if (lastPlace) {
+    activeView = lastPlace.view;
+    if (state.days.some((d) => d.id === lastPlace.day)) activeDayId = lastPlace.day;
+    scrollMemory[activeView] = { y: lastPlace.y, t: Date.now() };
+  }
   initTheme();
   initLedgerSelects();
   renderAll();
@@ -12873,19 +13017,11 @@
     document.documentElement.classList.add("has-vt");
   }
   const navbarEl = document.querySelector(".navbar");
-  const budgetBarEl = document.getElementById("budgetAppBar");
-  document.getElementById("budgetMiniTotal")?.addEventListener("click", () => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  });
   let navTicking = false;
   const syncNavbar = () => {
     navTicking = false;
     const y = window.scrollY;
     if (navbarEl) navbarEl.classList.toggle("is-scrolled", y > 4);
-    if (budgetBarEl) {
-      budgetBarEl.classList.toggle("is-scrolled", y > 4);
-      budgetBarEl.classList.toggle("show-mini", y > 88);
-    }
   };
   window.addEventListener(
     "scroll",
