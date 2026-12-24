@@ -59,34 +59,12 @@
   const SHARE_REPUBLISH_DELAY_MS = 4000;
   const EDITED_AT_KEY = "trip2japan_local_edited_at_v1";
 
-  // data.js describes one particular trip. Its migrations, transit guide and 實用資訊 cards
-  // belong to that trip only. It is recognised by its own stop ids, so a copy of it and a
-  // shared link of it still count.
-  const BUILT_IN_STOP_IDS = new Set(
-    (window.DEFAULT_TRIP_DATA.days || []).flatMap((d) => (d.stops || []).map((s) => s.id))
-  );
-  const APP_VERSION = "v139"; // the same as CACHE_NAME in sw.js
+  const APP_VERSION = "v140"; // the same as CACHE_NAME in sw.js
+  const DEFAULT_BUDGET_CAP = 150000; // yen
+  const WEEKDAY_ZH = ["日", "一", "二", "三", "四", "五", "六"];
   const DEFAULT_RATE = 0.209; // NT$ per yen, until a real rate has been fetched
-  // 交通方式 of the built-in stops as they were before they named their stations
-  // (used while saved data is loaded, so it has to be up here)
-  const OLD_TRANSIT = {
-    "d1-1": "N'EX 成田特快 → 新宿",
-    "d2-1": "新宿搭 JR 山手線 → 原宿站",
-    "d2-5": "JR 山手線回新宿",
-    "d3-1": "Busta 新宿 → 河口湖",
-    "d4-3": "河口湖站搭路線巴士",
-    "d4-4": "河口湖 → 秋葉原直達巴士",
-    "d4-5": "TX 筑波快線 秋葉原 → 淺草",
-    "d6-1": "都營淺草線至東銀座轉日比谷線",
-    "d6-2": "澀谷站步行至道玄坂",
-    "d7-1": "淺草 → 新宿轉小田急至片瀨江之島",
-    "d7-4": "片瀨江之島 → 市區轉車回淺草",
-    "d8-2": "都營淺草線直達成田 T2"
-  };
-  // 實用資訊 that is useful on any trip to Japan
-  const GENERIC_ESS_IDS = ["ess-emergency", "ess-phrases"];
-  const DEFAULT_BRAND = "東京、八日間";
-  const DEFAULT_TRIP_ID = "tokyo-2027";
+  const DEFAULT_BRAND = "我的旅程"; // for a trip without a name
+  const DEFAULT_TRIP_ID = "tokyo-2027"; // the first trip's id, from before there could be several
   const ACTIVE_TRIP_ID_KEY = "trip2japan_active_trip_v1";
   const TRIP_INDEX_KEY = "trip2japan_trips_index_v1";
   const TRIP_STATE_PREFIX = "trip2japan_trip_v1:";
@@ -161,17 +139,26 @@
 
   // ---------- Helpers ----------
 
-  function cloneDefault() {
-    return JSON.parse(JSON.stringify(window.DEFAULT_TRIP_DATA));
+  // The app comes with no trip of its own. Until there is one, this empty stand-in keeps
+  // the screens drawable behind the welcome page; it is never saved or uploaded.
+  function placeholderTrip() {
+    const now = new Date();
+    return normalizeState({
+      meta: { placeholder: true, title: DEFAULT_BRAND, hideHeroPhoto: true, hideDateRange: true, hideCountdown: true, budgetCapJpy: 0 },
+      days: [{ id: 1, date: formatIsoToDayLabel(formatDateToIso(now)), shortTitle: "Day 1", title: "第 1 天", stops: [] }]
+    });
   }
 
-  function isBuiltInTrip(trip = state) {
-    return ((trip && trip.days) || []).some((d) => (d.stops || []).some((s) => BUILT_IN_STOP_IDS.has(s.id)));
+  function isPlaceholder(trip = state) {
+    return Boolean(trip && trip.meta && trip.meta.placeholder);
+  }
+
+  function starter(key) {
+    return JSON.parse(JSON.stringify(window.STARTER_DATA[key]));
   }
 
   function genericEssentials() {
-    const cards = (window.DEFAULT_TRIP_DATA.essentials || []).filter((c) => GENERIC_ESS_IDS.includes(c.id));
-    const copy = JSON.parse(JSON.stringify(cards));
+    const copy = starter("essentials");
     // 住宿 fills itself from the trip's hotels, and stays out of sight until there is one
     copy.splice(
       1,
@@ -182,223 +169,8 @@
     return copy;
   }
 
-  function hydrateCoordinates(parsed) {
-    const defaultCoords = new Map();
-    (window.DEFAULT_TRIP_DATA.days || []).forEach((d) => {
-      (d.stops || []).forEach((s) => {
-        if (typeof s.lat === "number" && typeof s.lng === "number") {
-          defaultCoords.set(s.id, { lat: s.lat, lng: s.lng, query: s.mapQuery });
-        }
-      });
-    });
-    (parsed.days || []).forEach((d) => {
-      (d.stops || []).forEach((s) => {
-        if ((typeof s.lat !== "number" || typeof s.lng !== "number") && defaultCoords.has(s.id)) {
-          const c = defaultCoords.get(s.id);
-          if (s.mapQuery && s.mapQuery !== c.query) return; // it is a different place now
-          s.lat = c.lat;
-          s.lng = c.lng;
-        }
-      });
-    });
-    return parsed;
-  }
-
-  // Mi-HOTEL ASAKUSA address confirmed (台東区千束 1-15-5, same building as
-  // LA・PACE ASAKUSA). Saved trips keep the old placeholder text and pin, so
-  // copy the new defaults over — but only for fields the user hasn't edited.
-  function migrateAsakusaHotel(parsed) {
-    const defaults = window.DEFAULT_TRIP_DATA;
-    const OLD_PIN = { lat: 35.7148, lng: 139.7932 };
-    const replaceIfUnchanged = (target, source, key, oldValue) => {
-      if (target && source && target[key] === oldValue) target[key] = source[key];
-    };
-
-    replaceIfUnchanged(
-      parsed.meta.hotel,
-      defaults.meta.hotel,
-      "checkIn",
-      "1/9–13 Mi-HOTEL ASAKUSA 浅草（已確認 4 晚 NT$9,735，取代 LA・PACE）· 地址待查證"
-    );
-    replaceIfUnchanged(parsed.meta.hotel, defaults.meta.hotel, "mapQuery", "Mi-HOTEL ASAKUSA Tokyo");
-
-    const findStop = (data, id) => {
-      for (const day of data.days || []) {
-        const stop = (day.stops || []).find((s) => s.id === id);
-        if (stop) return stop;
-      }
-      return null;
-    };
-    const oldStopValues = {
-      "d4-6": {
-        note: "1/9–1/13 連住 4 晚（已確認 NT$9,735，取代 LA・PACE）；與朋友會合改 2 人行\n待查證：確切地址、入住時間與最近車站",
-        transit: "淺草站周邊",
-        mapQuery: "Mi-HOTEL ASAKUSA Tokyo"
-      },
-      "d8-1": { mapQuery: "Asakusa Station Toei Asakusa Line" }
-    };
-    Object.entries(oldStopValues).forEach(([id, fields]) => {
-      const stop = findStop(parsed, id);
-      const fresh = findStop(defaults, id);
-      if (!stop || !fresh) return;
-      Object.entries(fields).forEach(([key, oldValue]) => replaceIfUnchanged(stop, fresh, key, oldValue));
-      if (stop.lat === OLD_PIN.lat && stop.lng === OLD_PIN.lng) {
-        stop.lat = fresh.lat;
-        stop.lng = fresh.lng;
-      }
-    });
-
-    const item = (parsed.checklist || []).find((c) => c.id === "c3");
-    const freshItem = (defaults.checklist || []).find((c) => c.id === "c3");
-    replaceIfUnchanged(item, freshItem, "text", "查證 Mi-HOTEL ASAKUSA 確切地址、入住時間與最近車站");
-  }
-
-  // Shinjuku NUTS address/pin, Mi-HOTEL check-in hours, Kawaguchiko & Tokyo
-  // sunrise/sunset times, SHIBUYA SKY pricing, store hours, and Nov 2026
-  // tax-free refund rules verified (2026/12/13). Only replace untouched defaults.
-  function migrateVerifiedTripDetails(parsed) {
-    const defaults = window.DEFAULT_TRIP_DATA;
-    const replaceIfUnchanged = (target, source, key, oldValue) => {
-      if (target && source && target[key] === oldValue) target[key] = source[key];
-    };
-
-    replaceIfUnchanged(parsed.meta, defaults.meta, "exchangeRate", 0.215);
-    replaceIfUnchanged(
-      parsed.meta.hotel,
-      defaults.meta.hotel,
-      "address",
-      "1/6–7 新宿 NUTS 酒店（已確認）｜1/8 河口湖 HAOSTAY（大池公園一帶，分館未確認）"
-    );
-    replaceIfUnchanged(
-      parsed.meta.hotel,
-      defaults.meta.hotel,
-      "checkIn",
-      "1/9–13 Mi-HOTEL ASAKUSA 浅草（已確認 4 晚 NT$9,735）· 台東區千束 1-15-5（與 LA・PACE 同棟）· TX 淺草站步行約 5 分"
-    );
-
-    const findDay = (data, id) => (data.days || []).find((d) => d.id === id) || null;
-    const findStop = (data, id) => {
-      for (const day of data.days || []) {
-        const stop = (day.stops || []).find((s) => s.id === id);
-        if (stop) return stop;
-      }
-      return null;
-    };
-
-    const day3 = findDay(parsed, 3);
-    const freshDay3 = findDay(defaults, 3);
-    if (day3 && freshDay3 && day3.highlights && freshDay3.highlights) {
-      replaceIfUnchanged(day3.highlights, freshDay3.highlights, "tip", "不租車；12/8 訂去程巴士");
-    }
-    const day4 = findDay(parsed, 4);
-    const freshDay4 = findDay(defaults, 4);
-    if (day4 && freshDay4 && day4.highlights && freshDay4.highlights) {
-      replaceIfUnchanged(day4.highlights, freshDay4.highlights, "photo", "大池公園日出 6:50・忍野八海");
-    }
-
-    const oldStopValues = {
-      "d1-2": {
-        note: "預估 21:30–22:00 抵達新宿（估計值）\n1/6、1/7 連住兩晚（已確認）；飯店確切位置待查證",
-        transit: "新宿站前往飯店",
-        mapQuery: "NUTS Hotel Shinjuku Tokyo"
-      },
-      "d2-2": {
-        note: "地址：神宮前 4-24-14（帶護照辦免稅，退稅規定出發前確認）\n今日購買戰利品需自己帶去河口湖（1/8–1/9）\n備案：銀座概念店（銀座 5-6-2）／新宿全球最大旗艦店（新宿 3-11-26）"
-      },
-      "d3-1": {
-        note: "車程約 2 小時，全程不租車（巴士／大眾運輸／必要時計程車）\n待辦：12/8 訂去程巴士（1/9 回程另訂直達秋葉原班次）"
-      },
-      "d3-3": {
-        note: "拍照：Tamron 75mm 端拍富士山日落（日落時間出發前查證）\n零下電池掉電快，備用電池放外套內袋保暖"
-      },
-      "d3-4": {
-        note: "分館尚未確認，圖釘約在大池公園一帶、離湖約 300 公尺（估計值）\n早點休息，準備隔日 6:25 出門拍日出"
-      },
-      "d4-1": {
-        note: "6:25 出門步行約 5 分（日出約 6:50 未查證）；75mm 端拍攝、備用電池放內袋\n未定案：是否改走長崎公園日出（步行約 20–30 分估計）"
-      },
-      "d4-6": {
-        note: "1/9–1/13 連住 4 晚（已確認 NT$9,735）；與朋友會合改 2 人行\n地址：東京都台東区千束 1-15-5（與 LA・PACE ASAKUSA 同棟）\n待查證：入住時間"
-      },
-      "d5-4": {
-        note: "集中逛藥妝並吃晚餐，帶護照辦免稅（消耗品封袋出境前勿拆）"
-      },
-      "d6-2": {
-        note: "地址：道玄坂 2-29-22（11:00–20:00），日本旗艦店可客製刺繡\n當天為成人之日（成人の日），人潮較多步調放慢；帶護照辦免稅"
-      },
-      "d6-3": {
-        note: "需搶票：12/28 0:00 JST（台灣 12/27 23:00，出發前確認官網）\n禁帶三腳架與包包，Oakley 購物袋須先寄置物櫃",
-        cost: 2500
-      },
-      "d7-3": {
-        note: "期間 2026/12/1–2027/2/28，點燈 17:00–20:00，入場約 ¥500\n傍晚先拍江之島日落，接續拍攝燈飾夜景（海邊風大注意保暖）"
-      },
-      "d8-1": {
-        note: "確認護照、免稅消耗品未拆封\nSony a7C II、相機鋰電池與行動電源隨身登機"
-      },
-      "d8-3": {
-        note: "預留充裕時間報到、過安檢與機場免稅伴手禮採買"
-      }
-    };
-    Object.entries(oldStopValues).forEach(([id, fields]) => {
-      const stop = findStop(parsed, id);
-      const fresh = findStop(defaults, id);
-      if (!stop || !fresh) return;
-      Object.entries(fields).forEach(([key, oldValue]) => replaceIfUnchanged(stop, fresh, key, oldValue));
-      if (id === "d1-2" && stop.lat === 35.6915 && stop.lng === 139.7082) {
-        stop.lat = fresh.lat;
-        stop.lng = fresh.lng;
-      }
-    });
-
-    const checklistMigrations = [
-      { id: "c1", oldTexts: ["12/8 訂 1/8 新宿→河口湖去程巴士；並查 1/9 河口湖→秋葉原直達巴士 1 月時刻表與訂票（Fuji Express / VIP Liner）"] },
-      { id: "c2", oldTexts: ["12/28 0:00 JST（台灣 12/27 23:00）搶 1/11 澀谷 Sky 日落時段（出發前至官網確認開賣日）"] },
-      { id: "c3", oldTexts: ["查證 Mi-HOTEL ASAKUSA 入住時間（地址已確認：台東區千束 1-15-5，TX 淺草站步行約 5 分）"], markDone: true },
-      { id: "c4", oldTexts: ["查證東京新宿區 NUTS 酒店確切位置（評估 1/6 晚步行宵夜範圍）"], markDone: true },
-      { id: "c5", oldTexts: ["確認河口湖 HAOSTAY 確切分館位置（目前圖釘在大池公園一帶）"] },
-      {
-        id: "c7",
-        oldTexts: [
-          "出發前確認各店退稅規定、景點營業時間／票價與 1/8–1/9 實際日出日落時間",
-          "出發前確認各店退稅規定、景點營業時間／票價（1/8 日落 16:48、1/9 日出 06:55 已查證）"
-        ],
-        markDone: true
-      }
-    ];
-    checklistMigrations.forEach(({ id, oldTexts, markDone }) => {
-      const item = (parsed.checklist || []).find((c) => c.id === id);
-      const freshItem = (defaults.checklist || []).find((c) => c.id === id);
-      if (item && freshItem && oldTexts.includes(item.text)) {
-        item.text = freshItem.text;
-        if (markDone) item.done = true;
-      }
-    });
-  }
-
-  // Each day (except arrival day and departure day, which already start/end
-  // at the hotel) now begins with a "depart from hotel" stop. Insert them
-  // once into saved trips; the flag stops deleted ones from coming back.
-  function migrateHotelDepartures(parsed) {
-    if (parsed.meta.hotelDeparturesAdded) return;
-    const ids = ["d2-0", "d3-0", "d4-0", "d5-0", "d6-0", "d7-0"];
-    ids.forEach((id) => {
-      const dayId = Number(id.slice(1, id.indexOf("-")));
-      const day = (parsed.days || []).find((d) => d.id === dayId);
-      const freshDay = (window.DEFAULT_TRIP_DATA.days || []).find((d) => d.id === dayId);
-      const fresh = freshDay && (freshDay.stops || []).find((s) => s.id === id);
-      if (!day || !fresh) return;
-      if (!Array.isArray(day.stops)) day.stops = [];
-      if (day.stops.some((s) => s.id === id)) return;
-      day.stops.unshift(JSON.parse(JSON.stringify(fresh)));
-    });
-    parsed.meta.hotelDeparturesAdded = true;
-  }
-
   function ensureLedger(parsed) {
-    const defaults = isBuiltInTrip(parsed)
-      ? window.DEFAULT_TRIP_DATA.ledger
-      : { members: [{ id: "m1", name: "我" }], entries: [] };
+    const defaults = { members: [{ id: "m1", name: "我" }], entries: [] };
     if (!parsed.ledger || typeof parsed.ledger !== "object") {
       parsed.ledger = JSON.parse(JSON.stringify(defaults));
     }
@@ -420,65 +192,12 @@
 
   // Lodging as one entry per hotel (older data only had one combined text block)
   function ensureHotels(parsed) {
-    const defaults = window.DEFAULT_TRIP_DATA.meta.hotels || [];
-    if (!Array.isArray(parsed.meta.hotels)) {
-      parsed.meta.hotels = isBuiltInTrip(parsed) ? JSON.parse(JSON.stringify(defaults)) : [];
-    }
+    if (!Array.isArray(parsed.meta.hotels)) parsed.meta.hotels = [];
     parsed.meta.hotels = parsed.meta.hotels.filter((h) => h && typeof h === "object");
-    // Phone numbers came later: fill them into saved hotels that never had one
     parsed.meta.hotels.forEach((h) => {
-      if (typeof h.phone === "string") return;
-      const fresh = defaults.find((d) => d.id === h.id);
-      h.phone = fresh && fresh.phone ? fresh.phone : "";
-      // The HAOSTAY number belongs to the main building; say so while the branch is unconfirmed
-      if (h.id === "h2" && h.note === "分館未確認" && fresh) h.note = fresh.note;
-      if (h.id === "h2" && h.mapQuery === "HAOSTAY Kawaguchiko" && fresh) h.mapQuery = fresh.mapQuery;
+      if (typeof h.phone !== "string") h.phone = "";
     });
     return parsed;
-  }
-
-  // The HAOSTAY stops (1/8 check-in, 1/9 departure and the 08:00 return) used
-  // to navigate to Oike Park, so "back to the hotel" led to the park. Point
-  // them at the hotel, but only where the user hasn't changed the map target.
-  // Also stagger 1/9's first two stops, which both said 06:25.
-  function migrateHaostayStops(parsed) {
-    const OLD_QUERY = "Oike Park Kawaguchiko";
-    const freshStops = new Map();
-    (window.DEFAULT_TRIP_DATA.days || []).forEach((d) => (d.stops || []).forEach((s) => freshStops.set(s.id, s)));
-    (parsed.days || []).forEach((d) => {
-      (d.stops || []).forEach((s) => {
-        const fresh = freshStops.get(s.id);
-        if (!fresh) return;
-        if (["d3-4", "d4-0", "d4-2"].includes(s.id) && s.mapQuery === OLD_QUERY) s.mapQuery = fresh.mapQuery;
-        if (s.id === "d4-1" && s.time === "06:25") s.time = fresh.time;
-      });
-    });
-  }
-
-  // The timetable page is gone: its stations, tips and links now live in the stops. Text
-  // nobody has changed gets the new wording; edited stops stay as they are.
-  function migrateTransitLines(parsed) {
-    delete parsed.transitGuide;
-    delete parsed.transitStations;
-    if (parsed.meta.transitLinesAdded) return;
-    parsed.meta.transitLinesAdded = true;
-    if (!isBuiltInTrip(parsed)) {
-      const cards = parsed.essentials;
-      if (cards.some((c) => c.stays) && !cards.some((c) => c.id === "ess-transit")) {
-        cards.splice(cards.findIndex((c) => c.stays), 0, cleanEssCard(genericEssentials().find((c) => c.moves)));
-      }
-      return;
-    }
-    const fresh = new Map(window.DEFAULT_TRIP_DATA.days.flatMap((d) => d.stops.map((s) => [s.id, s])));
-    parsed.days.forEach((day) =>
-      (day.stops || []).forEach((stop) => {
-        const next = OLD_TRANSIT[stop.id] && fresh.get(stop.id);
-        if (!next || stop.transit !== OLD_TRANSIT[stop.id]) return;
-        stop.transit = next.transit;
-        // The new notes are the old ones plus a line or two
-        if (stop.note && next.note.startsWith(`${stop.note}\n`)) stop.note = next.note;
-      })
-    );
   }
 
   // Every entry keeps the exchange rate of the day it was written down. Entries from before
@@ -495,19 +214,6 @@
         if (!(Number(budget.dayRates[date]) > 0)) budget.dayRates[date] = rate;
       });
     }
-  }
-
-  // Deadlines came later: fill in the one the built-in list already had in words. Once
-  // only, so a deadline the user clears stays cleared.
-  function migrateChecklistDue(parsed) {
-    if (parsed.meta.checklistDueAdded || !isBuiltInTrip(parsed)) return;
-    (window.DEFAULT_TRIP_DATA.checklist || []).forEach((fresh) => {
-      const item = fresh.due && parsed.checklist.find((c) => c.id === fresh.id);
-      if (!item || item.due || item.text !== fresh.text) return;
-      item.due = fresh.due;
-      if (fresh.dueTime) item.dueTime = fresh.dueTime;
-    });
-    parsed.meta.checklistDueAdded = true;
   }
 
   // 入住／退房 times written in a note: 「入住 16:00 起…／退房 10:00」
@@ -528,11 +234,6 @@
   // meta.hotels is the one place lodging is kept. Each hotel remembers its 「入住」 stop
   // (stopId) so both stay in step; older data is linked here by the arrival date.
   function linkHotels(parsed) {
-    const OLD_TITLES = {
-      "d1-2": "入住 東京新宿區 NUTS 酒店",
-      "d3-4": "入住河口湖 HAOSTAY",
-      "d4-6": "入住 Mi-HOTEL ASAKUSA 浅草"
-    };
     const taken = new Set(parsed.meta.hotels.map((h) => h.stopId).filter(Boolean));
     const findStop = (id) => {
       for (const day of parsed.days) {
@@ -558,8 +259,6 @@
         h.checkIn = fromStop.checkIn || fromNote.checkIn;
         h.checkOut = fromStop.checkOut || fromNote.checkOut;
       }
-      // The three places used to spell the same hotel differently
-      if (stop && h.name && OLD_TITLES[stop.id] === stop.title) stop.title = `入住 ${h.name}`;
     });
     return parsed;
   }
@@ -585,97 +284,55 @@
 
   // 實用資訊 cards: older saves have none (the page used to be fixed HTML).
   function ensureEssentials(parsed) {
-    const builtIn = isBuiltInTrip(parsed);
-    if (!Array.isArray(parsed.essentials)) {
-      parsed.essentials = builtIn
-        ? JSON.parse(JSON.stringify(window.DEFAULT_TRIP_DATA.essentials || []))
-        : genericEssentials();
-    }
+    if (!Array.isArray(parsed.essentials)) parsed.essentials = genericEssentials();
     parsed.essentials = parsed.essentials.filter((c) => c && typeof c === "object" && c.id).map(cleanEssCard);
-
-    // The 住宿 card used to repeat the hotels as plain text
-    const OLD_STAY_ROWS = [
-      { k: "1/6–7 新宿", v: "CITY HOTEL N.U.T.S · 16:00 / 10:00（御苑前站 3 號口 3 分）" },
-      { k: "1/8 河口湖", v: "HAOSTAY（待確認：船津本館／美術館前館）" },
-      { k: "1/9–13 淺草", v: "Mi-HOTEL ASAKUSA · 16:00 / 11:00（自助・無電梯）" }
-    ];
-    const isOldRow = (r) => OLD_STAY_ROWS.some((o) => o.k === r.k && o.v === r.v);
-    // … and the 交通轉乘 card the rides
-    const OLD_MOVE_ROWS = [
-      { k: "1/6 進市區", v: "成田 T2 → N'EX 直達新宿（約 90 分）" },
-      { k: "1/8 去河口湖", v: "新宿高速巴士（約 2 小時）" },
-      { k: "1/9 回淺草", v: "河口湖直達秋葉原（¥2,200・2h15）→ 轉筑波快線 TX" },
-      { k: "1/13 去機場", v: "09:30 淺草搭都營淺草線直達成田 T2（約 60 分）" }
-    ];
-    if (builtIn) {
-      // Only when all three are still the original text; an edited card is left alone
-      const card = parsed.essentials.find((c) => c.id === "ess-stay" && !c.stays);
-      if (card && card.rows.filter(isOldRow).length === OLD_STAY_ROWS.length) {
-        card.stays = true;
-        card.rows = card.rows.filter((r) => !isOldRow(r));
+    if (!Array.isArray(parsed.phrases)) parsed.phrases = starter("phrases");
+    // Trips from before the 交通轉乘 card listed the rides by itself get it once
+    if (!parsed.meta.transitLinesAdded) {
+      const at = parsed.essentials.findIndex((c) => c.stays);
+      if (at >= 0 && !parsed.essentials.some((c) => c.id === "ess-transit")) {
+        parsed.essentials.splice(at, 0, cleanEssCard(genericEssentials().find((c) => c.moves)));
       }
-      const rides = parsed.essentials.find((c) => c.id === "ess-transit" && !c.moves);
-      if (rides && JSON.stringify(rides.rows) === JSON.stringify(OLD_MOVE_ROWS)) {
-        rides.moves = true;
-        rides.rows = [];
-      }
-      parsed.essentials = parsed.essentials.map(cleanEssCard);
-    } else {
-      // Trips made with an older version started out with the Tokyo trip's cards:
-      // drop the ones nobody has edited since.
-      const tokyoCards = (window.DEFAULT_TRIP_DATA.essentials || []).filter((c) => !GENERIC_ESS_IDS.includes(c.id));
-      const untouched = new Set(
-        tokyoCards.map((c) =>
-          JSON.stringify(
-            cleanEssCard({
-              ...c,
-              stays: false,
-              moves: false,
-              rows: [...(c.stays ? OLD_STAY_ROWS : c.moves ? OLD_MOVE_ROWS : []), ...(c.rows || [])]
-            })
-          )
-        )
-      );
-      const kept = parsed.essentials.filter((c) => !untouched.has(JSON.stringify(c)));
-      if (kept.length !== parsed.essentials.length && !kept.some((c) => c.id === "ess-stay")) {
-        const stay = genericEssentials().find((c) => c.id === "ess-stay");
-        const at = kept.findIndex((c) => c.id === "ess-emergency") + 1;
-        kept.splice(at, 0, cleanEssCard(stay));
-      }
-      parsed.essentials = kept;
+      parsed.meta.transitLinesAdded = true;
     }
-    if (!Array.isArray(parsed.phrases)) parsed.phrases = JSON.parse(JSON.stringify(window.DEFAULT_TRIP_DATA.phrases || []));
     return parsed;
+  }
+
+  // Up to v139 the app itself carried the first trip, and showed these three texts whenever
+  // that trip had none of its own. Now they are written into the trip, so nothing on it
+  // changes. Can go once every phone with that trip has opened v140 or later.
+  function keepOldDefaults(parsed) {
+    const meta = parsed.meta;
+    if (!parsed.days.some((d) => (d.stops || []).some((s) => /^d\d-\d$/.test(s.id)))) return;
+    if (meta.heroPhoto === undefined) meta.heroPhoto = "assets/tokyo-hero.jpg";
+    if (meta.heroCaption === undefined) meta.heroCaption = "Tokyo Winter 2027 · Sony a7C II + Tamron 28-75mm";
+    if (meta.checklistDesc === undefined) {
+      meta.checklistDesc = "含 12/8 巴士訂票、12/28 搶澀谷 Sky、未查證住宿與冬季防寒攝影裝備，狀態自動儲存。";
+    }
   }
 
   // Shared by local load, JSON import and Firebase sync so every source of
   // state goes through the same migrations.
   function normalizeState(parsed) {
     if (!parsed || !parsed.meta || !Array.isArray(parsed.days)) return null;
-    if (parsed.meta.title === "東京八日。") {
-      parsed.meta.title = "東京、八日間。";
-    }
     if (!Array.isArray(parsed.expenses)) parsed.expenses = [];
     parsed.expenses = parsed.expenses.filter((x) => x && typeof x === "object" && x.id);
     parsed.expenses.forEach((x) => {
       if ("tags" in x && !Array.isArray(x.tags)) delete x.tags;
     });
     if (!Array.isArray(parsed.checklist)) parsed.checklist = [];
-    if (!Array.isArray(parsed.phrases)) {
-      parsed.phrases = JSON.parse(JSON.stringify((window.DEFAULT_TRIP_DATA && window.DEFAULT_TRIP_DATA.phrases) || []));
-    }
-    migrateAsakusaHotel(parsed);
-    migrateVerifiedTripDetails(parsed);
-    migrateHotelDepartures(parsed);
+    parsed.days.forEach((d) => {
+      if (!Array.isArray(d.stops)) d.stops = [];
+    });
+    delete parsed.transitGuide;
+    delete parsed.transitStations;
     ensureLedger(parsed);
     ensureEssentials(parsed);
     ensureHotels(parsed);
-    migrateHaostayStops(parsed);
     linkHotels(parsed);
-    migrateChecklistDue(parsed);
-    migrateTransitLines(parsed);
+    keepOldDefaults(parsed);
     stampEntryRates(parsed);
-    return hydrateCoordinates(parsed);
+    return parsed;
   }
 
   function readActiveTripId() {
@@ -771,7 +428,7 @@
   }
 
   function writeTripState(id, tripState, options = {}) {
-    if (!id || !tripState) return;
+    if (!id || !tripState || isPlaceholder(tripState)) return;
     const json = JSON.stringify(tripState);
     try {
       localStorage.setItem(`${TRIP_STATE_PREFIX}${id}`, json);
@@ -865,12 +522,8 @@
       }
     }
     if (!nextState) {
-      if (targetId === DEFAULT_TRIP_ID) {
-        nextState = cloneDefault();
-      } else {
-        showToast("找不到這份行程資料，請確認網路連線後再試");
-        return;
-      }
+      showToast("找不到這份行程資料，請確認網路連線後再試");
+      return;
     }
 
     writeActiveTripId(targetId);
@@ -893,6 +546,7 @@
   }
 
   function createNewTrip({ title, startIso, count, cityId, landmarkId, hideLandmark }) {
+    const isFirst = isPlaceholder();
     // Keep the current trip safely saved in the Trip Library before creating the new one
     flushShareRepublish();
     writeTripState(activeTripId, state, { touch: false });
@@ -938,7 +592,7 @@
         countdownDate: startIso,
         hideCountdown: false,
         exchangeRate: prevRate,
-        budgetCapJpy: 150000,
+        budgetCapJpy: DEFAULT_BUDGET_CAP,
         hotelDeparturesAdded: true,
         flight: { outbound: "", inbound: "", note: "" },
         hotels: []
@@ -946,7 +600,7 @@
       days,
       expenses: [],
       checklist: [],
-      phrases: JSON.parse(JSON.stringify((window.DEFAULT_TRIP_DATA && window.DEFAULT_TRIP_DATA.phrases) || [])),
+      phrases: starter("phrases"),
       essentials: genericEssentials(),
       ledger: {
         members: [{ id: "m1", name: "我" }],
@@ -971,7 +625,7 @@
     renderAll();
     closeModal("blankTripModal");
     navigateTo("overview", { force: true, freshScroll: true });
-    showToast(`已建立新行程（原行程保留在「我的行程」）`);
+    showToast(isFirst ? "行程建好了，到「行程」按 ＋ 加入景點" : "已建立新行程，原本的行程還在「我的行程」");
   }
 
   function duplicateTrip(sourceId) {
@@ -1044,7 +698,7 @@
     } catch (err) {
       console.warn("Unable to read saved trip state:", err);
     }
-    return cloneDefault();
+    return placeholderTrip();
   }
 
   // Persists locally, then hands the state to the optional Firebase layer
@@ -1055,6 +709,7 @@
       if (isFollowing()) saveFollowProgress();
       return;
     }
+    if (isPlaceholder()) return;
     if (!options.skipCloud && !state.meta.rateLocked && autoRate) {
       // Along with a real edit, so devices that never fetched a rate have a recent one
       state.meta.exchangeRate = Number(autoRate.rate);
@@ -1101,8 +756,6 @@
   const PHOTO_MAX_EDGE = 1600;
   const PHOTO_MAX_CHARS = 700000;
   const HERO_PHOTO_KEY = "hero";
-  const DEFAULT_HERO_PHOTO = "assets/tokyo-hero.jpg";
-  const DEFAULT_HERO_CAPTION = "Tokyo Winter 2027 · Sony a7C II + Tamron 28-75mm";
   let customPhotos = {};
 
   function photoStorageKey(dayId, tripId = activeTripId) {
@@ -1195,14 +848,12 @@
     if (!shareView.active && customPhotos[photoStorageKey(HERO_PHOTO_KEY)]) {
       return customPhotos[photoStorageKey(HERO_PHOTO_KEY)];
     }
-    if (typeof meta.heroPhoto === "string") return meta.heroPhoto;
-    return DEFAULT_HERO_PHOTO;
+    return String(meta.heroPhoto || "");
   }
 
   function getHeroCaptionText() {
     const meta = (state && state.meta) || {};
-    if (typeof meta.heroCaption === "string") return meta.heroCaption.trim();
-    return DEFAULT_HERO_CAPTION;
+    return String(meta.heroCaption || "").trim();
   }
 
   function renderHeroMedia() {
@@ -1750,7 +1401,7 @@
   // What matters right now: before the trip the first meeting point, during it the next stop.
   function getNowInfo() {
     const range = getTripDates();
-    if (!range || !state.days.length) return null;
+    if (!range || !state.days.some((d) => d.stops.length)) return null;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const DAY_MS = 86400000;
@@ -1944,7 +1595,7 @@
     { key: "inbound", label: "回程" }
   ];
 
-  // "1/6 JX804 · TPE T1 15:00 → NRT T2 19:00" → structured leg (any piece may be missing)
+  // "5/1 BR198 · TPE T2 08:50 → NRT T1 13:15" → structured leg (any piece may be missing)
   function parseFlightLeg(text) {
     const t = String(text || "").trim();
     if (!t) return null;
@@ -2184,7 +1835,6 @@
 
   // ---------- Date & Day Helpers ----------
 
-  const WEEKDAY_ZH = ["日", "一", "二", "三", "四", "五", "六"];
 
   function getTripYear() {
     const cd = parseIsoDate(state && state.meta && state.meta.countdownDate);
@@ -2358,7 +2008,7 @@
     renderHeroLandmark(meta);
     renderHeroMedia();
     renderHeroTitle(document.getElementById("heroTitle"), meta.title);
-    const brandText = meta.brand || DEFAULT_BRAND;
+    const brandText = meta.brand || String(meta.title || "").replace(/[。.]$/, "").slice(0, 16) || DEFAULT_BRAND;
     document.getElementById("brandText").textContent = brandText;
     renderBrandMarkEl(
       document.getElementById("brandMark"),
@@ -7586,7 +7236,7 @@
     // --- Sheet 2: 分帳結算 ---
     const settleRows = [
       { height: 26, cells: [{ v: "旅程記帳總覽", s: S.SEC }, { v: "", s: S.SEC }, { v: "", s: S.SEC }, { v: "", s: S.SEC }] },
-      { cells: [{ v: "旅程名稱", s: S.HDR }, { v: (state.meta && state.meta.title) || "東京、八日間", s: S.TXT }, { v: "匯出日期", s: S.HDR }, { v: todayIso(), s: S.CTR }] },
+      { cells: [{ v: "旅程名稱", s: S.HDR }, { v: (state.meta && state.meta.title) || DEFAULT_BRAND, s: S.TXT }, { v: "匯出日期", s: S.HDR }, { v: todayIso(), s: S.CTR }] },
       { cells: [{ v: "目前匯率 (1 JPY → TWD)", s: S.HDR }, { v: rate, s: S.RATE }, { v: "記帳筆數", s: S.HDR }, { v: settlements.length ? `支出 ${expenses.length} 筆 · 還款 ${settlements.length} 筆` : `支出 ${expenses.length} 筆`, s: S.CTR }] },
       { cells: [{ v: "旅費總支出 (JPY)", s: S.HDR }, { v: Math.round(total), s: S.TOT_JPY }, { v: "換算台幣 (TWD)", s: S.HDR }, { v: Math.round(total.twd), s: S.TOT_TWD }] },
       { cells: [] },
@@ -7955,6 +7605,21 @@
     return `<svg class="trip-lib-thumb-svg is-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.6 13.6 8.5 15.5 10.4 10.4 15.5 8.5"/></svg>`;
   }
 
+  // First time here: make a trip, or bring one back from the account or a backup file
+  function renderWelcome() {
+    const show = isPlaceholder() && !shareView.active;
+    document.getElementById("welcome").hidden = !show;
+    document.body.classList.toggle("is-welcome", show);
+    if (!show) return;
+    const { status = "local", user, message = "" } = cloudInfo;
+    const failed = status === "stalled" || status === "error";
+    const note = !user ? "" : failed ? message : status === "synced" ? "這個帳號裡還沒有行程。" : "正在帶回你的行程…";
+    const noteEl = document.getElementById("welcomeStatus");
+    noteEl.textContent = note;
+    noteEl.hidden = !note;
+    document.getElementById("welcomeSignInBtn").hidden = Boolean(user) || !(status === "signed-out" || status === "error");
+  }
+
   function renderCloudStatus() {
     const status = cloudInfo.status || "local";
     const text = CLOUD_STATUS_TEXT[status] || status;
@@ -7965,10 +7630,7 @@
       btn.title = `帳號、行程與設定（${text}）`;
     }
 
-    // Resetting only makes sense for the trip the app comes with
-    const resetBtn = document.getElementById("resetDataBtn");
-    if (resetBtn) resetBtn.hidden = !isBuiltInTrip();
-
+    renderWelcome();
     renderAccount(status, text);
     renderTripLibrary();
   }
@@ -8117,107 +7779,6 @@
     return copy;
   }
 
-  function computeTripDiff(snapshot, includeBudget) {
-    const base = window.DEFAULT_TRIP_DATA;
-    const diff = {};
-
-    // Meta diff
-    const metaDiff = {};
-    Object.keys(snapshot.meta || {}).forEach((k) => {
-      if (!includeBudget && k === "budgetCapJpy") return;
-      if (JSON.stringify(snapshot.meta[k]) !== JSON.stringify(base.meta[k])) {
-        metaDiff[k] = snapshot.meta[k];
-      }
-    });
-    if (Object.keys(metaDiff).length) diff.meta = metaDiff;
-
-    // Days diff: store only days that differ from default
-    const daysChanged = {};
-    let hasDayDiff = (snapshot.days || []).length !== (base.days || []).length;
-    if (!hasDayDiff) {
-      (snapshot.days || []).forEach((day, idx) => {
-        if (JSON.stringify(day) !== JSON.stringify(base.days[idx])) {
-          daysChanged[idx] = day;
-          hasDayDiff = true;
-        }
-      });
-      if (Object.keys(daysChanged).length) diff.dayPatches = daysChanged;
-    } else {
-      diff.days = snapshot.days;
-    }
-
-    // Checklist diff
-    if (JSON.stringify(snapshot.checklist || []) !== JSON.stringify(base.checklist || [])) {
-      const baseById = new Map((base.checklist || []).map((c) => [c.id, c]));
-      const sameShape =
-        (snapshot.checklist || []).length === (base.checklist || []).length &&
-        (snapshot.checklist || []).every((c, idx) => c.id === base.checklist[idx].id && c.text === base.checklist[idx].text && c.category === base.checklist[idx].category && c.due === base.checklist[idx].due && c.dueTime === base.checklist[idx].dueTime);
-      if (sameShape) {
-        const doneMap = {};
-        (snapshot.checklist || []).forEach((c) => {
-          const orig = baseById.get(c.id);
-          if (!orig || orig.done !== c.done) doneMap[c.id] = c.done ? 1 : 0;
-        });
-        if (Object.keys(doneMap).length) diff.checkDone = doneMap;
-      } else {
-        diff.checklist = snapshot.checklist;
-      }
-    }
-
-    // 實用資訊 and phrases only when they differ from the built-in trip's
-    if (JSON.stringify(snapshot.essentials || []) !== JSON.stringify((base.essentials || []).map(cleanEssCard))) {
-      diff.essentials = snapshot.essentials;
-    }
-    if (JSON.stringify(snapshot.phrases || []) !== JSON.stringify(base.phrases || [])) {
-      diff.phrases = snapshot.phrases;
-    }
-
-    if (includeBudget) {
-      if (JSON.stringify(snapshot.expenses || []) !== JSON.stringify(base.expenses || [])) {
-        diff.expenses = snapshot.expenses;
-      }
-      if (JSON.stringify(snapshot.ledger || {}) !== JSON.stringify(base.ledger || {})) {
-        diff.ledger = snapshot.ledger;
-      }
-    }
-    return diff;
-  }
-
-  function applyTripDiff(diff, includeBudget) {
-    const merged = cloneDefault();
-    if (diff && typeof diff === "object") {
-      if (diff.meta && typeof diff.meta === "object") {
-        merged.meta = { ...merged.meta, ...diff.meta };
-      }
-      if (Array.isArray(diff.days)) {
-        merged.days = diff.days;
-      } else if (diff.dayPatches && typeof diff.dayPatches === "object") {
-        Object.entries(diff.dayPatches).forEach(([idxStr, dayObj]) => {
-          const idx = Number(idxStr);
-          if (Number.isInteger(idx) && idx >= 0 && idx < merged.days.length && dayObj) {
-            merged.days[idx] = dayObj;
-          }
-        });
-      }
-      if (Array.isArray(diff.checklist)) {
-        merged.checklist = diff.checklist;
-      } else if (diff.checkDone && typeof diff.checkDone === "object") {
-        merged.checklist.forEach((c) => {
-          if (Object.prototype.hasOwnProperty.call(diff.checkDone, c.id)) {
-            c.done = Boolean(diff.checkDone[c.id]);
-          }
-        });
-      }
-      if (Array.isArray(diff.essentials)) merged.essentials = diff.essentials;
-      if (Array.isArray(diff.phrases)) merged.phrases = diff.phrases;
-      if (includeBudget) {
-        if (Array.isArray(diff.expenses)) merged.expenses = diff.expenses;
-        if (diff.ledger && typeof diff.ledger === "object") merged.ledger = diff.ledger;
-      }
-    }
-    return buildShareSnapshot(merged, includeBudget);
-  }
-
   function bytesToBase64Url(bytes) {
     let binary = "";
     const chunk = 0x8000;
@@ -8247,11 +7808,11 @@
 
   async function encodeShareHash(snapshot, { ownerName, includeBudget }) {
     const payload = {
-      v: 1,
+      v: 2,
       o: String(ownerName || "").trim().slice(0, 24),
       b: includeBudget ? 1 : 0,
       at: Date.now(),
-      d: computeTripDiff(snapshot, includeBudget)
+      s: snapshot
     };
     const rawBytes = new TextEncoder().encode(JSON.stringify(payload));
     if (typeof CompressionStream === "function") {
@@ -8275,10 +7836,11 @@
     const bytes = base64UrlToBytes(body);
     const jsonBytes = prefix === "z." ? await inflateBytes(bytes) : bytes;
     const payload = JSON.parse(new TextDecoder().decode(jsonBytes));
-    if (!payload || payload.v !== 1) return null;
+    // Links from before v140 only held the differences from a trip the app no longer carries
+    if (payload && payload.v === 1) return { outdated: true };
+    if (!payload || payload.v !== 2 || !payload.s) return null;
     const includeBudget = Boolean(payload.b);
-    const reconstructed = applyTripDiff(payload.d || {}, includeBudget);
-    const normalized = normalizeState(reconstructed);
+    const normalized = normalizeState(buildShareSnapshot(payload.s, includeBudget));
     if (!normalized) return null;
     return {
       state: normalized,
@@ -8427,7 +7989,7 @@
     const noticeEl = document.getElementById("shareNotice");
 
     if (!ownerInput.value) {
-      ownerInput.value = meta.ownerName || (cloudInfo.user && cloudInfo.user.displayName) || "黃敦健";
+      ownerInput.value = meta.ownerName || (cloudInfo.user && cloudInfo.user.displayName) || "";
     }
     budgetToggle.checked = Boolean(meta.includeBudget);
 
@@ -8735,8 +8297,8 @@
     }
     const base = `${location.origin}${location.pathname}`;
     const manifest = {
-      name: "東京、八日間 — 旅伴版",
-      short_name: "東京、八日間",
+      name: "旅程 — 旅伴版",
+      short_name: "旅程",
       start_url: `${base}?share=${encodeURIComponent(shareId)}`,
       scope: base.replace(/[^/]*$/, ""),
       display: "standalone",
@@ -8951,8 +8513,8 @@
         writeFollow({ shareId: cloudShareId, since: (remembered && remembered.since) || Date.now() });
         setManifestForShare(cloudShareId);
       }
-      // Hold neutral sanitized default in memory until cloud snapshot arrives
-      state = buildShareSnapshot(cloneDefault(), false);
+      // Nothing to show until the shared copy arrives
+      state = placeholderTrip();
       renderShareBanner();
       if (window.TripCloud && typeof window.TripCloud.loadShare === "function") {
         loadCloudShareIntoView(cloudShareId);
@@ -8968,13 +8530,15 @@
         source: "hash",
         shareId: ""
       };
-      state = buildShareSnapshot(cloneDefault(), false);
+      state = placeholderTrip();
       renderShareBanner();
       try {
         const decoded = await decodeShareHash(hashMatch[1]);
-        if (!decoded) {
+        if (!decoded || decoded.outdated) {
           shareView.loading = false;
-          shareView.error = "這條分享連結不完整或格式有誤，請對方重新複製完整網址。";
+          shareView.error = decoded
+            ? "這條分享連結是舊格式，請對方重新分享一次。"
+            : "這條分享連結不完整或格式有誤，請對方重新複製完整網址。";
           renderShareBanner();
           return;
         }
@@ -9022,15 +8586,15 @@
     const copied = JSON.parse(JSON.stringify(state));
     if (copied.meta) delete copied.meta.shareLink;
     if (!shareView.includeBudget) {
-      copied.meta.budgetCapJpy = window.DEFAULT_TRIP_DATA.meta.budgetCapJpy;
+      copied.meta.budgetCapJpy = DEFAULT_BUDGET_CAP;
       copied.expenses = [];
-      copied.ledger = JSON.parse(JSON.stringify(window.DEFAULT_TRIP_DATA.ledger));
+      copied.ledger = { members: [{ id: "m1", name: "我" }], entries: [] };
     }
 
     stopFollowing();
     shareView = blankShareView();
     clearShareUrl();
-    state = normalizeState(copied) || cloneDefault();
+    state = normalizeState(copied) || placeholderTrip();
     if (!state.days.some((d) => d.id === activeDayId)) activeDayId = state.days[0]?.id || 1;
     saveState();
     renderShareBanner();
@@ -9068,17 +8632,13 @@
 
   // ---------- Rendering: Checklist ----------
 
-  const DEFAULT_CHECKLIST_DESC =
-    "含 12/8 巴士訂票、12/28 搶澀谷 Sky、未查證住宿與冬季防寒攝影裝備，狀態自動儲存。";
-
   function getChecklistDesc() {
-    if (typeof state.meta.checklistDesc === "string") return state.meta.checklistDesc;
-    return isBuiltInTrip() ? DEFAULT_CHECKLIST_DESC : "";
+    return String(state.meta.checklistDesc || "");
   }
 
-  // The last category is named after this winter trip; elsewhere it is simply 衣物與日常
+  // The last category is stored under the name it had on a winter trip
   function checklistCategoryLabel(cat) {
-    return cat === "冬日衣物與日常" && !isBuiltInTrip() ? "衣物與日常" : cat;
+    return cat === "冬日衣物與日常" ? "衣物與日常" : cat;
   }
 
   // An item's deadline: { text: "12/27 (日) 23:00", rel: "5 天後", tone: "soon" | "late" | "" }
@@ -9378,9 +8938,7 @@
     document.getElementById("essEditCardTitle").value = essDraft.title;
     document.getElementById("essEditTag").value = essDraft.tag;
     document.getElementById("essEditShort").value = essDraft.short;
-    const hasDefault =
-      (isBuiltInTrip() || GENERIC_ESS_IDS.includes(essDraft.id)) &&
-      (window.DEFAULT_TRIP_DATA.essentials || []).some((c) => c.id === essDraft.id);
+    const hasDefault = window.STARTER_DATA.essentials.some((c) => c.id === essDraft.id);
     document.getElementById("essEditRestore").hidden = essDraft.isNew || !hasDefault;
     document.getElementById("essEditDelete").hidden = essDraft.isNew;
     const autoNote = document.getElementById("essEditAutoNote");
@@ -10213,6 +9771,7 @@
     const firstIso = state.days[0] ? dayIsoDate(state.days[0]) : "";
     document.getElementById("blankTripStart").value = firstIso || todayIso();
     document.getElementById("blankTripDays").value = "5";
+    document.getElementById("blankTripLead").hidden = isPlaceholder();
     openModal("blankTripModal");
   }
 
@@ -10546,10 +10105,10 @@
     });
     document.getElementById("essEditRestore").addEventListener("click", () => {
       if (!essDraft) return;
-      const def = (window.DEFAULT_TRIP_DATA.essentials || []).find((c) => c.id === essDraft.id);
+      const def = starter("essentials").find((c) => c.id === essDraft.id);
       if (!def) return;
-      const draft = essDraftFrom({ dials: [], rows: [], ...JSON.parse(JSON.stringify(def)) });
-      if (draft.kind === "phrases") draft.phrases = JSON.parse(JSON.stringify(window.DEFAULT_TRIP_DATA.phrases || []));
+      const draft = essDraftFrom({ dials: [], rows: [], ...def });
+      if (draft.kind === "phrases") draft.phrases = starter("phrases");
       essDraft = draft;
       fillEssEditor();
       showToast("已帶入預設內容，按「儲存」套用");
@@ -12664,6 +12223,10 @@
       showToast("已匯出旅程備份檔");
     });
 
+    document.getElementById("welcomeNewBtn").addEventListener("click", openBlankTripModal);
+    document.getElementById("welcomeSignInBtn").addEventListener("click", () => document.getElementById("cloudSignInBtn").click());
+    document.getElementById("welcomeImportBtn").addEventListener("click", () => document.getElementById("importFileInput").click());
+
     document.getElementById("importJsonBtn").addEventListener("click", () => {
       if (shareView.active) return;
       document.getElementById("importFileInput").click();
@@ -12715,6 +12278,7 @@
     };
 
     function writeLocalBackup(reason) {
+      if (isPlaceholder()) return;
       pushBackup(JSON.stringify(state), reason);
     }
 
@@ -12833,25 +12397,6 @@
       });
     });
 
-    document.getElementById("resetDataBtn").addEventListener("click", async () => {
-      if (shareView.active) return;
-      const text = "你的修改會被蓋掉。目前的資料會先另存一份，可以用「還原備份」找回。";
-      if (!(await askConfirm("重設為預設的東京 8 日行程？", { text, ok: "重設", danger: true }))) return;
-      writeLocalBackup("before-reset");
-      refreshRestoreBtn();
-      state = cloneDefault();
-      activeDayId = 1;
-      ledgerSplit.ledgerForm = null;
-      ledgerBudgetDate = null;
-      ledgerFilter = { ...EMPTY_LEDGER_FILTER };
-      document.getElementById("ledgerSearchInput").value = "";
-      closeStaleLedgerSheets();
-      saveState();
-      renderAll();
-      closeModal("cloudModal");
-      showToast("已重設為預設行程");
-    });
-
   }
 
   // ---------- Offline PWA Registration ----------
@@ -12917,8 +12462,14 @@
         })
         .filter(Boolean);
     },
+    // Nothing of the user's own on this device yet
+    isPlaceholder,
     applyRemoteTripList(entries) {
       mergeRemoteTripList(entries);
+      // A new device: open the latest trip of this account (the first trip opens by itself)
+      if (!isPlaceholder() || shareView.active || !entries.length || entries.some((x) => x.id === activeTripId)) return;
+      const latest = [...entries].sort((x, y) => (y.updatedAt || 0) - (x.updatedAt || 0))[0];
+      switchToTrip(latest.id, { force: true, skipSaveCurrent: true });
     },
     getCustomPhotos(tripId = activeTripId) {
       return getCustomPhotosForTrip(tripId);
