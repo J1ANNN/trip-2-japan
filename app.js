@@ -51,6 +51,15 @@
     }
     window.dispatchEvent(new Event("trip-backup-saved"));
   }
+
+  // A save this version cannot open is kept as it is, before anything else takes its place.
+  let unreadableFound = false; // one was just kept, and the user has not been told yet
+  function keepUnreadable(raw) {
+    if (!raw || readBackups().some((b) => b.reason === "unreadable" && b.stateJson === raw)) return;
+    pushBackup(raw, "unreadable");
+    unreadableFound = true;
+  }
+
   // A companion who opened a cloud share link keeps following it (also from the home screen).
   const FOLLOW_KEY = "trip2japan_follow_v1";
   // A companion's own ticks on a followed trip, one entry per share link.
@@ -59,7 +68,7 @@
   const SHARE_REPUBLISH_DELAY_MS = 4000;
   const EDITED_AT_KEY = "trip2japan_local_edited_at_v1";
 
-  const APP_VERSION = "v144"; // the same as CACHE_NAME in sw.js
+  const APP_VERSION = "v145"; // the same as CACHE_NAME in sw.js
   const DEFAULT_BUDGET_CAP = 150000; // yen
   const WEEKDAY_ZH = ["日", "一", "二", "三", "四", "五", "六"];
   const DEFAULT_RATE = 0.209; // NT$ per yen, until a real rate has been fetched
@@ -403,17 +412,27 @@
     return `trip-${safeCity}-${Date.now().toString(36)}${rand}`;
   }
 
-  function readTripState(id) {
+  function readStored(key) {
     try {
-      const raw = localStorage.getItem(`${TRIP_STATE_PREFIX}${id}`);
-      if (raw) {
-        const normalized = normalizeState(JSON.parse(raw));
-        if (normalized) return normalized;
-      }
-    } catch (err) {
-      console.warn("Unable to read saved trip:", id, err);
+      return localStorage.getItem(key);
+    } catch {
+      return null;
     }
-    return null;
+  }
+
+  // null: not a trip, or not one this version can open
+  function parseTrip(json) {
+    try {
+      return normalizeState(JSON.parse(json));
+    } catch (err) {
+      console.warn("Unable to read saved trip:", err);
+      return null;
+    }
+  }
+
+  function readTripState(id) {
+    const raw = readStored(`${TRIP_STATE_PREFIX}${id}`);
+    return raw ? parseTrip(raw) : null;
   }
 
   function upsertTripSummary(summary) {
@@ -510,6 +529,7 @@
     }
 
     let nextState = readTripState(targetId);
+    const unreadable = nextState ? null : readStored(`${TRIP_STATE_PREFIX}${targetId}`);
     if (!nextState && window.TripCloud && typeof window.TripCloud.loadTripDoc === "function") {
       showToast("正在從雲端載入行程…");
       try {
@@ -522,9 +542,11 @@
       }
     }
     if (!nextState) {
-      showToast("找不到這份行程資料，請確認網路連線後再試");
+      if (unreadable) showToast("這份行程打不開，資料還留在這台裝置，請更新 App 後再試", 3600);
+      else showToast("找不到這份行程資料，請確認網路連線後再試");
       return;
     }
+    keepUnreadable(unreadable); // the cloud copy takes its place
 
     writeActiveTripId(targetId);
     state = nextState;
@@ -543,6 +565,7 @@
     navigateTo(options.view || "overview", { force: true, freshScroll: true });
     const label = String((state.meta && state.meta.title) || DEFAULT_BRAND).replace(/[。.]$/, "");
     showToast(`已切換至「${label}」`);
+    tellUnreadable();
   }
 
   // fill: puts what an import brought into the new trip before it is saved
@@ -802,19 +825,25 @@
     showToast(`已刪除「${name}」`);
   }
 
+  // Runs before most of this file: a const it needs must be declared above `let state`.
   function loadState() {
-    try {
-      const fromLibrary = readTripState(activeTripId);
-      if (fromLibrary) return fromLibrary;
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const normalized = normalizeState(JSON.parse(saved));
-        if (normalized) return normalized;
-      }
-    } catch (err) {
-      console.warn("Unable to read saved trip state:", err);
+    for (const key of [`${TRIP_STATE_PREFIX}${activeTripId}`, STORAGE_KEY]) {
+      const raw = readStored(key);
+      const trip = raw ? parseTrip(raw) : null;
+      if (trip) return trip;
+      keepUnreadable(raw);
     }
     return placeholderTrip();
+  }
+
+  // Said once per save that could not be opened, and not on top of someone else's shared trip
+  async function tellUnreadable() {
+    if (!unreadableFound || shareView.active) return;
+    unreadableFound = false;
+    const text = "原始資料已經另存成備份，之後可以到「雲朵 → 備份與還原 → 還原備份」找回。";
+    if (await askConfirm("這台裝置存的行程打不開", { text, ok: "看備份" })) {
+      document.getElementById("restoreBackupBtn").click();
+    }
   }
 
   // Persists locally, then hands the state to the optional Firebase layer
@@ -7741,6 +7770,7 @@
     const { status = "local", user, message = "" } = cloudInfo;
     const failed = status === "stalled" || status === "error";
     const note = !user ? "" : failed ? message : status === "synced" ? "這個帳號裡還沒有行程。" : "正在帶回你的行程…";
+    document.getElementById("welcomeRestoreBtn").hidden = !readBackups().length;
     const noteEl = document.getElementById("welcomeStatus");
     noteEl.textContent = note;
     noteEl.hidden = !note;
@@ -8755,6 +8785,7 @@
       window.TripCloud.resumePersonalSync();
     }
     showToast("已回到你的行程");
+    tellUnreadable();
   }
 
   // ---------- Rendering: Checklist ----------
@@ -12399,6 +12430,8 @@
 
     document.getElementById("welcomeImportBtn").addEventListener("click", () => document.getElementById("importFileInput").click());
 
+    document.getElementById("welcomeRestoreBtn").addEventListener("click", () => document.getElementById("restoreBackupBtn").click());
+
     document.getElementById("importJsonBtn").addEventListener("click", () => {
       if (shareView.active) return;
       document.getElementById("importFileInput").click();
@@ -12450,7 +12483,8 @@
       "before-delete-trip": "刪除行程前",
       "before-reset": "重設為預設行程前",
       "before-import": "匯入備份前",
-      "before-restore": "上次還原備份前"
+      "before-restore": "上次還原備份前",
+      unreadable: "打不開的行程（原始資料）"
     };
 
     function writeLocalBackup(reason) {
@@ -12474,25 +12508,17 @@
       renderLedger();
     });
 
-    function parseBackup(backup) {
-      try {
-        return normalizeState(JSON.parse(backup.stateJson));
-      } catch {
-        return null;
-      }
-    }
-
     function renderBackupList() {
       const list = readBackups();
       document.getElementById("backupList").innerHTML = list.length
         ? list
             .map((backup, i) => {
-              const parsed = parseBackup(backup);
+              const parsed = parseTrip(backup.stateJson);
               const when = new Date(backup.savedAt || 0).toLocaleString("zh-TW", { hour12: false });
               const why = BACKUP_REASONS[backup.reason] || backup.reason || "備份";
               const detail = parsed
                 ? `記帳 ${(parsed.ledger.entries || []).length} 筆 · 行程 ${parsed.days.reduce((n, d) => n + d.stops.length, 0)} 個景點<br>成員：${escapeHtml((parsed.ledger.members || []).map((m) => m.name).join("、") || "—")}`
-                : "內容無法讀取";
+                : "這個版本打不開，內容有保留，更新 App 後再試";
               return `
                 <div class="backup-item">
                   <div class="backup-info">
@@ -12518,7 +12544,7 @@
       const btn = e.target.closest("[data-backup-index]");
       if (!btn) return;
       const backup = readBackups()[Number(btn.dataset.backupIndex)];
-      const parsed = backup && parseBackup(backup);
+      const parsed = backup && parseTrip(backup.stateJson);
       if (!parsed) {
         showToast("備份內容無法讀取");
         renderBackupList();
@@ -12692,9 +12718,10 @@
     saveBackup(stateJson, reason) {
       pushBackup(stateJson, reason);
     },
-    applyRemoteState(next) {
+    // false: this version cannot open it, and nothing was changed.
+    applyRemoteState(json) {
       if (shareView.active) return false;
-      const normalized = normalizeState(next);
+      const normalized = parseTrip(json);
       if (!normalized) return false;
       state = normalized;
       if (!state.days.some((d) => d.id === activeDayId)) {
@@ -12739,6 +12766,7 @@
   switchView(activeView);
   bindEvents();
   registerServiceWorker();
+  tellUnreadable();
   // The navbar's hairline and denser glass appear only once the page scrolls under it
   if (window.CSS && CSS.supports && CSS.supports("view-transition-name", "none") && document.startViewTransition) {
     document.documentElement.classList.add("has-vt");
