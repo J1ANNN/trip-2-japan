@@ -4905,16 +4905,17 @@
         ${iconHtml ? `<span class="filter-pill-icon">${iconHtml}</span>` : escapeHtml(label)}${count !== undefined ? `<span class="filter-pill-count tabular">${count}</span>` : ""}
       </button>`;
     const hasDate = ledgerFilter.date !== "all";
-    const calendarIcon = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>`;
-    const dateFilterPill = `
-      <button type="button" class="filter-pill ledger-more-filter-pill${hasDate ? " is-active" : ""}" data-action="open-date-filter" aria-label="${hasDate ? `已依日期 ${escapeHtml(ledgerFilter.date)} 篩選，點此變更` : "依日期篩選"}" title="${hasDate ? `篩選日期：${escapeHtml(ledgerFilter.date)}` : "依日期篩選"}">
-        ${calendarIcon}${hasDate ? `<span class="ledger-more-date-label tabular">${escapeHtml(formatShortFilterDate(ledgerFilter.date))}</span>` : ""}
-      </button>`;
+    const dateBtn = document.getElementById("ledgerDateFilterBtn");
+    const dateLabel = document.getElementById("ledgerDateFilterLabel");
+    dateBtn.classList.toggle("is-active", hasDate);
+    dateBtn.setAttribute("aria-label", hasDate ? `已依日期 ${ledgerFilter.date} 篩選，點此變更` : "依日期篩選");
+    dateBtn.title = hasDate ? `篩選日期：${ledgerFilter.date}` : "依日期篩選";
+    dateLabel.textContent = hasDate ? formatShortFilterDate(ledgerFilter.date) : "";
+    dateLabel.hidden = !hasDate;
     document.getElementById("ledgerCategoryFilter").innerHTML = [
       pill("all", "all"),
       ...cats.map((c) => pill(c, c, counts.get(c), ICON_PATHS[c] ? categoryIconSvg(c, 16) : "")),
-      ...(settleCount ? [pill(SETTLE_FILTER, "還款", settleCount)] : []),
-      dateFilterPill
+      ...(settleCount ? [pill(SETTLE_FILTER, "還款", settleCount)] : [])
     ].join("");
 
     const tagCounts = new Map();
@@ -6303,6 +6304,17 @@
       </svg>`;
   }
 
+  // A slide's breakdown sits beside its ring on wide screens. On phones it goes
+  // under the cards instead, so one slide's list never stretches the other card.
+  const ledgerPhoneLayout = window.matchMedia("(max-width: 768px)");
+
+  function placeSlideDetail(slide, html) {
+    const below = document.querySelector(`#ledgerSlideDetails [data-slide-detail="${slide}"] .day-budget-side`);
+    const isPhone = ledgerPhoneLayout.matches;
+    below.innerHTML = isPhone ? html.trim() : "";
+    return isPhone ? "" : `<div class="day-budget-side">${html}</div>`;
+  }
+
   function renderLedgerDayBudget() {
     const el = document.getElementById("ledgerDayBudget");
     if (!el) return;
@@ -6363,6 +6375,30 @@
     // Only the non-default basis is worth a word; "all members" is the norm.
     const basisNote = budget.basis === "mine" ? ` · 只算${escapeHtml(getLedgerMembers()[0]?.name || "我")}的分攤` : "";
     const pct = cap > 0 ? Math.round((total / cap) * 100) : null;
+    const sideHtml = `
+      ${
+        cap > 0
+          ? `<p class="day-budget-summary tabular">${over ? `<strong class="is-over">已用 ${pct}%</strong>` : `<strong>已用 ${pct}%</strong>`} · ${formatOther(total)}${basisNote}</p>`
+          : basisNote // the ring already says 未設預算; only the non-default basis needs a word
+            ? `<p class="day-budget-empty">${basisNote.replace(/^ · /, "")}</p>`
+            : ""
+      }
+      ${
+        legend
+          ? renderFold(
+              "day-cats",
+              `<span class="fold-title">分類明細</span>
+               <span class="fold-swatches" aria-hidden="true">${cats
+                 .filter((c) => byCat.get(c) > 0)
+                 .map((c) => `<span class="cat-swatch" style="background: ${categoryColor(c)}"></span>`)
+                 .join("")}</span>
+               <span class="fold-peek">${cats.length} 類${
+                 overCats ? `<span class="fold-alert"> · ${overCats} 類超支</span>` : ""
+               }</span>`,
+              `<div class="day-budget-cats">${legend}</div>`
+            )
+          : ""
+      }`;
     el.innerHTML = `
       <div class="day-budget-head">
         <div class="day-budget-stepper">
@@ -6394,31 +6430,7 @@
             ${centerSub}
           </div>
         </div>
-        <div class="day-budget-side">
-          ${
-            cap > 0
-              ? `<p class="day-budget-summary tabular">${over ? `<strong class="is-over">已用 ${pct}%</strong>` : `<strong>已用 ${pct}%</strong>`} · ${formatOther(total)}${basisNote}</p>`
-              : basisNote // the ring already says 未設預算; only the non-default basis needs a word
-                ? `<p class="day-budget-empty">${basisNote.replace(/^ · /, "")}</p>`
-                : ""
-          }
-          ${
-            legend
-              ? renderFold(
-                  "day-cats",
-                  `<span class="fold-title">分類明細</span>
-                   <span class="fold-swatches" aria-hidden="true">${cats
-                     .filter((c) => byCat.get(c) > 0)
-                     .map((c) => `<span class="cat-swatch" style="background: ${categoryColor(c)}"></span>`)
-                     .join("")}</span>
-                   <span class="fold-peek">${cats.length} 類${
-                     overCats ? `<span class="fold-alert"> · ${overCats} 類超支</span>` : ""
-                   }</span>`,
-                  `<div class="day-budget-cats">${legend}</div>`
-                )
-              : ""
-          }
-        </div>
+        ${placeSlideDetail(0, sideHtml)}
       </div>
     `;
   }
@@ -6466,9 +6478,7 @@
             <span class="ring-center-value">${formatMain(total)}</span>
           </div>
         </div>
-        <div class="day-budget-side">
-          ${legend ? `<div class="day-budget-cats">${legend}</div>` : `<p class="day-budget-none">尚無記帳</p>`}
-        </div>
+        ${placeSlideDetail(1, legend ? `<div class="day-budget-cats">${legend}</div>` : `<p class="day-budget-none">尚無記帳</p>`)}
       </div>`;
   }
 
@@ -11979,7 +11989,12 @@
     const syncDots = () => {
       const idx = Math.round(carousel.scrollLeft / Math.max(1, carousel.clientWidth));
       document.querySelectorAll("#ledgerCarouselDots .lt-dot").forEach((dot, i) => dot.classList.toggle("is-on", i === idx));
+      document.querySelectorAll("#ledgerSlideDetails .lt-detail").forEach((detail, i) => detail.classList.toggle("is-on", i === idx));
     };
+    ledgerPhoneLayout.addEventListener("change", () => {
+      renderLedgerDayBudget();
+      renderLedgerTripRing();
+    });
     carousel.addEventListener("scroll", () => requestAnimationFrame(syncDots), { passive: true });
     document.getElementById("ledgerCarouselDots").addEventListener("click", (e) => {
       const dot = e.target.closest("[data-slide]");
@@ -12093,15 +12108,15 @@
     });
 
     document.getElementById("ledgerCategoryFilter").addEventListener("click", (e) => {
-      if (e.target.closest('[data-action="open-date-filter"]')) {
-        renderLedgerDateFilterModal();
-        openModal("ledgerDateFilterModal");
-        return;
-      }
       const pill = e.target.closest("[data-ledger-cat]");
       if (!pill) return;
       ledgerFilter.category = pill.dataset.ledgerCat;
       renderLedgerEntries();
+    });
+
+    document.getElementById("ledgerDateFilterBtn").addEventListener("click", () => {
+      renderLedgerDateFilterModal();
+      openModal("ledgerDateFilterModal");
     });
 
     document.getElementById("ledgerDateFilterList")?.addEventListener("click", (e) => {

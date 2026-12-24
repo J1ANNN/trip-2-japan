@@ -399,12 +399,14 @@
             <button type="button" class="lt-dot is-on" data-slide="0" aria-label="當天預算"></button>
             <button type="button" class="lt-dot" data-slide="1" aria-label="整趟旅程分類"></button>
           </div>
+          <!-- Phones: the breakdown of the slide in view sits under the cards, so both cards stay the same height -->
+          <div class="lt-details" id="ledgerSlideDetails">
+            <div class="lt-detail is-on" data-slide-detail="0"><div class="day-budget-side"></div></div>
+            <div class="lt-detail" data-slide-detail="1"><div class="day-budget-side"></div></div>
+          </div>
 
           <div class="ledger-body">
-            <div class="ledger-main">
-              <div class="ledger-list-head">
-                <h4 class="ledger-block-title">明細</h4>
-              </div>
+            <div class="ledger-main" role="region" aria-label="記帳明細">
               <div id="ledgerListTools" class="ledger-list-tools" hidden>
                 <div class="ledger-toolbar">
                   <div class="search-box ledger-search">
@@ -425,7 +427,13 @@
                     <select id="ledgerMemberFilter" class="ledger-member-select" aria-label="依成員篩選"></select>
                   </div>
                 </div>
-                <div id="ledgerCategoryFilter" class="filter-pills ledger-cat-filter" role="group" aria-label="依分類篩選"></div>
+                <div class="ledger-filter-row">
+                  <div id="ledgerCategoryFilter" class="filter-pills ledger-cat-filter" role="group" aria-label="依分類篩選"></div>
+                  <button id="ledgerDateFilterBtn" class="ledger-date-btn" type="button" aria-label="依日期篩選" title="依日期篩選">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                    <span id="ledgerDateFilterLabel" class="ledger-date-btn-label tabular" hidden></span>
+                  </button>
+                </div>
                 <div id="ledgerTagFilter" class="filter-pills ledger-cat-filter ledger-tag-filter" role="group" aria-label="依標籤篩選" hidden></div>
                 <p id="ledgerFilterSummary" class="ledger-filter-summary tabular" hidden></p>
               </div>
