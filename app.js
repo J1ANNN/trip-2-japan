@@ -65,7 +65,7 @@
   const BUILT_IN_STOP_IDS = new Set(
     (window.DEFAULT_TRIP_DATA.days || []).flatMap((d) => (d.stops || []).map((s) => s.id))
   );
-  const APP_VERSION = "v139"; // the same as CACHE_NAME in sw.js
+  const APP_VERSION = "v140"; // the same as CACHE_NAME in sw.js
   const DEFAULT_RATE = 0.209; // NT$ per yen, until a real rate has been fetched
   // 交通方式 of the built-in stops as they were before they named their stations
   // (used while saved data is loaded, so it has to be up here)
