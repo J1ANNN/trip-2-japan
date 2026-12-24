@@ -109,10 +109,61 @@ test("主要流程", opts, async (group) => {
       assert.equal(hotels.find((h) => h.id === "h1").when, meta.hotels[0].when);
     }),
 
+    check("行程卡片：平常只有時間、標題、金額，點一下才展開；點編號打勾", async (open) => {
+      const page = await open();
+      await page.tab("itinerary");
+      const item = page.locator('.timeline-item[data-stop-id="s1-1"]');
+      const details = item.locator(".stop-more-inner");
+      const height = () => item.locator(".stop-more").evaluate((el) => el.getAnimations().length ? -1 : el.offsetHeight);
+      assert.equal(await height(), 0, "一開始是收起的");
+      assert.match(await item.innerText(), /13:15[\s\S]*¥3,250[\s\S]*抵達成田機場/);
+
+      // 收起時點金額是展開，不是改金額
+      const cost = await item.locator(".stop-cost").boundingBox();
+      await page.mouse.click(cost.x + cost.width / 2, cost.y + cost.height / 2);
+      assert.equal(await page.locator("#stopModal.is-open").count(), 0);
+      assert.equal(await item.locator(".stop-toggle").getAttribute("aria-expanded"), "true");
+      await details.locator(".stop-act").last().waitFor();
+      // 徽章已經寫了 N'EX，文字不再重複
+      assert.equal(await details.locator(".stop-transit > span:last-child").innerText(), "成田機場 T1 → 新宿");
+      assert.deepEqual(await details.locator(".stop-act").allInnerTexts(), ["導航", "查班次", "記帳"]);
+      await item.locator(".stop-cost").click();
+      assert.equal(await page.locator("#stopModal.is-open").count(), 1, "展開後點金額可以改");
+      await page.keyboard.press("Escape");
+
+      // 打勾就收起，再點一次取消
+      await item.locator(".stop-check").click();
+      assert.equal((await page.state()).days[0].stops[0].done, true);
+      assert.equal(await item.locator(".stop-toggle").getAttribute("aria-expanded"), "false");
+      await item.locator(".stop-check").click();
+      assert.equal((await page.state()).days[0].stops[0].done, false);
+
+      // 搜尋時全部打開，才看得到符合的備註
+      await page.evaluate(() => {
+        const box = document.querySelector("#stopSearchInput");
+        box.value = "櫃台";
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await page.waitForFunction(() => document.querySelectorAll("#timelineList .timeline-item").length === 1);
+      assert.equal(await page.locator('.timeline-item[data-stop-id="s1-2"].is-open').count(), 1);
+    }),
+
+    check("旅程當天：下一站自己展開，收起後不會再打開", async (open) => {
+      const page = await open({ now: "2027-05-12T14:00:00+08:00" });
+      await page.tab("itinerary");
+      const next = page.locator('.timeline-item[data-stop-id="s1-2"]');
+      assert.match(await next.getAttribute("class"), /is-next/);
+      assert.equal(await page.locator(".timeline-item.is-open").count(), 1);
+      assert.match(await next.getAttribute("class"), /is-open/);
+      await next.locator(".stop-title").click();
+      await page.locator('.timeline-item[data-stop-id="s1-1"] .stop-check').click(); // 重畫一次
+      assert.equal(await page.locator(".timeline-item.is-open").count(), 0);
+    }),
+
     check("查班次：從那一站的交通方式帶入站名、日期、時間", async (open) => {
       const page = await open();
       const query = async (stopId) => {
-        const href = await page.locator(`.stop-timetable[data-timetable="${stopId}"]`).getAttribute("href");
+        const href = await page.locator(`#timelineList [data-timetable="${stopId}"]`).getAttribute("href");
         const q = new URL(href).searchParams;
         return [q.get("from"), q.get("to"), `${q.get("y")}-${q.get("m")}-${q.get("d")}`, `${q.get("hh")}:${q.get("m1")}${q.get("m2")}`, q.get("type")];
       };
@@ -121,9 +172,9 @@ test("主要流程", opts, async (group) => {
       assert.deepEqual(await query("s3-1"), ["バスタ新宿", "河口湖", "2027-05-14", "08:00", "1"]);
       await page.locator("#dayStrip .day-pill").nth(3).click();
       assert.deepEqual(await query("s4-3"), ["秋葉原", "浅草(つくばエクスプレス)", "2027-05-15", "17:00", "1"]);
-      assert.equal(await page.locator('.stop-timetable[data-timetable="s4-1"]').count(), 0, "步行的站沒有班次可查");
-      // 展開備註看得到官方時刻表連結
-      await page.click('.timeline-item[data-stop-id="s4-2"] .stop-notes-toggle');
+      assert.equal(await page.locator('#timelineList [data-timetable="s4-1"]').count(), 0, "步行的站沒有班次可查");
+      // 點開那一站看得到官方時刻表連結
+      await page.click('.timeline-item[data-stop-id="s4-2"] .stop-title');
       assert.match(await page.locator('.timeline-item[data-stop-id="s4-2"] .stop-bullets a').innerText(), /bus\.example\.com/);
 
       // 寫成「A → B」就有，寫別的就沒有
@@ -131,7 +182,7 @@ test("主要流程", opts, async (group) => {
       const save = async (text) => {
         await page.fill("#stopTransitInput", text);
         await page.click('#stopModal button[type="submit"]');
-        const link = page.locator('.stop-timetable[data-timetable="s4-2"]');
+        const link = page.locator('#timelineList [data-timetable="s4-2"]');
         const found = (await link.count()) ? (await query("s4-2")).slice(0, 2).join(">") : "";
         await page.longPress('.timeline-item[data-stop-id="s4-2"] .stop-title');
         return found;
@@ -596,6 +647,7 @@ test("主要流程", opts, async (group) => {
       assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
       await page.tab("itinerary");
       assert.equal(await page.locator('[data-action="log-stop"]:visible, .timeline-hint:visible').count(), 0);
+      assert.equal(await page.locator(".timeline-item .stop-pin-badge:visible").first().innerText(), "1", "不能打勾也看得到編號");
       await page.longPress(".timeline-item .stop-title");
       assert.equal(await page.locator("#stopModal.is-open").count(), 0);
       await page.tab("essentials");

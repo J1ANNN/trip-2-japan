@@ -6437,15 +6437,6 @@ button.ledger-day-head:hover .ledger-day-date {
   margin-top: 2px;
 }
 
-.stop-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  margin-top: 12px;
-}
-
 #itinerary .stop-cost {
   align-items: baseline;
   gap: 6px;
@@ -6471,49 +6462,6 @@ button.ledger-day-head:hover .ledger-day-date {
 #itinerary .stop-actions {
   gap: 4px;
   margin: 0 0 0 auto;
-}
-
-#itinerary .stop-map-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 32px;
-  margin: 0;
-  padding: 0 12px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  font-size: 12.5px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.stop-log-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  color: var(--text-tertiary);
-  transition: background-color 0.18s var(--ease-apple), color 0.18s var(--ease-apple);
-}
-
-#itinerary .check-circle {
-  position: absolute;
-  top: calc(var(--lane-room, 0px) + var(--pad-y) - 2px);
-  right: var(--pad-x);
-  width: 28px;
-  height: 28px;
-  margin-top: 0;
-  border-width: 1.5px;
-}
-
-/* Bigger invisible hit area for the thumb */
-#itinerary .check-circle::after {
-  content: "";
-  position: absolute;
-  inset: -8px;
 }
 
 /* Add-a-stop row closing the list */
@@ -6688,17 +6636,6 @@ button.ledger-day-head:hover .ledger-day-date {
   .day-tool-btn:not(.is-active):hover {
     border-color: var(--text-primary);
     color: var(--text-primary);
-  }
-
-  .stop-log-btn:hover {
-    background: var(--bg-control);
-    color: var(--text-primary);
-  }
-
-  #itinerary .stop-map-link:hover {
-    background: var(--accent);
-    color: #fff;
-    text-decoration: none;
   }
 
   .timeline-add:hover {
@@ -7191,16 +7128,6 @@ button.ledger-day-head:hover .ledger-day-date {
   cursor: not-allowed;
 }
 
-/* "1→2" on each stop's 導航 link */
-.nav-leg {
-  margin-left: 4px;
-  padding: 0 6px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  font-size: 11px;
-  font-weight: 600;
-}
-
 /* ==========================================================================
    Itinerary — round 2
    Next-stop marker, folded finished stops, quieter transit track,
@@ -7300,7 +7227,7 @@ button.ledger-day-head:hover .ledger-day-date {
 
 /* With a mouse the notes can still be selected and copied */
 @media (hover: hover) {
-  #itinerary .stop-notes-body {
+  #itinerary .stop-bullets {
     -webkit-user-select: text;
     user-select: text;
   }
@@ -7314,41 +7241,6 @@ button.ledger-day-head:hover .ledger-day-date {
 /* Stops scrolled to (下一站, map pins) land below the sticky day row */
 #itinerary .timeline-item {
   scroll-margin-top: calc(var(--itin-top, 140px) + 20px);
-}
-
-/* ---------- Finished stops fold to one line ---------- */
-#itinerary .timeline-item.is-collapsed {
-  --pad-y: 12px;
-}
-
-#itinerary .timeline-item.is-collapsed .stop-bullets,
-#itinerary .timeline-item.is-collapsed .stop-transit,
-#itinerary .timeline-item.is-collapsed .transit-lane,
-#itinerary .timeline-item.is-collapsed .stop-foot {
-  display: none;
-}
-
-#itinerary .timeline-item.is-collapsed .stop-title {
-  font-size: 15px;
-}
-
-/* A small chevron says "tap to open" (inline-block, so the strike-through skips it) */
-#itinerary .timeline-item.is-done .stop-title::after {
-  content: "";
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin: 0 0 3px 10px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  opacity: 0.6;
-  transform: rotate(45deg);
-  transition: transform 0.18s var(--ease-apple);
-}
-
-#itinerary .timeline-item.is-done:not(.is-collapsed) .stop-title::after {
-  margin-bottom: -1px;
-  transform: rotate(-135deg);
 }
 
 /* ---------- Addresses in notes open Google Maps ---------- */
@@ -7372,9 +7264,13 @@ button.ledger-day-head:hover .ledger-day-date {
 }
 
 /* The first stop has no gap above it, so make a small one */
-#itinerary .timeline-item:first-child:not(.is-collapsed):has(.transit-lane) {
+#itinerary .timeline-item:first-child:not(.is-done):has(.transit-lane) {
   --lane-room: 14px;
   padding-top: calc(var(--pad-y) + var(--lane-room));
+}
+
+#itinerary .timeline-item.is-done .transit-lane {
+  display: none;
 }
 
 #itinerary .transit-track {
@@ -7612,7 +7508,6 @@ body:not([data-view="budget"]) #budgetToolsBtn {
   .day-tool-btn,
   .day-pager-btn,
   .stop-map-link,
-  .stop-log-btn,
   .stop-cost,
   .filter-pill,
   .segmented-btn,
@@ -7629,7 +7524,6 @@ body:not([data-view="budget"]) #budgetToolsBtn {
   .day-tool-btn:active,
   .day-pager-btn:active,
   .stop-map-link:active,
-  .stop-log-btn:active,
   .stop-cost:active,
   .filter-pill:active,
   .segmented-btn:active,
@@ -8247,7 +8141,6 @@ body:not([data-view="budget"]) #budgetToolsBtn {
 
 /* Small raised controls around the app share the same face */
 .day-tool-btn,
-.stop-log-btn,
 .stop-map-link,
 .stop-cost,
 .ess-index-link:not(.is-active),
@@ -8257,14 +8150,6 @@ body:not([data-view="budget"]) #budgetToolsBtn {
   border: 1px solid var(--btn-edge) !important;
   background: var(--btn-face) !important;
   box-shadow: var(--btn-shadow);
-}
-
-#itinerary .stop-map-link {
-  color: var(--text-primary);
-}
-
-#itinerary .stop-map-link svg {
-  color: var(--accent);
 }
 
 #itinerary .stop-cost.is-empty {
@@ -8302,8 +8187,6 @@ body:not([data-view="budget"]) #budgetToolsBtn {
   .btn-secondary:hover,
   .btn-ghost:hover,
   .day-tool-btn:not(.is-active):hover,
-  .stop-log-btn:hover,
-  #itinerary .stop-map-link:hover,
   .ess-index-link:not(.is-active):hover,
   .filter-pill:not(.is-active):hover,
   .day-pager-btn:hover {
@@ -8321,7 +8204,6 @@ body:not([data-view="budget"]) #budgetToolsBtn {
 
 .btn:active,
 .day-tool-btn:active,
-.stop-log-btn:active,
 .stop-map-link:active,
 .stop-cost:active,
 .ess-index-link:active,
@@ -9577,60 +9459,158 @@ body.is-follow-view [data-action="toggle-check"] {
 }
 
 /* ==========================================================================
-   Itinerary — minimal stop card: quiet text actions, no button chrome.
-   Animations (transit lane, notes expand, done collapse) are untouched.
+   Itinerary — a stop is its time, name and cost. How to get there, the notes
+   and the actions open underneath when it is tapped (.is-open).
    ========================================================================== */
+#itinerary .timeline-item {
+  --pad-y: 13px;
+}
+
+#itinerary .stop-rail {
+  grid-column: 1;
+}
+
+#itinerary .stop-body {
+  grid-column: 2;
+}
+
 #itinerary .stop-kicker {
+  align-items: baseline;
   gap: 8px;
+  padding-right: 0;
+}
+
+#itinerary .stop-time {
+  font-size: 13.5px;
+  color: var(--text-secondary);
 }
 
 #itinerary .stop-cat {
   font-size: 11.5px;
 }
 
-#itinerary .stop-notes {
-  margin: 0;
-}
-
-#itinerary .stop-notes-body > .stop-bullets {
-  margin: 0;
-}
-
-#itinerary .stop-notes.is-open .stop-bullets,
-#itinerary .timeline-item.is-done .stop-bullets {
-  margin: 4px 0 6px;
-}
-
-/* Sits right behind the title; the hit area reaches well past the small arrow */
-#itinerary .stop-notes-toggle {
-  position: relative;
-  min-width: 24px;
-  min-height: 0;
-  height: 1.2em;
-  margin-left: 4px;
-  padding: 0;
-  justify-content: center;
-  vertical-align: middle;
-}
-
-#itinerary .stop-notes-toggle::after {
-  content: "";
-  position: absolute;
-  inset: -12px -14px;
-}
-
-/* A finished stop has its own arrow: opening it shows the notes as well */
-#itinerary .timeline-item.is-done .stop-notes-toggle {
+#itinerary .timeline-item:not(.is-open) .stop-cat {
   display: none;
 }
 
-#itinerary .timeline-item.is-done:not(.is-collapsed) .stop-notes-body {
+#itinerary .stop-title {
+  margin-top: 0;
+}
+
+.stop-toggle {
+  display: block;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  text-decoration: inherit;
+}
+
+/* Touch screens keep :hover on the last thing tapped */
+@media (hover: none) {
+  #itinerary .timeline-item:not(.is-selected):hover {
+    background: transparent;
+  }
+}
+
+/* The number is the tick box; its hit area is thumb-sized */
+button.stop-pin-badge {
+  position: relative;
+  z-index: 2;
+  cursor: pointer;
+}
+
+button.stop-pin-badge::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+
+#itinerary .timeline .timeline-item.is-done .stop-pin-badge {
+  background: var(--bg-control);
+  color: var(--text-secondary);
+  box-shadow: none;
+  opacity: 1;
+}
+
+#itinerary .timeline-item.is-done:not(.is-open) .stop-title {
+  font-size: 15px;
+}
+
+.stop-more {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.24s var(--ease-apple);
+}
+
+.is-open > .stop-body > .stop-more {
   grid-template-rows: 1fr;
 }
 
+.stop-more-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stop-more {
+    transition: none;
+  }
+}
+
 #itinerary .stop-transit {
-  margin-top: 4px;
-  font-size: 12px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+#itinerary .stop-transit .line-badges {
+  margin-right: 0;
+}
+
+#itinerary .stop-bullets {
+  margin: 6px 0 0;
+}
+
+#itinerary .stop-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0;
+  margin: 10px 0 0;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.stop-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.stop-act.is-nav {
+  color: var(--text-primary);
+}
+
+.stop-act.is-nav svg {
+  color: var(--accent);
+}
+
+.stop-act:active {
+  opacity: 0.6;
+}
+
+@media (hover: hover) {
+  .stop-act:hover {
+    color: var(--text-primary);
+  }
 }
 
 /* 查班次: opens the timetable for this ride */
@@ -9660,80 +9640,48 @@ body.is-follow-view [data-action="toggle-check"] {
   font-size: 12.5px;
 }
 
-#itinerary .stop-foot {
-  margin-top: 4px;
-  gap: 4px 8px;
-}
-
-#itinerary .stop-cost,
-#itinerary .stop-map-link,
-#itinerary .stop-log-btn {
+/* Cost: a quiet figure at the end of the line. Opened, it can be tapped to change */
+#itinerary .stop-cost {
+  order: 1; /* after the 下一站 label */
+  align-self: baseline;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0 0 0 auto;
+  padding: 2px 0;
   border: none !important;
   background: transparent !important;
   box-shadow: none !important;
 }
 
-#itinerary .stop-cost {
-  padding: 2px 0;
-}
-
 #itinerary .stop-cost-jpy {
-  font-size: 15px;
-}
-
-#itinerary .stop-cost-twd {
-  font-size: 11px;
-  color: var(--text-tertiary);
-}
-
-/* Empty cost only shows on the selected stop */
-#itinerary .stop-cost.is-empty {
-  padding: 2px 0;
-  font-size: 12px;
-  color: var(--text-tertiary);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s var(--ease-apple);
-}
-
-#itinerary .timeline-item.is-selected .stop-cost.is-empty,
-#itinerary .stop-cost.is-empty:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-#itinerary .stop-map-link {
-  height: 28px;
-  padding: 0 6px;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--text-secondary);
 }
 
-#itinerary .stop-map-link .nav-leg {
+#itinerary .stop-cost-twd {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+
+#itinerary .stop-cost.is-empty {
+  padding: 2px 0;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+#itinerary .timeline-item:not(.is-open) .stop-cost {
+  pointer-events: none;
+}
+
+#itinerary .timeline-item:not(.is-open) .stop-cost-twd,
+#itinerary .timeline-item:not(.is-open) .stop-cost.is-empty {
   display: none;
 }
 
-#itinerary .stop-log-btn {
-  width: 28px;
-  height: 28px;
-}
-
-@media (hover: hover) {
-  #itinerary .stop-map-link:hover,
-  #itinerary .stop-log-btn:hover {
-    color: var(--text-primary);
-    box-shadow: none !important;
-  }
-}
-
-#itinerary .stop-map-link:active,
-#itinerary .stop-log-btn:active,
-#itinerary .stop-cost:active {
-  box-shadow: none !important;
+#itinerary .timeline-item.is-open .stop-cost:active {
   opacity: 0.6;
 }
-
 
 /* ==========================================================================
    Itinerary — day tabs keep their button shape; days not selected fade back.
@@ -9769,18 +9717,6 @@ body.is-follow-view [data-action="toggle-check"] {
     font-size: 12px;
     font-weight: 500;
   }
-}
-
-/* 導航: icon only */
-#itinerary .stop-map-link {
-  width: 28px;
-  padding: 0;
-  justify-content: center;
-}
-
-#itinerary .stop-map-link svg {
-  width: 15px;
-  height: 15px;
 }
 
 /* "帶入上次的 ¥…" — reuse is always an explicit tap */
