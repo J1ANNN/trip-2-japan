@@ -4153,18 +4153,6 @@ body {
   vertical-align: 2px;
 }
 
-.ledger-list-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-.ledger-list-head .ledger-block-title {
-  margin-bottom: 0;
-}
-
 .ledger-list-tools {
   display: flex;
   flex-direction: column;
@@ -5412,6 +5400,57 @@ button.ledger-day-head:hover .ledger-day-date {
 .lt-dot.is-on {
   background: var(--text-primary);
   transform: scale(1.2);
+}
+
+/* Breakdown of the slide in view (phones only; wide screens keep it beside the ring) */
+.lt-details {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  /* same header height on both cards, so the ring does not jump while swiping */
+  .lt-carousel .day-budget-head {
+    min-height: 34px;
+  }
+
+  .lt-dots {
+    margin-bottom: 0;
+  }
+
+  .lt-details {
+    display: block;
+    margin-bottom: 24px;
+  }
+
+  .lt-detail {
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    opacity: 0;
+    transition: grid-template-rows 0.28s var(--ease-apple), opacity 0.2s var(--ease-apple), visibility 0s 0.28s;
+  }
+
+  .lt-detail.is-on {
+    grid-template-rows: 1fr;
+    visibility: visible;
+    opacity: 1;
+    transition-delay: 0s;
+  }
+
+  .lt-detail .day-budget-side {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .lt-detail .day-budget-side > :first-child {
+    margin-top: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lt-detail {
+    transition: none;
+  }
 }
 
 .ring-edge {
@@ -11301,24 +11340,69 @@ body.is-share-view .day-banner-photo {
   margin-left: 4px;
 }
 
-/* Calendar date filter pill in ledger category filter bar */
-.ledger-more-filter-pill {
+/* Filter row: categories scroll sideways on one line, the calendar stays put at the end */
+.ledger-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ledger-filter-row .ledger-cat-filter {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  /* room for the pills' shadows inside the scroller */
+  margin: -4px;
+  padding: 4px 18px 4px 4px;
+  scrollbar-width: none;
+  /* fade, not a hard cut, where more categories continue */
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+}
+
+.ledger-filter-row .ledger-cat-filter::-webkit-scrollbar {
+  display: none;
+}
+
+.ledger-filter-row .filter-pill {
+  flex: 0 0 auto;
+}
+
+.ledger-date-btn {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
   min-width: 36px;
-  padding: 6px 10px;
+  height: 36px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  transition: color 0.2s var(--ease-apple);
 }
 
-.ledger-more-filter-pill.is-active {
-  padding: 6px 11px;
+.ledger-date-btn:hover,
+.ledger-date-btn.is-active {
+  color: var(--text-primary);
 }
 
-.ledger-more-date-label {
-  font-size: 12.5px;
+.ledger-date-btn-label {
+  font-size: 13px;
   font-weight: 600;
   line-height: 1;
+}
+
+@media (max-width: 768px) {
+  /* same width as the member button above it, so the two icons line up */
+  .ledger-date-btn {
+    min-width: 44px;
+    height: 44px;
+    margin: -5px 0;
+  }
 }
 
 /* Ledger date filter modal */
