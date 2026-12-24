@@ -59,7 +59,7 @@
   const SHARE_REPUBLISH_DELAY_MS = 4000;
   const EDITED_AT_KEY = "trip2japan_local_edited_at_v1";
 
-  const APP_VERSION = "v142"; // the same as CACHE_NAME in sw.js
+  const APP_VERSION = "v143"; // the same as CACHE_NAME in sw.js
   const DEFAULT_BUDGET_CAP = 150000; // yen
   const WEEKDAY_ZH = ["日", "一", "二", "三", "四", "五", "六"];
   const DEFAULT_RATE = 0.209; // NT$ per yen, until a real rate has been fetched
@@ -3896,6 +3896,7 @@
     const fixed = getFixedExpenses();
     const fixedJpy = fixed.jpy;
     const grandTotalJpy = fixedJpy + itineraryJpy;
+    const grandTotal = fixed.plus(moneyAt(itineraryJpy)); // NT$ at each expense's own rate
     const cap = Number(state.meta.budgetCapJpy) || 230000;
     const ratio = Math.min(100, Math.round((grandTotalJpy / cap) * 100));
     renderSpendMetric();
@@ -3903,7 +3904,7 @@
     renderRateStatus();
     document.getElementById("budgetTotalJpy").textContent = formatJpy(grandTotalJpy);
     document.getElementById("budgetCapText").textContent = `上限 ${formatJpy(cap)}`;
-    document.getElementById("budgetTotalTwd").textContent = `${formatTwd(fixed.plus(moneyAt(itineraryJpy)))}（固定支出 ${formatJpy(fixedJpy)} ＋ 行程預估 ${formatJpy(itineraryJpy)}）`;
+    document.getElementById("budgetTotalTwd").textContent = `${formatTwd(grandTotal)}（固定支出 ${formatJpy(fixedJpy)} ＋ 行程預估 ${formatJpy(itineraryJpy)}）`;
 
     const bar = document.getElementById("budgetProgressBar");
     bar.style.width = `${ratio}%`;
@@ -3913,7 +3914,7 @@
     if (peek) {
       const over = grandTotalJpy > cap;
       peek.innerHTML = `
-        <span>${formatJpy(grandTotalJpy)} / 上限 ${formatJpy(cap)} · <span class="${over ? "is-over" : ""}">${over ? `超出 ${formatJpy(grandTotalJpy - cap)}` : `${Math.round((grandTotalJpy / cap) * 100)}%`}</span></span>
+        <span>${formatTwd(grandTotal)} / 上限 ${formatTwd(cap)} · <span class="${over ? "is-over" : ""}">${over ? `超出 ${formatTwd(grandTotal.plus(moneyAt(cap), -1).floor())}` : `${Math.round((grandTotalJpy / cap) * 100)}%`}</span></span>
         <span class="peek-bar${over ? " is-over" : ""}" aria-hidden="true"><span style="width: ${ratio}%"></span></span>`;
     }
 
