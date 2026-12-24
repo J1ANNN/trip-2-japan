@@ -9527,10 +9527,11 @@ button.stop-pin-badge::after {
   inset: -10px;
 }
 
+/* Ticked: the same ring as a number, with a tick in it */
 #itinerary .timeline .timeline-item.is-done .stop-pin-badge {
-  background: var(--bg-control);
+  background: var(--bg-elevated);
   color: var(--text-secondary);
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--border-strong);
   opacity: 1;
 }
 
