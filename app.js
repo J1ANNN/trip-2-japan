@@ -68,7 +68,7 @@
   const SHARE_REPUBLISH_DELAY_MS = 4000;
   const EDITED_AT_KEY = "trip2japan_local_edited_at_v1";
 
-  const APP_VERSION = "v147"; // the same as CACHE_NAME in sw.js
+  const APP_VERSION = "v148"; // the same as CACHE_NAME in sw.js
   const DEFAULT_BUDGET_CAP = 150000; // yen
   const WEEKDAY_ZH = ["日", "一", "二", "三", "四", "五", "六"];
   const DEFAULT_RATE = 0.209; // NT$ per yen, until a real rate has been fetched
@@ -98,8 +98,8 @@
   let itinMapOpen = false; // phones / tablets only: the map stays tucked away until asked for
   let itinToolsOpen = false; // banner tools (photo / transit / search / map) fold away to the right
   let itinBannerExpanded = false; // phones: day tips hidden until the chevron is tapped
-  const expandedDoneStops = new Set(); // finished stops fold to one line unless reopened here
-  const expandedNoteStops = new Set(); // a stop's small-print notes stay folded until opened
+  const openStops = new Set(); // a stop shows only its time, name and cost until tapped
+  let autoOpenedStopId = null; // the 下一站 opens by itself, once
   let activeChecklistTab = "全部";
   let toastTimer = null;
 
@@ -2506,6 +2506,11 @@
     document.querySelectorAll("#timelineList .timeline-item").forEach((el) => {
       el.classList.toggle("is-next", Boolean(next) && el.dataset.stopId === next.id);
     });
+    // On the day itself, what you need next is already open (and stays closed if you close it)
+    if (next && next.id !== autoOpenedStopId && findTimelineItem(next.id)) {
+      autoOpenedStopId = next.id;
+      setStopOpen(next.id, true);
+    }
     const slot = document.getElementById("dayNext");
     if (!slot) return next;
     if (!next) {
@@ -2700,37 +2705,33 @@
     pager.innerHTML = btn(prev, "prev") + btn(next, "next");
   }
 
-  // The arrow sits behind the title, the notes themselves open underneath it
-  function stopNotes(stop) {
+  // While searching, every stop is open so the matching text is visible.
+  function isStopOpen(stopId) {
+    return openStops.has(stopId) || searchQuery.trim() !== "";
+  }
+
+  function setStopOpen(stopId, open) {
+    if (open) openStops.add(stopId);
+    else openStops.delete(stopId);
+    const item = findTimelineItem(stopId);
+    if (!item) return;
+    item.classList.toggle("is-open", open);
+    item.querySelector(".stop-toggle").setAttribute("aria-expanded", String(open));
+    item.querySelector(".stop-more").inert = !open;
+  }
+
+  function stopNotesHtml(stop) {
     const lines = String(stop.note || "")
       .split(/\n+/)
       .map((line) => line.trim())
       .filter(Boolean);
-    if (!lines.length) return { toggle: "", body: "" };
-    // While searching, show the notes so the matching text is visible.
-    const open = expandedNoteStops.has(stop.id) || searchQuery.trim() !== "";
-    return {
-      toggle: `<button type="button" class="stop-notes-toggle" data-action="toggle-notes" data-stop-id="${escapeHtml(stop.id)}" aria-expanded="${open}" aria-label="${notesLabel(open, lines.length)}"><span class="stop-notes-chevron" aria-hidden="true"></span></button>`,
-      body: `
-        <div class="stop-notes${open ? " is-open" : ""}">
-          <div class="stop-notes-body"><ul class="stop-bullets">${lines.map((l) => `<li>${linkifyNote(l)}</li>`).join("")}</ul></div>
-        </div>`
-    };
+    return lines.length ? `<ul class="stop-bullets">${lines.map((l) => `<li>${linkifyNote(l)}</li>`).join("")}</ul>` : "";
   }
 
-  function notesLabel(open, count) {
-    return open ? "收起備註" : `展開備註（${count} 則）`;
-  }
-
-  function setNotesOpen(item, stopId, open) {
-    if (open) expandedNoteStops.add(stopId);
-    else expandedNoteStops.delete(stopId);
-    const wrap = item && item.querySelector(".stop-notes");
-    if (!wrap) return;
-    wrap.classList.toggle("is-open", open);
-    const btn = item.querySelector(".stop-notes-toggle");
-    btn.setAttribute("aria-expanded", String(open));
-    btn.setAttribute("aria-label", notesLabel(open, wrap.querySelectorAll(".stop-bullets li").length));
+  // 「N'EX 成田機場 → 新宿」 behind an N'EX badge would say N'EX twice
+  function transitTextAfterBadge(text, line) {
+    const prefix = line ? `${line.code} ` : "";
+    return line && line.code.length > 1 && text.startsWith(prefix) ? text.slice(prefix.length).trim() : text;
   }
 
   // A pasted link (a timetable, a booking) opens from the note; only its site is shown
@@ -3006,6 +3007,11 @@
     });
   }
 
+  const TRANSIT_ARROW_SVG =
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 10 20 15 15 20"></polyline><path d="M4 4v7a4 4 0 0 0 4 4h12"></path></svg>';
+  const TICK_SVG =
+    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+
   function renderTimeline() {
     const list = document.getElementById("timelineList");
     const filtered = getFilteredStops();
@@ -3013,7 +3019,7 @@
       <button type="button" class="timeline-add" data-action="add-stop">
         <span class="timeline-add-icon" aria-hidden="true">＋</span>
         <span>新增景點到這天</span>
-        ${filtered.length && !shareView.active ? `<span class="timeline-hint">長按景點可編輯</span>` : ""}
+        ${filtered.length && !shareView.active ? `<span class="timeline-hint">點編號打勾・長按可編輯</span>` : ""}
       </button>
     `;
 
@@ -3032,93 +3038,68 @@
       selectedStopId = (firstPlotted || filtered[0]).id;
     }
 
+    const canTick = !shareView.active || isFollowing();
     list.innerHTML =
       filtered
         .map((stop, idx) => {
           const catLabel = CATEGORY_LABELS[stop.category] || "景點";
           const prevStop = idx > 0 ? filtered[idx - 1] : null;
           const mapUrl = directionsUrl(prevStop, stop);
-          const legText = prevStop ? `${idx}→${idx + 1}` : `→${idx + 1}`;
           const legLabel = prevStop
             ? `從第 ${idx} 站 ${prevStop.title} 導航到第 ${idx + 1} 站 ${stop.title}`
             : `從目前位置導航到 ${stop.title}`;
           const cost = Number(stop.cost) || 0;
-          const costHtml =
+          const costHtml = `<button type="button" class="stop-cost${cost > 0 ? "" : " is-empty"}" data-action="edit-stop-cost" data-stop-id="${escapeHtml(stop.id)}"${cost > 0 ? ` aria-label="修改預估花費 ${formatJpy(cost)}"` : ""}>${
             cost > 0
-              ? `<button type="button" class="stop-cost" data-action="edit-stop-cost" data-stop-id="${escapeHtml(stop.id)}" aria-label="修改預估花費 ${formatJpy(cost)}">
-                  <span class="stop-cost-jpy tabular">${formatJpy(cost)}</span>
-                  <span class="stop-cost-twd tabular">${formatTwd(cost)}</span>
-                </button>`
-              : `<button type="button" class="stop-cost is-empty" data-action="edit-stop-cost" data-stop-id="${escapeHtml(stop.id)}">＋ 預估花費</button>`;
+              ? `<span class="stop-cost-twd tabular">${formatTwd(cost)}</span><span class="stop-cost-jpy tabular">${formatJpy(cost)}</span>`
+              : "＋ 預估花費"
+          }</button>`;
           const isSelected = stop.id === selectedStopId;
-          const isCollapsed = stop.done && !expandedDoneStops.has(stop.id);
-          const notes = stopNotes(stop);
+          const open = isStopOpen(stop.id);
+          const vehicle =
+            transitVehicle(stop.transit) || (stop.transit && stop.category === "transit" ? transitVehicle(stop.title) : null);
+          const rails = vehicle === "train" || vehicle === "express" ? railLinesIn(stop.transit) : [];
+          const transitHtml = stop.transit
+            ? `<p class="stop-transit"${VEHICLE_SVGS[vehicle] ? ` data-action="play-transit" role="button" tabindex="0"` : ""}>${
+                rails.length ? `<span class="line-badges">${rails.map(lineBadgeHtml).join("")}</span>` : TRANSIT_ARROW_SVG
+              }<span>${escapeHtml(transitTextAfterBadge(stop.transit, rails[0]))}</span></p>`
+            : "";
+          // The number is the tick box too; a plain shared copy has no ticks, only the number
+          const badgeHtml = canTick
+            ? `<button
+                  class="stop-pin-badge stop-check"
+                  type="button"
+                  data-action="toggle-stop"
+                  data-stop-id="${escapeHtml(stop.id)}"
+                  aria-pressed="${stop.done}"
+                  aria-label="${stop.done ? "取消完成" : "標記完成"} 第 ${idx + 1} 站 ${escapeHtml(stop.title)}"
+                >${stop.done ? TICK_SVG : idx + 1}</button>`
+            : `<span class="stop-pin-badge">${idx + 1}</span>`;
 
           return `
-            <article class="timeline-item${stop.done ? " is-done" : ""}${isCollapsed ? " is-collapsed" : ""}${isSelected ? " is-selected" : ""}${idx === filtered.length - 1 ? " is-last" : ""}" data-stop-id="${escapeHtml(stop.id)}"${stop.done ? ` aria-expanded="${!isCollapsed}"` : ""}>
-              <div class="stop-rail" aria-hidden="true">
-                <span class="stop-pin-badge" title="地圖編號 ${idx + 1}">${idx + 1}</span>
-              </div>
+            <article class="timeline-item${stop.done ? " is-done" : ""}${open ? " is-open" : ""}${isSelected ? " is-selected" : ""}${idx === filtered.length - 1 ? " is-last" : ""}" data-stop-id="${escapeHtml(stop.id)}">
+              <div class="stop-rail">${badgeHtml}</div>
 
               <div class="stop-body">
                 <div class="stop-kicker">
                   <time class="stop-time tabular">${escapeHtml(stop.time)}</time>
                   <span class="stop-cat" data-cat="${escapeHtml(stop.category)}">${catLabel}</span>
-                </div>
-                <h4 class="stop-title">${escapeHtml(stop.title)}${notes.toggle}</h4>
-                ${notes.body}
-                ${
-                  stop.transit
-                    ? (() => {
-                        const v =
-                          transitVehicle(stop.transit) ||
-                          (stop.category === "transit" ? transitVehicle(stop.title) : null);
-                        const rails = v === "train" || v === "express" ? railLinesIn(stop.transit) : [];
-                        const badges = rails.length ? `<span class="line-badges">${rails.map(lineBadgeHtml).join("")}</span>` : "";
-                        return `<p class="stop-transit"${VEHICLE_SVGS[v] ? ` data-action="play-transit" role="button" tabindex="0"` : ""}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 10 20 15 15 20"></polyline><path d="M4 4v7a4 4 0 0 0 4 4h12"></path></svg>${badges}<span>${escapeHtml(stop.transit)}</span>${timetableLinkHtml(stop, getActiveDay())}</p>${transitLaneHtml(v, `${activeDayId}:${stop.id}`, "", rails.slice(0, 1))}`;
-                      })()
-                    : ""
-                }
-                <div class="stop-foot">
                   ${costHtml}
-                  <div class="stop-actions">
-                    <button
-                      class="stop-log-btn"
-                      type="button"
-                      data-action="log-stop"
-                      data-stop-id="${escapeHtml(stop.id)}"
-                      aria-label="記一筆「${escapeHtml(stop.title)}」的花費"
-                      title="記帳"
-                    >
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M6 4l6 8 6-8"></path>
-                        <line x1="12" y1="12" x2="12" y2="21"></line>
-                        <line x1="7" y1="14" x2="17" y2="14"></line>
-                        <line x1="7" y1="18" x2="17" y2="18"></line>
-                      </svg>
-                    </button>
-                    <a class="stop-map-link" href="${mapUrl}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(legLabel)}">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                        <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
-                      </svg>
-                      <span class="nav-leg tabular">${legText}</span>
-                    </a>
+                </div>
+                <h4 class="stop-title"><button type="button" class="stop-toggle" aria-expanded="${open}">${escapeHtml(stop.title)}</button></h4>
+                <div class="stop-more"${open ? "" : " inert"}>
+                  <div class="stop-more-inner">
+                    ${transitHtml}
+                    ${stopNotesHtml(stop)}
+                    <div class="stop-actions">
+                      <a class="stop-act is-nav" href="${mapUrl}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(legLabel)}">${PLANE_SVG}導航</a>
+                      ${timetableLinkHtml(stop, getActiveDay(), "stop-act")}
+                      <button class="stop-act" type="button" data-action="log-stop" data-stop-id="${escapeHtml(stop.id)}" aria-label="記一筆「${escapeHtml(stop.title)}」的花費">記帳</button>
+                    </div>
                   </div>
                 </div>
               </div>
-
-              <button
-                class="check-circle${stop.done ? " is-checked" : ""}"
-                type="button"
-                data-action="toggle-stop"
-                data-stop-id="${escapeHtml(stop.id)}"
-                aria-pressed="${stop.done}"
-                aria-label="${stop.done ? "取消完成" : "標記完成"} ${escapeHtml(stop.title)}"
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="20 6 9 17 4 12"></polyline>
-                </svg>
-              </button>
+              ${stop.transit ? transitLaneHtml(vehicle, `${activeDayId}:${stop.id}`, "", rails.slice(0, 1)) : ""}
             </article>
           `;
         })
@@ -3135,6 +3116,10 @@
     if (!state.days.some((d) => d.id === dayId)) return;
     const changed = dayId !== activeDayId;
     activeDayId = dayId;
+    if (changed) {
+      openStops.clear();
+      autoOpenedStopId = null;
+    }
     renderDayStrip();
     renderDayBanner();
     renderTimeline();
@@ -4059,6 +4044,7 @@
     }
 
     if (options.scrollToTimeline) {
+      setStopOpen(stopId, true); // picked on the map: show what it is
       const target = document.querySelector(`#timelineList .timeline-item[data-stop-id="${CSS.escape(stopId)}"]`);
       if (target) {
         target.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -9465,10 +9451,10 @@
     return `https://transit.yahoo.co.jp/search/result?${params}`;
   }
 
-  function timetableLinkHtml(stop, day) {
+  function timetableLinkHtml(stop, day, className = "stop-timetable") {
     const url = timetableUrl(stop, day);
     if (!url) return "";
-    return `<a class="stop-timetable" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" data-timetable="${escapeHtml(stop.id)}" aria-label="查「${escapeHtml(stop.transit)}」的班次（Yahoo! 乗換案内）">查班次</a>`;
+    return `<a class="${className}" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" data-timetable="${escapeHtml(stop.id)}" aria-label="查「${escapeHtml(stop.transit)}」的班次（Yahoo! 乗換案内）">查班次</a>`;
   }
 
   // "1/8 (五)" → "2027-01-08", using the trip's year (and handling New Year rollover).
@@ -10525,7 +10511,7 @@
           const stop = day.stops.find((s) => s.id === stopId);
           if (stop) {
             stop.done = !stop.done;
-            expandedDoneStops.delete(stop.id); // freshly ticked stops fold away
+            openStops.delete(stop.id); // freshly ticked stops fold away
             saveState();
             renderOverview();
             renderDayStrip();
@@ -10538,11 +10524,8 @@
           setItinFiltersOpen(false);
         } else if (action === "log-stop") {
           openLedgerForStop(stopId);
-        } else if (action === "toggle-notes") {
-          const item = btn.closest(".timeline-item");
-          setNotesOpen(item, stopId, !expandedNoteStops.has(stopId));
         } else if (action === "play-transit") {
-          playLane(btn.parentElement.querySelector(".transit-lane"));
+          playLane(btn.closest(".timeline-item").querySelector(".transit-lane"));
         } else if (action === "edit-stop-cost") {
           if (shareView.active) return;
           openEditStopModal(stopId);
@@ -10553,20 +10536,13 @@
         return;
       }
 
-      if (e.target.closest("a, button, input")) return;
+      if (e.target.closest("a")) return;
       const item = e.target.closest(".timeline-item[data-stop-id]");
       if (item) {
         const stopId = item.dataset.stopId;
-        // A finished stop opens back up (or folds again) when tapped
-        if (item.classList.contains("is-done")) {
-          if (expandedDoneStops.has(stopId)) expandedDoneStops.delete(stopId);
-          else expandedDoneStops.add(stopId);
-          const open = expandedDoneStops.has(stopId);
-          item.classList.toggle("is-collapsed", !open);
-          item.setAttribute("aria-expanded", String(open));
-        } else if (item.querySelector(".stop-notes") && !window.getSelection().toString()) {
-          setNotesOpen(item, stopId, !expandedNoteStops.has(stopId));
-        }
+        // Selecting text in the notes with a mouse is not a tap
+        if (e.target.closest(".stop-bullets") && window.getSelection().toString()) return;
+        setStopOpen(stopId, !item.classList.contains("is-open"));
         selectStop(stopId, { panMap: true, scrollToTimeline: false });
       }
     });
@@ -10576,7 +10552,7 @@
       document.getElementById("timelineList"),
       ".timeline-item[data-stop-id]",
       (item) => openEditStopModal(item.dataset.stopId),
-      { ignore: "a, .check-circle, .stop-log-btn" }
+      { ignore: "a, .stop-check, .stop-act" }
     );
 
     // 匯率 / 預算 cards fold like the 實用資訊 cards and remember their state
@@ -10630,7 +10606,7 @@
       const line = e.target.closest('[data-action="play-transit"]');
       if (!line || (e.key !== "Enter" && e.key !== " ")) return;
       e.preventDefault();
-      playLane(line.parentElement.querySelector(".transit-lane"));
+      playLane(line.closest(".timeline-item").querySelector(".transit-lane"));
     });
 
     // Tapping the track itself replays too
