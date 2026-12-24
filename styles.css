@@ -13539,6 +13539,7 @@ body.is-welcome {
   height: auto;
   min-height: 34px;
   box-sizing: border-box;
+}
 
 /* ---------- Import with the user's own AI ---------- */
 .ai-import-card {
