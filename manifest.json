@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "東京、八日間",
-  "short_name": "東京、八日間",
+  "name": "旅程",
+  "short_name": "旅程",
   "description": "行程、記帳、清單與實用資訊，離線也能看。",
   "start_url": "./",
   "scope": "./",
