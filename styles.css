@@ -10046,6 +10046,14 @@ body.is-follow-view [data-action="toggle-check"] {
   color: var(--text-tertiary);
 }
 
+.lt-scan-setting p {
+  margin: 0;
+}
+
+.lt-scan-setting .lt-scan-provider {
+  margin-top: 6px;
+}
+
 .lt-scan-link {
   margin-left: 6px;
   padding: 0;

@@ -1013,11 +1013,21 @@
               </div>
             </div>
           </div>
-          <p class="lt-scan-setting" data-expense-only>
-            發票辨識（Beta）：<span data-scan-key-status></span>
-            <button type="button" class="lt-scan-link" data-scan-key-edit>設定 API key</button>
-            <button type="button" class="lt-scan-link" data-scan-key-remove hidden>移除</button>
-          </p>
+          <div class="lt-scan-setting" data-expense-only>
+            <p>發票辨識（Beta）：<span data-scan-key-status></span></p>
+            <p class="lt-scan-provider" data-scan-provider="gemini">
+              Gemini：<span data-scan-key-tail></span>
+              <button type="button" class="lt-scan-link" data-scan-key-use hidden>改用這個</button>
+              <button type="button" class="lt-scan-link" data-scan-key-edit>設定 API key</button>
+              <button type="button" class="lt-scan-link" data-scan-key-remove hidden>移除</button>
+            </p>
+            <p class="lt-scan-provider" data-scan-provider="openai">
+              OpenAI：<span data-scan-key-tail></span>
+              <button type="button" class="lt-scan-link" data-scan-key-use hidden>改用這個</button>
+              <button type="button" class="lt-scan-link" data-scan-key-edit>設定 API key</button>
+              <button type="button" class="lt-scan-link" data-scan-key-remove hidden>移除</button>
+            </p>
+          </div>
           <div class="lt-panel-foot">
             <button type="button" class="btn btn-secondary" id="ledgerEntryDuplicateBtn" hidden>複製成新的一筆</button>
             <button type="button" class="btn btn-primary lt-panel-done" data-panel-done>完成</button>
