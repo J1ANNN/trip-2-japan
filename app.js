@@ -68,7 +68,7 @@
   const SHARE_REPUBLISH_DELAY_MS = 4000;
   const EDITED_AT_KEY = "trip2japan_local_edited_at_v1";
 
-  const APP_VERSION = "v147"; // the same as CACHE_NAME in sw.js
+  const APP_VERSION = "v148"; // the same as CACHE_NAME in sw.js
   const DEFAULT_BUDGET_CAP = 150000; // yen
   const WEEKDAY_ZH = ["日", "一", "二", "三", "四", "五", "六"];
   const DEFAULT_RATE = 0.209; // NT$ per yen, until a real rate has been fetched
@@ -5465,15 +5465,19 @@
       `${date === todayIso() ? "今日 " : ""}${text}${tripDay ? ` · DAY ${tripDay.id}` : ""}`;
   }
 
-  // ---------- 發票辨識 (Beta): photo of a receipt → Google Gemini → fills the sheet ----------
-  // The API key is kept in localStorage and, when signed in, in the user's own
+  // ---------- 發票辨識 (Beta): photo of a receipt → Google Gemini or OpenAI → fills the sheet ----------
+  // The API keys are kept in localStorage and, when signed in, in the user's own
   // users/{uid}/private/settings document: never in the trip data, share links or backups.
-  const GEMINI_KEY_STORAGE = "trip2japan_gemini_key_v1";
+  const SCAN_PROVIDERS = {
+    gemini: { name: "Gemini", storage: "trip2japan_gemini_key_v1", read: readReceiptWithGemini },
+    openai: { name: "OpenAI", storage: "trip2japan_openai_key_v1", read: readReceiptWithOpenAi }
+  };
+  const SCAN_PROVIDER_STORAGE = "trip2japan_scan_provider_v1"; // the one to use when both have a key
   // Tried in order; a model Google has retired (404) falls through to the next one
   const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash", "gemini-flash-lite-latest"];
   const GEMINI_LAST_MODEL_KEY = "trip2japan_gemini_model_v1";
   // A model that has not answered by then is treated as stuck and the next one is tried
-  const GEMINI_TIMEOUT_MS = 20000;
+  const SCAN_TIMEOUT_MS = 20000;
 
   // Start with the model that last worked on this device
   function geminiModelOrder() {
@@ -5487,59 +5491,105 @@
   }
   let scanBusy = false;
 
-  function getGeminiKey() {
+  function getScanKey(provider) {
     try {
-      return localStorage.getItem(GEMINI_KEY_STORAGE) || "";
+      return localStorage.getItem(SCAN_PROVIDERS[provider].storage) || "";
     } catch {
       return "";
     }
+  }
+
+  // The chosen provider if it has a key, otherwise whichever has one; "" when neither does
+  function activeScanProvider() {
+    let chosen = "";
+    try {
+      chosen = localStorage.getItem(SCAN_PROVIDER_STORAGE) || "";
+    } catch {
+      /* ignore */
+    }
+    const ready = Object.keys(SCAN_PROVIDERS).filter(getScanKey);
+    return ready.includes(chosen) ? chosen : ready[0] || "";
+  }
+
+  // As stored in the cloud: { geminiKey, openaiKey, scanProvider }
+  function getScanSettings() {
+    return { geminiKey: getScanKey("gemini"), openaiKey: getScanKey("openai"), scanProvider: activeScanProvider() };
   }
 
   function isKeySynced() {
     return Boolean(window.TripCloud && window.TripCloud.isSettingsSynced && window.TripCloud.isSettingsSynced());
   }
 
-  // fromCloud: the key arrived from another device, so don't send it back up
-  function setGeminiKey(key, { fromCloud = false } = {}) {
+  // Changes only the fields given. fromCloud: they arrived from another device, so don't send them back up
+  function setScanSettings(changes, { fromCloud = false } = {}) {
+    const stores = {
+      geminiKey: SCAN_PROVIDERS.gemini.storage,
+      openaiKey: SCAN_PROVIDERS.openai.storage,
+      scanProvider: SCAN_PROVIDER_STORAGE
+    };
     try {
-      if (key) localStorage.setItem(GEMINI_KEY_STORAGE, key);
-      else localStorage.removeItem(GEMINI_KEY_STORAGE);
+      Object.entries(changes).forEach(([field, value]) => {
+        if (value) localStorage.setItem(stores[field], value);
+        else localStorage.removeItem(stores[field]);
+      });
     } catch {
       /* ignore */
     }
-    if (!fromCloud && isKeySynced()) window.TripCloud.saveGeminiKey(key);
+    if (!fromCloud && isKeySynced()) window.TripCloud.saveScanSettings(changes);
     renderScanKeyStatus();
   }
 
   function renderScanKeyStatus() {
     const form = document.getElementById("ledgerForm");
     if (!form) return;
-    const key = getGeminiKey();
-    form.querySelector("[data-scan-key-status]").textContent = key
-      ? `已設定（…${key.slice(-4)}）${isKeySynced() ? "・已同步到你的雲端" : ""}`
-      : "尚未設定";
-    form.querySelector("[data-scan-key-edit]").textContent = key ? "更換" : "設定 API key";
-    form.querySelector("[data-scan-key-remove]").hidden = !key;
+    const active = activeScanProvider();
+    form.querySelector("[data-scan-key-status]").textContent = !active
+      ? "尚未設定"
+      : `使用 ${SCAN_PROVIDERS[active].name}${isKeySynced() ? "・已同步到你的雲端" : ""}`;
+    form.querySelectorAll("[data-scan-provider]").forEach((row) => {
+      const provider = row.dataset.scanProvider;
+      const key = getScanKey(provider);
+      row.querySelector("[data-scan-key-tail]").textContent = key ? `已設定（…${key.slice(-4)}）` : "尚未設定";
+      row.querySelector("[data-scan-key-edit]").textContent = key ? "更換" : "設定 API key";
+      row.querySelector("[data-scan-key-use]").hidden = !key || provider === active;
+      row.querySelector("[data-scan-key-remove]").hidden = !key;
+    });
   }
 
-  async function askGeminiKey() {
-    const key = await askText("Google Gemini API key", {
+  const SCAN_KEY_HELP = {
+    gemini: "Gemini：有免費額度，到 aistudio.google.com/apikey 用 Google 帳號建立。",
+    openai: "OpenAI：到 platform.openai.com/api-keys 建立（sk- 開頭），依用量付費，要先儲值；ChatGPT 的訂閱不包含 API。"
+  };
+
+  // provider "" (nothing set up yet): either key will do. The key itself says whose it is,
+  // so one pasted in the wrong place is never sent to the other company.
+  async function askScanKey(provider = "") {
+    const pasted = await askText(provider ? `${SCAN_PROVIDERS[provider].name} API key` : "Gemini 或 OpenAI 的 API key", {
       text:
-        "發票辨識（Beta）需要，有免費額度。到 aistudio.google.com/apikey 用 Google 帳號免費建立，再貼到下面。\n" +
+        `發票辨識（Beta）需要，${provider ? "" : "選一家就好，"}照片會直接傳給那一家辨識。\n` +
+        `${provider ? SCAN_KEY_HELP[provider] : `${SCAN_KEY_HELP.gemini}\n${SCAN_KEY_HELP.openai}`}\n` +
         "登入雲端同步時，key 會存在你自己的帳號裡，其他裝置自動帶入；不會出現在分享連結或備份檔。",
-      value: getGeminiKey(),
+      value: provider ? getScanKey(provider) : "",
       placeholder: "貼上 API key"
     });
-    if (key === null) return false;
-    const trimmed = key.trim();
-    if (trimmed && !/^[\x21-\x7e]{20,}$/.test(trimmed)) {
+    if (pasted === null) return false;
+    const key = pasted.trim();
+    if (!key) {
+      showToast("沒有輸入 API key");
+      return false;
+    }
+    if (!/^[\x21-\x7e]{20,}$/.test(key) || key.startsWith("sk-ant-")) {
       showToast("API key 格式看起來不對");
       return false;
     }
-    setGeminiKey(trimmed);
-    if (trimmed) showToast("已儲存 API key");
-    else showToast("沒有輸入 API key");
-    return Boolean(trimmed);
+    const owner = key.startsWith("sk-") ? "openai" : "gemini";
+    if (provider === "openai" && owner !== "openai") {
+      showToast("OpenAI 的 API key 是 sk- 開頭");
+      return false;
+    }
+    setScanSettings({ [`${owner}Key`]: key, scanProvider: owner });
+    showToast(`已儲存，發票辨識使用 ${SCAN_PROVIDERS[owner].name}`);
+    return true;
   }
 
   // Shrink the photo before upload: faster, and well within the free tier's limits
@@ -5586,6 +5636,49 @@
   ];
   const geminiVariantFor = new Map(); // model → index of the first variant to try
 
+  // One try at a model. → { res, data }, or { timeout: true } when it did not answer in time.
+  // Throws AbortError on 取消, and an error to show when the network fails.
+  async function postForReceipt(url, headers, body, { signal, timeoutMs, company, model }) {
+    if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
+    // Per-attempt controller: aborted by 取消 or by the timeout
+    const attempt = new AbortController();
+    const onCancel = () => attempt.abort();
+    if (signal) signal.addEventListener("abort", onCancel, { once: true });
+    let timeout = false;
+    const timer = setTimeout(() => {
+      timeout = true;
+      attempt.abort();
+    }, timeoutMs);
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body,
+        signal: attempt.signal
+      });
+      const data = await res.json().catch((err) => {
+        if (err && err.name === "AbortError") throw err;
+        return {};
+      });
+      return { res, data: data || {} };
+    } catch (err) {
+      if (timeout) return { timeout: true };
+      if (err && err.name === "AbortError") throw err;
+      const netErr = new Error(`連不上 ${company}，請檢查網路`);
+      netErr.detail = `${model} · ${(err && err.message) || "network error"}`;
+      netErr.unreachable = true;
+      throw netErr;
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener("abort", onCancel);
+    }
+  }
+
+  // Some replies wrap the JSON in ```json fences
+  function parseReceiptJson(text) {
+    return JSON.parse(text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ""));
+  }
+
   async function readReceiptWithGemini(key, base64, signal) {
     const schema = {
       type: "OBJECT",
@@ -5622,44 +5715,19 @@
         generationConfig
       });
     };
-    const timeoutMs = window.__TRIP_GEMINI_TIMEOUT_MS || GEMINI_TIMEOUT_MS; // override is for tests only
+    const timeoutMs = window.__TRIP_GEMINI_TIMEOUT_MS || SCAN_TIMEOUT_MS; // override is for tests only
     const report = []; // one line per model, shown if everything fails
     let lastError = null;
 
     for (const model of geminiModelOrder()) {
       for (let vi = geminiVariantFor.get(model) || 0; vi < GEMINI_VARIANTS.length; vi += 1) {
         const v = GEMINI_VARIANTS[vi];
-        if (signal && signal.aborted) throw new DOMException("Aborted", "AbortError");
-        // Per-attempt controller: aborted by 取消 or by the timeout
-        const attempt = new AbortController();
-        const onCancel = () => attempt.abort();
-        if (signal) signal.addEventListener("abort", onCancel, { once: true });
-        let timeout = false;
-        const timer = setTimeout(() => {
-          timeout = true;
-          attempt.abort();
-        }, timeoutMs);
-        let res;
-        let data;
-        try {
-          res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-            body: makeBody(v),
-            signal: attempt.signal
-          });
-          data = await res.json().catch(() => ({}));
-        } catch (err) {
-          if (!timeout && err && err.name === "AbortError") throw err;
-          if (!timeout) {
-            const netErr = new Error("連不上 Google，請檢查網路");
-            netErr.detail = `${model} · ${(err && err.message) || "network error"}`;
-            throw netErr;
-          }
-        } finally {
-          clearTimeout(timer);
-          if (signal) signal.removeEventListener("abort", onCancel);
-        }
+        const { timeout, res, data } = await postForReceipt(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+          { "x-goog-api-key": key },
+          makeBody(v),
+          { signal, timeoutMs, company: "Google", model }
+        );
         if (timeout) {
           report.push(`${model}：${Math.round(timeoutMs / 1000)} 秒沒回應`);
           lastError = new Error("Google 太久沒回應，請稍後再試");
@@ -5708,8 +5776,7 @@
         const cand = data.candidates?.[0];
         const text = cand?.content?.parts?.map((p) => (p.thought ? "" : p.text || "")).join("") || "";
         try {
-          // Some replies wrap the JSON in ```json fences
-          const parsed = JSON.parse(text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, ""));
+          const parsed = parseReceiptJson(text);
           geminiVariantFor.set(model, vi);
           try {
             localStorage.setItem(GEMINI_LAST_MODEL_KEY, model);
@@ -5737,7 +5804,130 @@
     throw err;
   }
 
+  // Tried in order; a model that is retired or not open to this key falls through to the next one
+  const OPENAI_MODELS = ["gpt-6-luna", "gpt-5.6-luna", "gpt-5.4-mini"];
 
+  async function readReceiptWithOpenAi(key, base64, signal) {
+    // OpenAI's strict format wants every field listed as required
+    const object = (properties) => ({
+      type: "object",
+      properties,
+      required: Object.keys(properties),
+      additionalProperties: false
+    });
+    const string = { type: "string" };
+    const number = { type: "number" };
+    const schema = object({
+      title: string,
+      title_zh: string,
+      total: number,
+      currency: { type: "string", enum: ["JPY", "TWD"] },
+      date: string,
+      category: { type: "string", enum: LEDGER_CATEGORIES },
+      items: { type: "array", items: object({ name: string, zh: string, price: number, qty: number }) }
+    });
+    // Fastest first; a model that answers "invalid argument" is asked again more plainly
+    const variants = [
+      {
+        label: "無思考＋固定格式",
+        settings: {
+          reasoning_effort: "none",
+          response_format: { type: "json_schema", json_schema: { name: "receipt", strict: true, schema } }
+        }
+      },
+      { label: "純 JSON", settings: { response_format: { type: "json_object" } } }
+    ];
+    const messages = [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: RECEIPT_PROMPT },
+          { type: "image_url", image_url: { url: `data:image/jpeg;base64,${base64}`, detail: "high" } }
+        ]
+      }
+    ];
+    const report = []; // one line per try, shown if everything fails
+    let lastError = null;
+
+    for (const model of OPENAI_MODELS) {
+      for (const [vi, v] of variants.entries()) {
+        let reply;
+        try {
+          reply = await postForReceipt(
+            "https://api.openai.com/v1/chat/completions",
+            { Authorization: `Bearer ${key}` },
+            JSON.stringify({ model, messages, store: false, ...v.settings }),
+            { signal, timeoutMs: SCAN_TIMEOUT_MS, company: "OpenAI", model }
+          );
+        } catch (err) {
+          if (!err.unreachable) throw err;
+          // OpenAI refuses a bad key without CORS headers, so the browser hides the answer and
+          // it looks just like a lost connection. Say both, and offer to set the key again.
+          report.push(err.detail);
+          lastError = new Error("OpenAI 沒有接受：API key 可能無效，或網路不穩");
+          lastError.badKey = true;
+          break; // next model
+        }
+        const { timeout, res, data } = reply;
+        if (timeout) {
+          report.push(`${model}：${Math.round(SCAN_TIMEOUT_MS / 1000)} 秒沒回應`);
+          lastError = new Error("OpenAI 太久沒回應，請稍後再試");
+          break; // next model
+        }
+        if (!res.ok) {
+          const code = String((data.error && (data.error.code || data.error.type)) || "");
+          const msg = String((data.error && data.error.message) || "");
+          report.push(`${model}（${v.label}）：HTTP ${res.status} ${msg.slice(0, 160) || code}`);
+          if (res.status === 400 && vi < variants.length - 1) continue; // same model, plainer request
+          if (res.status === 404 || code === "model_not_found") {
+            lastError = lastError || new Error("這把 key 找不到可用的 OpenAI 模型");
+            break;
+          }
+          if (res.status >= 500) {
+            lastError = new Error("OpenAI 忙線中，請稍後再試");
+            break;
+          }
+          if (res.status === 400) {
+            lastError = new Error("辨識失敗（400）");
+            break;
+          }
+          // The rest are about the key or account, not the model: no point trying others
+          const err = new Error(
+            code === "insufficient_quota" || res.status === 402
+              ? "OpenAI 帳戶的額度用完了，請到 OpenAI 儲值"
+              : res.status === 429
+                ? "OpenAI 用量達到上限，請稍後再試"
+                : /unsupported_country/.test(code)
+                  ? "OpenAI API 不支援目前所在的地區"
+                  : res.status === 401 || res.status === 403
+                    ? "API key 無效或沒有權限"
+                    : `辨識失敗（${res.status}）`
+          );
+          err.badKey = (res.status === 401 || res.status === 403) && !/unsupported_country/.test(code);
+          err.detail = report.join("\n");
+          throw err;
+        }
+        const choice = data.choices?.[0];
+        const text = choice?.message?.content || "";
+        try {
+          return parseReceiptJson(text);
+        } catch {
+          lastError = new Error(
+            choice?.message?.refusal || choice?.finish_reason === "content_filter"
+              ? "OpenAI 拒絕處理這張照片"
+              : choice?.finish_reason === "length"
+                ? "收據太長，回答被截斷了"
+                : "看不懂辨識結果，請再拍一次"
+          );
+          report.push(`${model}（${v.label}）：finish ${choice?.finish_reason || "—"} ${text.slice(0, 80)}`);
+          break; // next model
+        }
+      }
+    }
+    const err = lastError || new Error("辨識失敗");
+    err.detail = report.join("\n");
+    throw err;
+  }
 
   // Item lines as {orig, zh, price, qty}; older replies used plain strings
   function receiptItems(r) {
@@ -5952,6 +6142,7 @@
 
   async function scanReceipt(file) {
     const btn = document.getElementById("ledgerScanBtn");
+    const provider = activeScanProvider();
     scanBusy = true;
     btn.classList.add("is-busy");
     btn.disabled = true;
@@ -5961,7 +6152,7 @@
     try {
       const base64 = await receiptToJpegBase64(file);
       showScanOverlay(base64);
-      const result = await readReceiptWithGemini(getGeminiKey(), base64, scanAbort.signal);
+      const result = await SCAN_PROVIDERS[provider].read(getScanKey(provider), base64, scanAbort.signal);
       done = Number(result && result.total) > 0;
       if (done) {
         // Let the check mark show, then hand over to the review sheet
@@ -5985,7 +6176,7 @@
     }
   }
 
-  // Failure stays on screen with Google's own words, so it can be read or screenshotted
+  // Failure stays on screen with the provider's own words, so it can be read or screenshotted
   function showScanError(err) {
     const overlay = document.querySelector("#ledgerForm [data-scan-overlay]");
     clearInterval(scanTicker);
@@ -6022,10 +6213,10 @@
         showToast("離線中，無法辨識發票");
         return;
       }
-      if (!getGeminiKey()) {
+      if (!activeScanProvider()) {
         // Browsers only open the file picker straight from a tap, not after a dialog,
         // so the first time we save the key and ask for one more tap.
-        if (await askGeminiKey()) showToast("已儲存 API key，再點一次掃描按鈕選照片");
+        if (await askScanKey()) showToast("已儲存 API key，再點一次掃描按鈕選照片");
         return;
       }
       input.click();
@@ -6038,7 +6229,7 @@
     form.querySelector("[data-scan-cancel]").addEventListener("click", cancelScan);
     form.querySelector("[data-scan-rekey]").addEventListener("click", () => {
       closeScanOverlay();
-      askGeminiKey();
+      askScanKey(activeScanProvider());
     });
     const review = document.getElementById("receiptReviewModal");
     const titleInput = review.querySelector("[data-rr-store-input]");
@@ -6072,12 +6263,20 @@
         closeModal("receiptReviewModal");
       }
     });
-    form.querySelector("[data-scan-key-edit]").addEventListener("click", askGeminiKey);
-    form.querySelector("[data-scan-key-remove]").addEventListener("click", async () => {
-      const text = isKeySynced() ? "已同步的其他裝置也會一起移除。" : "";
-      if (!(await askConfirm("移除 API key？", { text, ok: "移除", danger: true }))) return;
-      setGeminiKey("");
-      showToast("已移除 API key");
+    form.querySelectorAll("[data-scan-provider]").forEach((row) => {
+      const provider = row.dataset.scanProvider;
+      const { name } = SCAN_PROVIDERS[provider];
+      row.querySelector("[data-scan-key-edit]").addEventListener("click", () => askScanKey(provider));
+      row.querySelector("[data-scan-key-use]").addEventListener("click", () => {
+        setScanSettings({ scanProvider: provider });
+        showToast(`發票辨識改用 ${name}`);
+      });
+      row.querySelector("[data-scan-key-remove]").addEventListener("click", async () => {
+        const text = isKeySynced() ? "已同步的其他裝置也會一起移除。" : "";
+        if (!(await askConfirm(`移除 ${name} 的 API key？`, { text, ok: "移除", danger: true }))) return;
+        setScanSettings({ [`${provider}Key`]: "" });
+        showToast(`已移除 ${name} 的 API key`);
+      });
     });
     renderScanKeyStatus();
   }
@@ -12776,10 +12975,9 @@
       }
     },
     // Replace the whole state with one that came from the cloud.
-    getGeminiKey,
-    applyRemoteGeminiKey(key) {
-      if ((key || "") !== getGeminiKey()) setGeminiKey(key || "", { fromCloud: true });
-      else renderScanKeyStatus();
+    getScanSettings,
+    applyRemoteScanSettings(settings) {
+      setScanSettings(settings, { fromCloud: true });
     },
     saveBackup(stateJson, reason) {
       pushBackup(stateJson, reason);

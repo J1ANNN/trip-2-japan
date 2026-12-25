@@ -466,7 +466,7 @@ async function main() {
     );
   }
 
-  // Personal settings (the Gemini API key for 發票辨識) live in their own document,
+  // Personal settings (the API keys for 發票辨識: geminiKey, openaiKey, scanProvider) live in their own document,
   // users/{uid}/private/settings: never in the trip document, share links or backups.
   let settingsUnsub = null;
   let settingsUid = null;
@@ -475,11 +475,12 @@ async function main() {
     return fs.doc(db, "users", uid, "private", "settings");
   }
 
-  function saveGeminiKey(key) {
+  // Writes only the fields given
+  function saveScanSettings(changes) {
     const uid = settingsUid;
     if (!uid) return Promise.resolve(false);
     return fs
-      .setDoc(settingsRef(uid), { geminiKey: key || "", updatedAt: fs.serverTimestamp() }, { merge: true })
+      .setDoc(settingsRef(uid), { ...changes, updatedAt: fs.serverTimestamp() }, { merge: true })
       .then(() => true)
       .catch((err) => {
         console.warn("Settings write failed:", err);
@@ -494,17 +495,22 @@ async function main() {
       settingsRef(uid),
       (snap) => {
         if (uid !== settingsUid || snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
-        const remoteKey = (snap.exists() && snap.get("geminiKey")) || "";
+        const settings = {};
+        ["geminiKey", "openaiKey", "scanProvider"].forEach((field) => {
+          settings[field] = (snap.exists() && snap.get(field)) || "";
+        });
         if (first) {
           first = false;
-          const localKey = tripApp.getGeminiKey ? tripApp.getGeminiKey() : "";
-          // A key set on this device before signing in goes up once
-          if (!remoteKey && localKey) {
-            saveGeminiKey(localKey);
-            return;
+          // Keys set on this device before signing in go up once
+          const local = tripApp.getScanSettings ? tripApp.getScanSettings() : {};
+          const missing = Object.entries(local).filter(([field, value]) => value && !settings[field]);
+          if (missing.some(([field]) => field !== "scanProvider")) {
+            const changes = Object.fromEntries(missing);
+            Object.assign(settings, changes);
+            saveScanSettings(changes);
           }
         }
-        if (tripApp.applyRemoteGeminiKey) tripApp.applyRemoteGeminiKey(remoteKey);
+        if (tripApp.applyRemoteScanSettings) tripApp.applyRemoteScanSettings(settings);
       },
       (err) => console.warn("Settings listener error:", err)
     );
@@ -1059,7 +1065,7 @@ async function main() {
     loadTripDoc,
     deleteTripDoc,
     pushPhoto,
-    saveGeminiKey,
+    saveScanSettings,
     isSettingsSynced: () => Boolean(settingsUid),
     reconnect,
     publishShare,

@@ -28,8 +28,8 @@ export const getDoc = async (ref) => look(ref);
 export const getDocFromServer = getDoc;
 export const enableNetwork = async () => {};
 export const disableNetwork = async () => {};
-export const setDoc = async (ref, data) => {
-  docs[ref.path] = { ...data };
+export const setDoc = async (ref, data, { merge = false } = {}) => {
+  docs[ref.path] = { ...(merge ? docs[ref.path] : null), ...data };
   writes.push(ref.path);
   tell();
 };

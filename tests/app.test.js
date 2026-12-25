@@ -1,6 +1,7 @@
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
+const path = require("node:path");
 const { start, stop, openApp, deploy } = require("./helpers");
 const sampleTrip = require("./sample-trip");
 
@@ -759,6 +760,102 @@ test("主要流程", opts, async (group) => {
         icons.push(await page.locator(`#dayPager [data-day-id="${id}"] svg`).getAttribute("data-icon"));
       }
       assert.deepEqual(icons, cases.map(([icon]) => icon));
+    }),
+
+    check("發票辨識：Gemini 與 OpenAI 的 key 都能用", async (open) => {
+      const account = { uid: "u1", email: "me@example.com", displayName: "Me" };
+      const settings = "users/u1/private/settings";
+      const gemini = `AIza${"g".repeat(30)}`;
+      const openai = `sk-proj-${"o".repeat(30)}`;
+      const receipt = JSON.stringify({ title: "ローソン", title_zh: "羅森", total: 540, currency: "JPY", date: "2027-05-12", category: "餐飲", items: [] });
+      const page = await open({ cloud: { account, user: account, docs: { [settings]: { geminiKey: gemini, updatedAt: 1 } } } });
+      const stored = () => page.evaluate((p) => window.fakeCloud.docs[p], settings);
+      const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+      const calls = [];
+      let answer = null; // OpenAI's next answers; a normal one when empty
+      await page.route(/generativelanguage\.googleapis\.com|api\.openai\.com/, (route) => {
+        const req = route.request();
+        if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+        const headers = req.headers();
+        const isOpenAi = req.url().includes("api.openai.com");
+        calls.push({ to: isOpenAi ? "openai" : "gemini", key: isOpenAi ? headers.authorization : headers["x-goog-api-key"], body: req.postDataJSON() });
+        const special = isOpenAi && answer && answer.shift();
+        if (special && special.hidden) return route.abort(); // what the browser makes of an answer without CORS headers
+        if (special) return route.fulfill({ status: special.status, json: { error: special.error }, headers: cors });
+        return route.fulfill({
+          headers: cors,
+          json: isOpenAi
+            ? { choices: [{ finish_reason: "stop", message: { content: receipt } }] }
+            : { candidates: [{ content: { parts: [{ text: receipt }] } }] }
+        });
+      });
+      const scan = () => page.setInputFiles("#ledgerScanInput", path.join(__dirname, "../assets/icon-180.png"));
+      const imported = async () => {
+        await page.click("#receiptReviewModal.is-open [data-rr-import]");
+        assert.match(await page.innerText("#ledgerForm [data-entry-amount]"), /540/);
+      };
+      const row = (name) => page.locator(`[data-scan-provider="${name}"]`);
+      const status = page.locator("[data-scan-key-status]");
+      const saveKey = async (name, key) => {
+        await row(name).locator("[data-scan-key-edit]").evaluate((el) => el.click());
+        await page.fill("#askInput", key);
+        await page.click("#askOkBtn");
+      };
+
+      // 原本就有 Gemini key 的人：照舊
+      await page.tab("budget");
+      await page.click("#ledgerFab");
+      await page.waitForFunction(() => /Gemini・已同步/.test(document.querySelector("[data-scan-key-status]").textContent));
+      await scan();
+      await imported();
+      assert.deepEqual(calls.map((c) => [c.to, c.key]), [["gemini", gemini]]);
+
+      // 加入 OpenAI key：改用 OpenAI，Gemini 的 key 還在
+      await saveKey("openai", "AIzaNotAnOpenAiKey0000000000");
+      assert.match(await page.toast(), /sk- 開頭/);
+      await saveKey("openai", openai);
+      assert.match(await status.textContent(), /使用 OpenAI/);
+      const { geminiKey, openaiKey, scanProvider } = await stored();
+      assert.deepEqual({ geminiKey, openaiKey, scanProvider }, { geminiKey: gemini, openaiKey: openai, scanProvider: "openai" });
+      calls.length = 0;
+      await scan();
+      await imported();
+      assert.deepEqual(calls.map((c) => [c.to, c.key]), [["openai", `Bearer ${openai}`]]);
+      assert.match(calls[0].body.messages[0].content[1].image_url.url, /^data:image\/jpeg;base64,/);
+
+      // 不收這個設定 → 換簡單的問法；沒有這個模型 → 換下一個
+      calls.length = 0;
+      answer = [{ status: 400, error: { message: "Unsupported parameter" } }, { status: 404, error: { code: "model_not_found" } }];
+      await scan();
+      await imported();
+      assert.equal(calls.length, 3);
+      assert.equal(calls[1].body.model, calls[0].body.model);
+      assert.equal(calls[1].body.reasoning_effort, undefined);
+      assert.notEqual(calls[2].body.model, calls[0].body.model);
+
+      // 沒有儲值：說清楚，不再試其他模型
+      calls.length = 0;
+      answer = [{ status: 429, error: { code: "insufficient_quota", message: "You exceeded your current quota" } }];
+      await scan();
+      await page.locator("[data-scan-overlay].is-error").getByText("請到 OpenAI 儲值").waitFor();
+      assert.equal(calls.length, 1);
+      await page.click("[data-scan-cancel]");
+
+      // key 無效時 OpenAI 的回答被瀏覽器擋住：不能只說網路有問題
+      answer = [{ hidden: true }, { hidden: true }, { hidden: true }];
+      await scan();
+      await page.locator("[data-scan-overlay].is-error").getByText("API key 可能無效").waitFor();
+      assert.equal(await page.isVisible("[data-scan-rekey]"), true);
+      await page.click("[data-scan-cancel]");
+
+      // 切回 Gemini，再移除 Gemini → 自動用剩下的 OpenAI
+      await row("gemini").locator("[data-scan-key-use]").evaluate((el) => el.click());
+      assert.match(await status.textContent(), /使用 Gemini/);
+      await row("gemini").locator("[data-scan-key-remove]").evaluate((el) => el.click());
+      await page.click("#askOkBtn");
+      await page.waitForFunction(() => /使用 OpenAI/.test(document.querySelector("[data-scan-key-status]").textContent));
+      assert.equal((await stored()).geminiKey, "");
+      assert.equal(JSON.stringify(await page.state()).includes(openai), false, "key 不進行程資料");
     }),
 
     check("分享給別人看：不能修改", async (open) => {
