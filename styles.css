@@ -7926,6 +7926,121 @@ body:not([data-view="budget"]) #budgetToolsBtn {
   background: #fff8ee;
 }
 
+/* ---------- Current weather, above the trip dates ---------- */
+.hero-weather {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  max-width: 400px;
+  margin-bottom: 18px;
+}
+
+.hero-weather[hidden] {
+  display: none;
+}
+
+.weather-art {
+  flex-shrink: 0;
+  display: block;
+  width: 48px;
+  height: 48px;
+}
+
+.weather-art path,
+.weather-art circle {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.weather-art .wx-sun {
+  fill: var(--accent);
+  stroke: none;
+}
+
+.weather-art .wx-ray {
+  stroke: var(--accent);
+}
+
+.weather-art .wx-moon {
+  fill: var(--gold);
+  stroke: none;
+}
+
+.weather-art .wx-star {
+  stroke: var(--gold);
+}
+
+.weather-art .wx-cloud {
+  fill: var(--bg-elevated);
+  stroke: var(--text-secondary);
+}
+
+.weather-art .wx-cloud.is-far {
+  fill: var(--bg-subtle);
+  stroke: var(--text-tertiary);
+}
+
+.weather-art .wx-mist {
+  stroke: var(--text-tertiary);
+}
+
+.weather-art .wx-rain {
+  stroke: var(--cat-transit);
+  stroke-width: 2.2;
+}
+
+.weather-art .wx-snow {
+  stroke: var(--cat-other);
+  stroke-width: 3.6;
+}
+
+.weather-art .wx-bolt {
+  fill: var(--gold);
+  stroke: var(--bg-page);
+  stroke-width: 1;
+}
+
+.weather-art.is-empty {
+  opacity: 0.4;
+}
+
+.weather-temp {
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-primary);
+}
+
+.weather-temp.is-empty {
+  color: var(--text-tertiary);
+}
+
+.weather-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.weather-city {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.weather-credit {
+  align-self: flex-end;
+  margin-left: auto;
+  padding: 6px 0;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  text-decoration: none;
+}
+
 /* ---------- Overview title: Fuji + Tokyo Tower line drawing on the right ---------- */
 #overview .hero-header {
   max-width: none;

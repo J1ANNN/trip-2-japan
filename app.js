@@ -68,7 +68,7 @@
   const SHARE_REPUBLISH_DELAY_MS = 4000;
   const EDITED_AT_KEY = "trip2japan_local_edited_at_v1";
 
-  const APP_VERSION = "v148"; // the same as CACHE_NAME in sw.js
+  const APP_VERSION = "v149"; // the same as CACHE_NAME in sw.js
   const DEFAULT_BUDGET_CAP = 150000; // yen
   const WEEKDAY_ZH = ["日", "一", "二", "三", "四", "五", "六"];
   const DEFAULT_RATE = 0.209; // NT$ per yen, until a real rate has been fetched
@@ -603,7 +603,7 @@
         brand: title.replace(/[。.]$/, "").slice(0, 16) || DEFAULT_BRAND,
         brandIcon: prevBrandIcon,
         brandHankoAuto: prevHankoAuto,
-        city: cityId || "tokyo",
+        city: cityId || "", // "": not on the list
         landmark: landmarkId || "tokyo-tower",
         hideLandmark: Boolean(hideLandmark),
         hideHeroPhoto: true,
@@ -715,7 +715,7 @@
       title: plan.title,
       startIso,
       count: plan.days.length,
-      cityId: plan.city ? plan.city.id : "tokyo",
+      cityId: plan.city ? plan.city.id : "",
       landmarkId: plan.city ? plan.city.defaultLandmark : "tokyo-tower",
       hideLandmark: !plan.city,
       fill() {
@@ -2142,8 +2142,159 @@
     }
   }
 
+  // ---------- Current weather for the trip's city (top of the overview) ----------
+  // Kept on this device like the exchange rate, never in the trip. Only coordinates rounded
+  // to about 1 km are sent to Open-Meteo (free, no key; its licence asks for the credit link).
+  const WEATHER_KEY = "trip2japan_weather_v1"; // { place, temp, code, isDay, at }
+  const WEATHER_REFRESH_MS = 15 * 60 * 1000; // how often Open-Meteo updates current conditions
+  const WEATHER_RETRY_MS = 2 * 60 * 1000;
+  const WEATHER_DATED_MS = 60 * 60 * 1000; // older than this: say what time it is from
+  const WEATHER_MAX_AGE_MS = 3 * 60 * 60 * 1000; // older than this: no longer "now"
+
+  let weather = (() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(WEATHER_KEY));
+      if (saved && Number.isFinite(saved.temp) && Number.isFinite(saved.at)) return saved;
+    } catch {
+      /* ignore */
+    }
+    return null;
+  })();
+  let weatherTried = { place: "", at: 0 };
+  let weatherFetching = false;
+
+  // The city picked for the trip. A trip to a city that is not on the list has none:
+  // go by where its stops are instead (the middle one, so an airport far away doesn't count).
+  function getWeatherPlace() {
+    if (isPlaceholder()) return null;
+    const city = getActiveCityInfo();
+    let place = { name: city.shortName, lat: city.lat, lng: city.lng };
+    if (state.meta.hideLandmark) {
+      const stops = state.days.flatMap((d) => d.stops).filter((s) => typeof s.lat === "number" && typeof s.lng === "number");
+      const middle = (key) => stops.map((s) => s[key]).sort((a, b) => a - b)[Math.floor(stops.length / 2)];
+      const elsewhere = !state.meta.city || !stops.some((s) => approxKm(s, city) < 100);
+      if (stops.length && elsewhere) place = { name: "行程所在地", lat: middle("lat"), lng: middle("lng") };
+      else if (!state.meta.city) return null;
+    }
+    return { ...place, id: `${place.lat.toFixed(2)},${place.lng.toFixed(2)}` };
+  }
+
+  // WMO weather code → [picture, words]
+  function describeWeather(code) {
+    if (code === 0) return ["clear", "晴"];
+    if (code === 1) return ["partly", "晴時多雲"];
+    if (code === 2) return ["partly", "多雲"];
+    if (code === 3) return ["cloudy", "陰"];
+    if (code === 45 || code === 48) return ["fog", "有霧"];
+    if (code >= 51 && code <= 55) return ["drizzle", "毛毛雨"];
+    if (code === 56 || code === 57 || code === 66 || code === 67) return ["rain", "凍雨"];
+    if (code === 61) return ["drizzle", "小雨"];
+    if (code === 63) return ["rain", "下雨"];
+    if (code === 65) return ["rain", "大雨"];
+    if (code === 71) return ["snow", "小雪"];
+    if (code === 73 || code === 77) return ["snow", "下雪"];
+    if (code === 75) return ["snow", "大雪"];
+    if (code === 80 || code === 81) return ["rain", "陣雨"];
+    if (code === 82) return ["rain", "強陣雨"];
+    if (code === 85 || code === 86) return ["snow", "陣雪"];
+    if (code >= 95 && code <= 99) return ["thunder", "雷雨"];
+    return ["cloudy", ""];
+  }
+
+  function weatherArt(kind, isDay) {
+    const rays = (cx, cy, from, to, angles) =>
+      angles.map((i) => {
+        const a = (i * Math.PI) / 4;
+        const at = (r) => `${(cx + Math.cos(a) * r).toFixed(1)} ${(cy + Math.sin(a) * r).toFixed(1)}`;
+        return `M${at(from)} L${at(to)}`;
+      }).join(" ");
+    const sun = (cx, cy, r, angles) => `<circle class="wx-sun" cx="${cx}" cy="${cy}" r="${r}" /><path class="wx-ray" d="${rays(cx, cy, r + 4, r + 7.5, angles)}" />`;
+    const moon = (shift = "") => `<path class="wx-moon" d="M27 8 A16 16 0 1 0 40 29 A13.5 13.5 0 0 1 27 8 Z"${shift} />`;
+    const cloud = (shift = "") =>
+      `<path class="wx-cloud" d="M14 37 A8 8 0 0 1 13.4 21.03 A11.5 11.5 0 0 1 35.6 19.6 A8.8 8.8 0 0 1 35 37 Z"${shift} />`;
+    const up = ' transform="translate(0 -6)"';
+    const low = ' transform="translate(-1 10) scale(0.88)"';
+    const pictures = {
+      clear: isDay ? sun(24, 24, 9.5, [0, 1, 2, 3, 4, 5, 6, 7]) : `${moon()}<path class="wx-star" d="M37 9 V15 M34 12 H40" />`,
+      // two rays left out: they would stick out from behind the cloud
+      partly: (isDay ? sun(32, 16, 7.5, [0, 1, 4, 5, 6, 7]) : moon(' transform="translate(18 0) scale(0.66)"')) + cloud(low),
+      cloudy: `<path class="wx-cloud is-far" d="M14 37 A8 8 0 0 1 13.4 21.03 A11.5 11.5 0 0 1 35.6 19.6 A8.8 8.8 0 0 1 35 37 Z" transform="translate(17 1) scale(0.66)" />${cloud(low)}`,
+      fog: `${cloud(up)}<path class="wx-mist" d="M8 37 H32 M37 37 H40 M14 43 H18 M23 43 H42" />`,
+      drizzle: `${cloud(up)}<path class="wx-rain" d="M19 37 L17.5 41 M30 37 L28.5 41" />`,
+      rain: `${cloud(up)}<path class="wx-rain" d="M15 36 L12.5 43 M22 36 L19.5 43 M29 36 L26.5 43 M36 36 L33.5 43" />`,
+      snow: `${cloud(up)}<path class="wx-snow" d="M15 37 V37.01 M24 37 V37.01 M33 37 V37.01 M19.5 43 V43.01 M28.5 43 V43.01" />`,
+      thunder: `${cloud(up)}<path class="wx-rain" d="M14 36 L11.5 43 M35 36 L32.5 43" /><path class="wx-bolt" d="M26 27 L20 37 H25 L22 45 L31 34 H25.5 L29 27 Z" />`
+    };
+    return `<svg class="weather-art" viewBox="0 0 48 48" data-weather="${kind}${isDay ? "" : "-night"}" aria-hidden="true">${pictures[kind]}</svg>`;
+  }
+
+  function renderWeather() {
+    const el = document.getElementById("heroWeather");
+    if (!el) return;
+    const place = getWeatherPlace();
+    el.hidden = !place;
+    if (!place) return;
+    const age = weather && weather.place === place.id ? Math.abs(Date.now() - weather.at) : Infinity;
+    let html;
+    if (age < WEATHER_MAX_AGE_MS) {
+      const [kind, words] = describeWeather(weather.code);
+      const at = new Date(weather.at);
+      const from = age > WEATHER_DATED_MS ? `${at.getHours()}:${String(at.getMinutes()).padStart(2, "0")} 的天氣` : "";
+      html = `${weatherArt(kind, weather.isDay)}
+        <span class="weather-temp tabular">${Math.round(weather.temp)}°C</span>
+        <span class="weather-text"><span class="weather-city">${escapeHtml(place.name)}</span><span>${[words, from].filter(Boolean).join("・")}</span></span>`;
+    } else {
+      // Same height as with an answer, so nothing below moves when it arrives
+      html = `<span class="weather-art is-empty">${weatherArt("cloudy", true)}</span>
+        <span class="weather-temp is-empty">—</span>
+        <span class="weather-text"><span class="weather-city">${escapeHtml(place.name)}</span><span>${weatherFetching ? "更新中…" : "暫時沒有天氣資料"}</span></span>`;
+    }
+    html += `<a class="weather-credit" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" aria-label="天氣資料來源：Open-Meteo">Open-Meteo</a>`;
+    if (el.dataset.shown === html) return;
+    el.dataset.shown = html;
+    el.innerHTML = html;
+  }
+
+  async function refreshWeather() {
+    const place = getWeatherPlace();
+    if (!place || weatherFetching || document.hidden || navigator.onLine === false) return;
+    if (weather && weather.place === place.id && Math.abs(Date.now() - weather.at) < WEATHER_REFRESH_MS) return;
+    if (weatherTried.place === place.id && Math.abs(Date.now() - weatherTried.at) < WEATHER_RETRY_MS) return;
+    weatherTried = { place: place.id, at: Date.now() };
+    weatherFetching = true;
+    renderWeather();
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 8000);
+    try {
+      const [latitude, longitude] = place.id.split(",");
+      const query = new URLSearchParams({ latitude, longitude, current: "temperature_2m,weather_code,is_day", timezone: "Asia/Tokyo" });
+      const res = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`, { signal: abort.signal, credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" });
+      const now = res.ok ? (await res.json()).current : null;
+      if (now && Number.isFinite(now.temperature_2m) && Number.isFinite(now.weather_code)) {
+        weather = { place: place.id, temp: now.temperature_2m, code: now.weather_code, isDay: now.is_day !== 0, at: Date.now() };
+        try {
+          localStorage.setItem(WEATHER_KEY, JSON.stringify(weather));
+        } catch {
+          /* private mode: fetched again next time */
+        }
+      }
+    } catch {
+      /* offline or no answer: tried again later */
+    } finally {
+      clearTimeout(timer);
+      weatherFetching = false;
+      syncWeather(); // the trip may have been switched to another city meanwhile
+    }
+  }
+
+  function syncWeather() {
+    renderWeather();
+    refreshWeather();
+  }
+
   function renderOverview() {
     const { meta } = state;
+    syncWeather();
     const dateRangeText = String(meta.dateRange || "").trim();
     const dateRangeEl = document.getElementById("heroDateRange");
     const eyebrowEl = dateRangeEl && dateRangeEl.closest(".hero-eyebrow");
@@ -10614,13 +10765,22 @@
     // Keep "下一站" current while the itinerary is open, and when the app comes back to the front
     setInterval(() => {
       if (activeView === "itinerary" && !document.hidden) updateNextStopUi();
-      if (activeView === "overview" && !document.hidden) renderNowCard();
+      if (activeView === "overview" && !document.hidden) {
+        renderNowCard();
+        syncWeather();
+      }
     }, 30000);
-    window.addEventListener("online", () => refreshRate());
+    window.addEventListener("online", () => {
+      refreshRate();
+      refreshWeather();
+    });
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) refreshRate();
       if (!document.hidden && activeView === "itinerary") updateNextStopUi();
-      if (!document.hidden && activeView === "overview") renderNowCard();
+      if (!document.hidden && activeView === "overview") {
+        renderNowCard();
+        syncWeather();
+      }
     });
 
     // The now / next card: open that day on the stop.
@@ -12858,7 +13018,7 @@
         title,
         startIso,
         count,
-        cityId: cityInfo ? cityInfo.id : "tokyo",
+        cityId: cityInfo ? cityInfo.id : "",
         landmarkId: cityInfo ? cityInfo.defaultLandmark : "tokyo-tower",
         hideLandmark: isCustom
       });

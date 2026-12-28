@@ -479,6 +479,70 @@ test("主要流程", opts, async (group) => {
       assert.match(await page.innerText("#budget"), /NT\$1,220/);
     }),
 
+    check("天氣：顯示行程城市現在的天氣圖與氣溫，換行程跟著換", async (open) => {
+      const asked = [];
+      const weather = (q) => {
+        asked.push(`${q.get("latitude")},${q.get("longitude")}`);
+        return q.get("latitude").startsWith("35.68")
+          ? { temperature_2m: 18.4, weather_code: 0, is_day: 1 }
+          : { temperature_2m: -0.4, weather_code: 73, is_day: 0 };
+      };
+      const page = await open({ weather });
+      const box = page.locator("#heroWeather");
+      await box.getByText("18°C").waitFor();
+      assert.match(await box.innerText(), /東京\s+晴/);
+      assert.equal(await box.locator("svg").getAttribute("data-weather"), "clear");
+      assert.equal(asked.length, 1, "15 分鐘內不重複抓");
+      const { y } = await box.boundingBox();
+      assert.ok(y < (await page.locator("#heroTitle").boundingBox()).y, "在標題上方");
+      assert.doesNotMatch(JSON.stringify(await page.state()), /weather/, "天氣不寫進行程");
+
+      const create = async (title, city) => {
+        await page.click("#cloudBtn");
+        await page.locator("#cloudModal").getByText("建立新行程").click();
+        await page.fill("#blankTripTitle", title);
+        await page.click(`[data-blank-city="${city}"]`);
+        await page.fill("#blankTripStart", "2027-10-02");
+        await page.click('#blankTripForm button[type="submit"]');
+      };
+      await create("札幌五日", "sapporo");
+      await box.getByText("0°C").waitFor();
+      assert.match(await box.innerText(), /札幌\s+下雪/);
+      assert.equal(await box.locator("svg").getAttribute("data-weather"), "snow-night");
+
+      // 清單上沒有的城市：不能標成東京
+      await create("廣島三日", "custom");
+      assert.equal((await page.state()).meta.city, "");
+      assert.equal(await box.isVisible(), false);
+      assert.equal(asked.length, 2);
+    }),
+
+    check("天氣：其他城市看景點位置；離線標出時間，太舊就不顯示", async (open) => {
+      const asked = [];
+      const weather = (q) => {
+        asked.push(q.get("latitude"));
+        return { temperature_2m: 21, weather_code: 61, is_day: 1 };
+      };
+      const trip = structuredClone(sampleTrip);
+      trip.meta.city = "";
+      trip.meta.hideLandmark = true;
+      trip.days.forEach((d) => d.stops.forEach((s) => Object.assign(s, { lat: 34.39, lng: 132.45 })));
+      Object.assign(trip.days[0].stops[0], { lat: 25.08, lng: 121.23 }); // 出發的機場不算
+      const away = await open({ trip, weather });
+      await away.locator("#heroWeather").getByText("21°C").waitFor();
+      assert.match(await away.innerText("#heroWeather"), /行程所在地\s+小雨/);
+      assert.deepEqual(asked, ["34.39"]);
+
+      const saved = (minutesAgo) => ({
+        trip2japan_state_v6: JSON.stringify(sampleTrip),
+        trip2japan_weather_v1: JSON.stringify({ place: "35.68,139.77", temp: 18, code: 3, isDay: true, at: Date.parse("2027-04-25T10:00:00+08:00") - minutesAgo * 60000 })
+      });
+      assert.match(await (await open({ saved: saved(90) })).innerText("#heroWeather"), /18°C\s+東京\s+陰・8:30 的天氣/);
+      const old = await open({ saved: saved(200) });
+      await old.locator("#heroWeather").getByText("暫時沒有天氣資料").waitFor();
+      assert.doesNotMatch(await old.innerText("#heroWeather"), /18/);
+    }),
+
     check("預算總覽：手機上看得到，摘要用台幣", async (open) => {
       const page = await open();
       await page.tab("budget");
