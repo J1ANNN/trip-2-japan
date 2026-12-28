@@ -2145,7 +2145,7 @@
   // ---------- Current weather for the trip's city (top of the overview) ----------
   // Kept on this device like the exchange rate, never in the trip. Only coordinates rounded
   // to about 1 km are sent to Open-Meteo (free, no key; credited in README.md).
-  const WEATHER_KEY = "trip2japan_weather_v1"; // { place, temp, code, isDay, at }
+  const WEATHER_KEY = "trip2japan_weather_v1"; // { place, temp, code, isDay, at, hours }
   const WEATHER_REFRESH_MS = 15 * 60 * 1000; // how often Open-Meteo updates current conditions
   const WEATHER_RETRY_MS = 2 * 60 * 1000;
   const WEATHER_DATED_MS = 60 * 60 * 1000; // older than this: say what time it is from
@@ -2228,6 +2228,47 @@
     return `<svg class="weather-art" viewBox="0 0 48 48" data-weather="${kind}${isDay ? "" : "-night"}" aria-hidden="true">${pictures[kind]}</svg>`;
   }
 
+  // When the weather on show was fetched, on this phone's clock
+  function weatherClock() {
+    const at = new Date(weather.at);
+    return `${at.getHours()}:${String(at.getMinutes()).padStart(2, "0")}`;
+  }
+
+  // Full hours still to come. Open-Meteo gives them in Japan time ("2027-01-07T14:00").
+  function getComingHours() {
+    return (Array.isArray(weather.hours) ? weather.hours : []).filter((h) => Date.parse(`${h.time}:00+09:00`) > Date.now()).slice(0, 24);
+  }
+
+  // The sheet behind the weather line: one row per hour, under the day it belongs to
+  function renderWeatherHours(place, hours, age) {
+    const list = document.getElementById("weatherHours");
+    document.getElementById("weatherModalTitle").textContent = `${place.name}逐時天氣`;
+    document.getElementById("weatherModalNote").textContent = `日本時間${age > WEATHER_DATED_MS ? ` · ${weatherClock()} 更新` : ""}`;
+    const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); // in Japan
+    const byDay = new Map();
+    hours.forEach((h) => {
+      const date = h.time.slice(0, 10);
+      byDay.set(date, [...(byDay.get(date) || []), h]);
+    });
+    const html = [...byDay]
+      .map(([date, rows]) => {
+        const items = rows
+          .map((h) => {
+            const [kind, words] = describeWeather(h.code);
+            const rain = Number.isFinite(h.rain)
+              ? `<span class="weather-rain tabular${h.rain >= 30 ? " is-likely" : ""}"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="降雨機率"><path d="M12 2 C8 8 5 11.5 5 15 a7 7 0 0 0 14 0 C19 11.5 16 8 12 2 Z" /></svg>${h.rain}%</span>`
+              : "<span></span>";
+            return `<li class="weather-hour"><time class="day-preview-time tabular">${escapeHtml(h.time.slice(11))}</time>${weatherArt(kind, h.isDay)}<span class="weather-words">${words}</span>${rain}<span class="weather-hour-temp tabular">${Math.round(h.temp)}°C</span></li>`;
+          })
+          .join("");
+        return `<h4 class="weather-day tabular">${date === today ? "今天" : "明天"} ${formatLedgerDate(date)}</h4><ol class="day-preview-stops">${items}</ol>`;
+      })
+      .join("");
+    if (list.dataset.shown === html) return;
+    list.dataset.shown = html;
+    list.innerHTML = html;
+  }
+
   function renderWeather() {
     const el = document.getElementById("heroWeather");
     if (!el) return;
@@ -2236,10 +2277,12 @@
     if (!place) return;
     const age = weather && weather.place === place.id ? Math.abs(Date.now() - weather.at) : Infinity;
     let html;
+    const hours = age < WEATHER_MAX_AGE_MS ? getComingHours() : [];
+    el.disabled = !hours.length;
+    if (hours.length) renderWeatherHours(place, hours, age);
     if (age < WEATHER_MAX_AGE_MS) {
       const [kind, words] = describeWeather(weather.code);
-      const at = new Date(weather.at);
-      const from = age > WEATHER_DATED_MS ? `${at.getHours()}:${String(at.getMinutes()).padStart(2, "0")} 的天氣` : "";
+      const from = age > WEATHER_DATED_MS ? `${weatherClock()} 的天氣` : "";
       html = `${weatherArt(kind, weather.isDay)}
         <span class="weather-temp tabular">${Math.round(weather.temp)}°C</span>
         <span class="weather-text"><span class="weather-city">${escapeHtml(place.name)}</span><span>${[words, from].filter(Boolean).join("・")}</span></span>`;
@@ -2254,6 +2297,21 @@
     el.innerHTML = html;
   }
 
+  // Open-Meteo's hourly answer is one list per value → one entry per hour
+  function readWeatherHours(hourly) {
+    if (!hourly || !Array.isArray(hourly.time)) return [];
+    const at = (key, i) => (Array.isArray(hourly[key]) ? hourly[key][i] : undefined);
+    return hourly.time
+      .map((time, i) => ({
+        time: String(time),
+        temp: at("temperature_2m", i),
+        code: at("weather_code", i),
+        rain: at("precipitation_probability", i),
+        isDay: at("is_day", i) !== 0
+      }))
+      .filter((h) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(h.time) && Number.isFinite(h.temp) && Number.isFinite(h.code));
+  }
+
   async function refreshWeather() {
     const place = getWeatherPlace();
     if (!place || weatherFetching || document.hidden || navigator.onLine === false) return;
@@ -2266,11 +2324,11 @@
     const timer = setTimeout(() => abort.abort(), 8000);
     try {
       const [latitude, longitude] = place.id.split(",");
-      const query = new URLSearchParams({ latitude, longitude, current: "temperature_2m,weather_code,is_day", timezone: "Asia/Tokyo" });
+      const query = new URLSearchParams({ latitude, longitude, current: "temperature_2m,weather_code,is_day", hourly: "temperature_2m,weather_code,precipitation_probability,is_day", forecast_hours: "25", timezone: "Asia/Tokyo" });
       const res = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`, { signal: abort.signal, credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" });
-      const now = res.ok ? (await res.json()).current : null;
+      const { current: now, hourly } = res.ok ? await res.json() : {};
       if (now && Number.isFinite(now.temperature_2m) && Number.isFinite(now.weather_code)) {
-        weather = { place: place.id, temp: now.temperature_2m, code: now.weather_code, isDay: now.is_day !== 0, at: Date.now() };
+        weather = { place: place.id, temp: now.temperature_2m, code: now.weather_code, isDay: now.is_day !== 0, at: Date.now(), hours: readWeatherHours(hourly) };
         try {
           localStorage.setItem(WEATHER_KEY, JSON.stringify(weather));
         } catch {
@@ -10780,6 +10838,11 @@
         renderNowCard();
         syncWeather();
       }
+    });
+
+    document.getElementById("heroWeather").addEventListener("click", () => {
+      document.getElementById("weatherHours").scrollTop = 0;
+      openModal("weatherModal");
     });
 
     // The now / next card: open that day on the stop.

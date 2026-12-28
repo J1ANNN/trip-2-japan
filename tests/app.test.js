@@ -517,6 +517,31 @@ test("主要流程", opts, async (group) => {
       assert.equal(asked.length, 2);
     }),
 
+    check("天氣：點一下看接下來 24 小時，已經過去的不列", async (open) => {
+      // 台灣 21:30 = 日本 22:30；資料從日本 22:00 開始，每小時一筆
+      const hourly = { time: [], temperature_2m: [], weather_code: [], precipitation_probability: [], is_day: [] };
+      for (let i = 0; i < 25; i += 1) {
+        const japan = new Date(Date.parse("2027-04-25T22:00:00Z") + i * 3600000);
+        hourly.time.push(japan.toISOString().slice(0, 16));
+        hourly.temperature_2m.push(10 + i / 2);
+        hourly.weather_code.push(i === 2 ? 63 : 0);
+        hourly.precipitation_probability.push(i === 2 ? 80 : 5);
+        hourly.is_day.push(japan.getUTCHours() >= 6 && japan.getUTCHours() < 18 ? 1 : 0);
+      }
+      const page = await open({ now: "2027-04-25T21:30:00+08:00", weather: () => ({ temperature_2m: 10, weather_code: 0, is_day: 0, hourly }) });
+      await page.locator("#heroWeather").getByText("10°C").click();
+      const sheet = page.locator("#weatherModal.is-open");
+      await sheet.waitFor();
+      assert.match(await sheet.innerText(), /日本時間\s+東京逐時天氣/);
+      assert.deepEqual(await sheet.locator(".weather-day").allInnerTexts(), ["今天 4/25 (日)", "明天 4/26 (一)"]);
+      const rows = (await sheet.locator(".weather-hour").allInnerTexts()).map((t) => t.replace(/\s+/g, " "));
+      assert.equal(rows.length, 24);
+      assert.deepEqual([rows[0], rows[1], rows.at(-1)], ["23:00 晴 5% 11°C", "00:00 下雨 80% 11°C", "22:00 晴 5% 22°C"]);
+      assert.equal(await sheet.locator(".weather-hour svg.weather-art").nth(12).getAttribute("data-weather"), "clear");
+      await sheet.locator("[data-close-modal]").click();
+      assert.equal(await page.locator("#weatherModal.is-open").count(), 0);
+    }),
+
     check("天氣：其他城市看景點位置；離線標出時間，太舊就不顯示", async (open) => {
       const asked = [];
       const weather = (q) => {

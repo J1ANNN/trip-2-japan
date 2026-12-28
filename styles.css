@@ -7931,8 +7931,29 @@ body:not([data-view="budget"]) #budgetToolsBtn {
   display: flex;
   align-items: center;
   gap: 12px;
+  max-width: 100%;
   min-height: 48px;
   margin-bottom: 18px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: opacity 0.16s var(--ease-apple);
+}
+
+.hero-weather:disabled {
+  cursor: default;
+}
+
+.hero-weather:active:not(:disabled) {
+  opacity: 0.72;
+}
+
+.hero-weather:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 6px;
 }
 
 .hero-weather[hidden] {
@@ -8028,6 +8049,70 @@ body:not([data-view="budget"]) #budgetToolsBtn {
 
 .weather-city {
   font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* The same "opens" mark as the figures below */
+.hero-weather:not(:disabled) .weather-city::after {
+  content: "›";
+  margin-left: 5px;
+  font-size: 15px;
+  line-height: 1;
+  font-weight: 400;
+  opacity: 0.4;
+}
+
+.weather-day {
+  margin-top: 18px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+.weather-day:first-child {
+  margin-top: 0;
+}
+
+.weather-hour {
+  display: grid;
+  grid-template-columns: 44px 34px 1fr auto 48px;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.weather-hour:first-child {
+  border-top: none;
+}
+
+.weather-hour .weather-art {
+  width: 34px;
+  height: 34px;
+}
+
+.weather-words {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.weather-rain {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+
+.weather-rain.is-likely {
+  font-weight: 600;
+  color: var(--cat-transit);
+}
+
+.weather-hour-temp {
+  font-size: 16px;
+  font-weight: 600;
+  text-align: right;
   color: var(--text-primary);
 }
 
