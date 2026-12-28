@@ -7932,7 +7932,6 @@ body:not([data-view="budget"]) #budgetToolsBtn {
   align-items: center;
   gap: 12px;
   min-height: 48px;
-  max-width: 400px;
   margin-bottom: 18px;
 }
 
@@ -8030,15 +8029,6 @@ body:not([data-view="budget"]) #budgetToolsBtn {
 .weather-city {
   font-weight: 600;
   color: var(--text-primary);
-}
-
-.weather-credit {
-  align-self: flex-end;
-  margin-left: auto;
-  padding: 6px 0;
-  font-size: 11px;
-  color: var(--text-tertiary);
-  text-decoration: none;
 }
 
 /* ---------- Overview title: Fuji + Tokyo Tower line drawing on the right ---------- */

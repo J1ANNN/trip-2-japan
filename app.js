@@ -2144,7 +2144,7 @@
 
   // ---------- Current weather for the trip's city (top of the overview) ----------
   // Kept on this device like the exchange rate, never in the trip. Only coordinates rounded
-  // to about 1 km are sent to Open-Meteo (free, no key; its licence asks for the credit link).
+  // to about 1 km are sent to Open-Meteo (free, no key; credited in README.md).
   const WEATHER_KEY = "trip2japan_weather_v1"; // { place, temp, code, isDay, at }
   const WEATHER_REFRESH_MS = 15 * 60 * 1000; // how often Open-Meteo updates current conditions
   const WEATHER_RETRY_MS = 2 * 60 * 1000;
@@ -2249,7 +2249,6 @@
         <span class="weather-temp is-empty">—</span>
         <span class="weather-text"><span class="weather-city">${escapeHtml(place.name)}</span><span>${weatherFetching ? "更新中…" : "暫時沒有天氣資料"}</span></span>`;
     }
-    html += `<a class="weather-credit" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" aria-label="天氣資料來源：Open-Meteo">Open-Meteo</a>`;
     if (el.dataset.shown === html) return;
     el.dataset.shown = html;
     el.innerHTML = html;
