@@ -42,7 +42,7 @@ async function stop() {
 
 // Returns a page with a few shortcuts. Any script error or unexpected question fails the test.
 // trip: what this phone has stored (null: a new phone). saved: raw localStorage items instead.
-// weather: (query) => Open-Meteo's "current" answer, plus its "hourly" one if wanted
+// weather: (query) => Open-Meteo's "current" answer, plus "hourly" and "daily" if wanted
 // (left out: no answer, like being offline).
 // cloud: { account, user, docs } answers in place of Firebase (tests/fake-firebase).
 async function openApp(t, options = {}) {
@@ -65,8 +65,8 @@ async function openApp(t, options = {}) {
     }
     const asked = new URL(route.request().url());
     if (weather && asked.host === "api.open-meteo.com") {
-      const { hourly, ...current } = weather(asked.searchParams);
-      return route.fulfill({ json: { current, hourly }, headers: { "access-control-allow-origin": "*" } });
+      const { hourly, daily, ...current } = weather(asked.searchParams);
+      return route.fulfill({ json: { current, hourly, daily }, headers: { "access-control-allow-origin": "*" } });
     }
     const sdk = cloud && /firebasejs\/.*\/(firebase-\w+\.js)$/.exec(route.request().url());
     if (sdk) {

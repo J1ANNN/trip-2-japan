@@ -2,7 +2,7 @@
    Service Worker (network-first code, offline fallback)
    ========================================================================== */
 
-const CACHE_NAME = "tokyo-8-days-v150";
+const CACHE_NAME = "tokyo-8-days-v151";
 const CORE_ASSETS = [
   "./",
   "./index.html",

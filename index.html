@@ -125,7 +125,7 @@
       <div class="container">
         <div class="hero-header">
           <!-- Current weather in the trip's city: filled by app.js -->
-          <button type="button" id="heroWeather" class="hero-weather" aria-haspopup="dialog" aria-controls="weatherModal" title="看接下來 24 小時的天氣" hidden></button>
+          <button type="button" id="heroWeather" class="hero-weather" aria-haspopup="dialog" aria-controls="weatherModal" title="看逐時、未來 7 天與旅遊日期的天氣" hidden></button>
           <p class="hero-eyebrow" title="長按編輯日期或隱藏">
             <span id="heroDateRange"></span>
           </p>
@@ -769,7 +769,7 @@
     </div>
   </div>
 
-  <!-- Modal: Weather hour by hour (tap the weather on the overview) -->
+  <!-- Modal: Weather by hour and by day (tap the weather on the overview) -->
   <div id="weatherModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="weatherModalTitle">
     <div class="modal-sheet">
       <div class="modal-header">
@@ -784,7 +784,7 @@
           </svg>
         </button>
       </div>
-      <div class="modal-body" id="weatherHours"></div>
+      <div class="modal-body" id="weatherForecast"></div>
     </div>
   </div>
 

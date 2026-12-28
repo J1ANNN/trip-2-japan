@@ -536,29 +536,83 @@ test("主要流程", opts, async (group) => {
       assert.equal(asked.length, 2);
     }),
 
-    check("天氣：點一下看接下來 24 小時，已經過去的不列", async (open) => {
-      // 台灣 21:30 = 日本 22:30；資料從日本 22:00 開始，每小時一筆
+    check("天氣：點一下看 24 小時、未來 7 天與沒涵蓋到的旅遊日期，點某天展開", async (open) => {
+      // 台灣 21:30 = 日本 22:30；資料從日本當天 00:00 開始，共 16 天
+      const at = (i) => new Date(Date.parse("2027-04-30T00:00:00Z") + i * 3600000);
       const hourly = { time: [], temperature_2m: [], weather_code: [], precipitation_probability: [], is_day: [] };
-      for (let i = 0; i < 25; i += 1) {
-        const japan = new Date(Date.parse("2027-04-25T22:00:00Z") + i * 3600000);
-        hourly.time.push(japan.toISOString().slice(0, 16));
-        hourly.temperature_2m.push(10 + i / 2);
-        hourly.weather_code.push(i === 2 ? 63 : 0);
-        hourly.precipitation_probability.push(i === 2 ? 80 : 5);
-        hourly.is_day.push(japan.getUTCHours() >= 6 && japan.getUTCHours() < 18 ? 1 : 0);
+      for (let i = 0; i < 16 * 24; i += 1) {
+        const hour = at(i).getUTCHours();
+        hourly.time.push(at(i).toISOString().slice(0, 16));
+        hourly.temperature_2m.push(i === 24 ? 11 : hour);
+        hourly.weather_code.push(i === 24 ? 63 : 0);
+        hourly.precipitation_probability.push(i === 24 ? 80 : 5);
+        hourly.is_day.push(hour >= 6 && hour < 18 ? 1 : 0);
       }
-      const page = await open({ now: "2027-04-25T21:30:00+08:00", weather: () => ({ temperature_2m: 10, weather_code: 0, is_day: 0, hourly }) });
+      const all = (fn) => Array.from({ length: 16 }, (_, i) => fn(i));
+      const daily = {
+        time: all((i) => at(i * 24).toISOString().slice(0, 10)),
+        weather_code: all((i) => (i === 1 ? 63 : 1)),
+        temperature_2m_max: all((i) => 20 + i),
+        temperature_2m_min: all((i) => -0.4 + i),
+        precipitation_probability_max: all((i) => (i === 15 ? null : i * 5)) // 最後一天可能還沒有
+      };
+      const asked = [];
+      const page = await open({
+        now: "2027-04-30T21:30:00+08:00",
+        weather: (q) => {
+          asked.push(q.get("forecast_days"));
+          return { temperature_2m: 10, weather_code: 0, is_day: 0, hourly, daily };
+        },
+        // v150 存下來的天氣沒有每天的資料：更新後要馬上重抓
+        saved: {
+          trip2japan_state_v6: JSON.stringify(sampleTrip),
+          trip2japan_weather_v1: JSON.stringify({ place: "35.68,139.77", temp: 3, code: 0, isDay: false, at: Date.parse("2027-04-30T21:29:00+08:00"), hours: [] })
+        }
+      });
       await page.locator("#heroWeather").getByText("10°C").click();
+      assert.deepEqual(asked, ["16"]);
       const sheet = page.locator("#weatherModal.is-open");
       await sheet.waitFor();
-      assert.match(await sheet.innerText(), /日本時間\s+東京逐時天氣/);
-      assert.deepEqual(await sheet.locator(".weather-day").allInnerTexts(), ["今天 4/25 (日)", "明天 4/26 (一)"]);
-      const rows = (await sheet.locator(".weather-hour").allInnerTexts()).map((t) => t.replace(/\s+/g, " "));
-      assert.equal(rows.length, 24);
-      assert.deepEqual([rows[0], rows[1], rows.at(-1)], ["23:00 晴 5% 11°C", "00:00 下雨 80% 11°C", "22:00 晴 5% 22°C"]);
-      assert.equal(await sheet.locator(".weather-hour svg.weather-art").nth(12).getAttribute("data-weather"), "clear");
+      const texts = async (locator) => (await locator.allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
+      assert.match(await sheet.innerText(), /日本時間\s+東京天氣/);
+      const hours = await texts(sheet.locator("section").first().locator(".weather-hour"));
+      assert.equal(hours.length, 24);
+      assert.deepEqual([hours[0], hours[1], hours.at(-1)], ["23:00 23° 5%", "明天 11° 80%", "22:00 22° 5%"]);
+      assert.equal(await sheet.locator(".weather-hour svg.weather-art").nth(1).getAttribute("aria-label"), "下雨");
+
+      const days = sheet.locator(".weather-day");
+      const rows = await texts(days);
+      const dates = ["4/30", "5/1", "5/2", "5/3", "5/4", "5/5", "5/6", "5/12", "5/13", "5/14", "5/15", "5/16", "5/17", "5/18", "5/19"];
+      assert.deepEqual(rows.map((r) => r.split(" ")[0]), dates, "7 天，再接 8 個旅遊日");
+      assert.deepEqual(await texts(sheet.locator(".weather-heading")), ["接下來 24 小時", "未來 7 天", "旅遊日期"]);
+      assert.deepEqual([rows[0], rows[1], rows[7], rows[10]], ["4/30 (五) 今天 晴時多雲 0% 0° 20°", "5/1 (六) 下雨 5% 1° 21°", "5/12 (三) DAY 1 晴時多雲 60% 12° 32°", "5/15 (六) DAY 4 晴時多雲 15° 35°"]);
+      assert.deepEqual([rows[11], rows[14]], ["5/16 (日) DAY 5 還沒有預報 5/1 (六) 起會有", "5/19 (三) DAY 8 還沒有預報 5/4 (二) 起會有"]);
+
+      // 展開某一天：那天的 24 小時；今天只剩還沒到的
+      const unfold = async (i) => {
+        await days.nth(i).locator("summary").click();
+        await days.nth(i).locator(".weather-hour").first().waitFor();
+      };
+      await unfold(7);
+      assert.equal(await days.nth(7).locator(".weather-hour").count(), 24);
+      // 靠近畫面下緣的那天，展開後要看得到內容
+      await unfold(10);
+      await page.waitForFunction(() => {
+        const [strip, body] = ['.weather-day[data-date="2027-05-15"] .weather-strip', "#weatherForecast"].map((x) => document.querySelector(x).getBoundingClientRect());
+        return strip.bottom <= body.bottom + 1;
+      });
+      await unfold(0);
+      assert.deepEqual(await texts(days.nth(0).locator(".weather-hour-time")), ["23:00"]);
+
       await sheet.locator("[data-close-modal]").click();
-      assert.equal(await page.locator("#weatherModal.is-open").count(), 0);
+      await page.click("#heroWeather");
+      assert.equal(await page.locator(".weather-day[open]").count(), 0, "重新打開時都收起來");
+
+      // 旅途中：7 天已經涵蓋的旅遊日不重複列
+      const during = await open({ now: "2027-05-14T09:00:00+08:00", weather: () => ({ temperature_2m: 10, weather_code: 0, is_day: 1, hourly: { ...hourly, time: hourly.time.map((x) => new Date(Date.parse(`${x}:00Z`) + 14 * 86400000).toISOString().slice(0, 16)) } }) });
+      await during.locator("#heroWeather").getByText("10°C").click();
+      assert.deepEqual(await texts(during.locator(".weather-heading")), ["接下來 24 小時", "未來 7 天"]);
+      assert.deepEqual((await texts(during.locator(".weather-date"))).map((x) => x.replace(/ \(.\)/, "")), ["5/14 今天 · DAY 3", "5/15 DAY 4", "5/16 DAY 5", "5/17 DAY 6", "5/18 DAY 7", "5/19 DAY 8", "5/20"]);
     }),
 
     check("天氣：其他城市看景點位置；離線標出時間，太舊就不顯示", async (open) => {
