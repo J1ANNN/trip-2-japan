@@ -56,6 +56,25 @@ test("主要流程", opts, async (group) => {
       assert.deepEqual((await page.state()).ledger.entries, [entry]);
     }),
 
+    check("清單：購物清單分類可以新增，分類鈕排在同一行", async (open) => {
+      const page = await open();
+      await page.tab("checklist");
+      await page.click('#checklistTabs [data-cat="購物清單"]');
+      assert.match(await page.innerText("#checklistGrid"), /此分類尚無項目/);
+      await page.click("#navAddBtn");
+      assert.equal(await page.inputValue("#checkCategoryInput"), "購物清單");
+      await page.fill("#checkTextInput", "合利他命");
+      await page.click("#checkSubmitBtn");
+      await page.click("#checkCancelBtn");
+      assert.equal((await page.state()).checklist.at(-1).category, "購物清單");
+      assert.match(await page.innerText("#checklistGrid"), /合利他命/);
+      const tops = await page.locator(".checklist-tabs-row button").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top + el.offsetHeight / 2)));
+      assert.ok(Math.max(...tops) - Math.min(...tops) <= 2, tops.join());
+      await page.setViewportSize({ width: 360, height: 700 });
+      const hidden = await page.locator("#checklistTabs").evaluate((el) => el.scrollWidth - el.clientWidth);
+      assert.ok(hidden <= 0, `窄手機上分類鈕被切掉 ${hidden}px`);
+    }),
+
     check("景點：填三欄新增、修改、刪除後復原", async (open) => {
       const page = await open();
       await page.tab("itinerary");

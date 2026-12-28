@@ -11363,6 +11363,8 @@ body.is-share-view .day-banner-photo {
 }
 
 #checklistTabs.is-icon-mode .segmented-btn {
+  flex: 0 1 38px; /* six of them: shrink a little on narrow phones instead of being cut off */
+  min-width: 28px;
   width: 38px;
   height: 34px;
   padding: 0;

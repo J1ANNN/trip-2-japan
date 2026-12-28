@@ -7,7 +7,7 @@
 window.TRIP_IMPORT = (() => {
   const MAX_SPAN_DAYS = 60;
   const STOP_CATEGORIES = { 景點: "sight", 餐飲: "food", 美食: "food", 購物: "shop", 交通: "transit", 住宿: "stay" };
-  const CHECK_CATEGORIES = ["行前待辦", "證件與票券", "攝影與 3C", "衣物與日常"];
+  const CHECK_CATEGORIES = ["行前待辦", "證件與票券", "攝影與 3C", "衣物與日常", "購物清單"];
   const EXPENSE_CATEGORIES = ["機票住宿", "交通", "餐飲", "購物", "門票體驗", "其他"];
 
   const cities = () => (window.TRIP_VISUALS && window.TRIP_VISUALS.CITIES) || [];
