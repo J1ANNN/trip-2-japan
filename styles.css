@@ -7926,6 +7926,196 @@ body:not([data-view="budget"]) #budgetToolsBtn {
   background: #fff8ee;
 }
 
+/* ---------- Current weather, above the trip dates ---------- */
+.hero-weather {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  min-height: 48px;
+  margin-bottom: 18px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: opacity 0.16s var(--ease-apple);
+}
+
+.hero-weather:disabled {
+  cursor: default;
+}
+
+.hero-weather:active:not(:disabled) {
+  opacity: 0.72;
+}
+
+.hero-weather:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.hero-weather[hidden] {
+  display: none;
+}
+
+.weather-art {
+  flex-shrink: 0;
+  display: block;
+  width: 48px;
+  height: 48px;
+}
+
+.weather-art path,
+.weather-art circle {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.weather-art .wx-sun {
+  fill: var(--accent);
+  stroke: none;
+}
+
+.weather-art .wx-ray {
+  stroke: var(--accent);
+}
+
+.weather-art .wx-moon {
+  fill: var(--gold);
+  stroke: none;
+}
+
+.weather-art .wx-star {
+  stroke: var(--gold);
+}
+
+.weather-art .wx-cloud {
+  fill: var(--bg-elevated);
+  stroke: var(--text-secondary);
+}
+
+.weather-art .wx-cloud.is-far {
+  fill: var(--bg-subtle);
+  stroke: var(--text-tertiary);
+}
+
+.weather-art .wx-mist {
+  stroke: var(--text-tertiary);
+}
+
+.weather-art .wx-rain {
+  stroke: var(--cat-transit);
+  stroke-width: 2.2;
+}
+
+.weather-art .wx-snow {
+  stroke: var(--cat-other);
+  stroke-width: 3.6;
+}
+
+.weather-art .wx-bolt {
+  fill: var(--gold);
+  stroke: var(--bg-page);
+  stroke-width: 1;
+}
+
+.weather-art.is-empty {
+  opacity: 0.4;
+}
+
+.weather-temp {
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-primary);
+}
+
+.weather-temp.is-empty {
+  color: var(--text-tertiary);
+}
+
+.weather-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.weather-city {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* The same "opens" mark as the figures below */
+.hero-weather:not(:disabled) .weather-city::after {
+  content: "›";
+  margin-left: 5px;
+  font-size: 15px;
+  line-height: 1;
+  font-weight: 400;
+  opacity: 0.4;
+}
+
+.weather-day {
+  margin-top: 18px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+.weather-day:first-child {
+  margin-top: 0;
+}
+
+.weather-hour {
+  display: grid;
+  grid-template-columns: 44px 34px 1fr auto 48px;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.weather-hour:first-child {
+  border-top: none;
+}
+
+.weather-hour .weather-art {
+  width: 34px;
+  height: 34px;
+}
+
+.weather-words {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.weather-rain {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+
+.weather-rain.is-likely {
+  font-weight: 600;
+  color: var(--cat-transit);
+}
+
+.weather-hour-temp {
+  font-size: 16px;
+  font-weight: 600;
+  text-align: right;
+  color: var(--text-primary);
+}
+
 /* ---------- Overview title: Fuji + Tokyo Tower line drawing on the right ---------- */
 #overview .hero-header {
   max-width: none;
