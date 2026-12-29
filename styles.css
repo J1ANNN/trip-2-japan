@@ -8062,45 +8062,74 @@ body:not([data-view="budget"]) #budgetToolsBtn {
   opacity: 0.4;
 }
 
-.weather-day {
-  margin-top: 18px;
+#weatherForecast {
+  gap: 26px;
+}
+
+.weather-heading {
+  margin-bottom: 10px;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-tertiary);
 }
 
-.weather-day:first-child {
-  margin-top: 0;
+/* Runs to the edges of the sheet, so a cut-off hour shows there is more */
+.weather-strip {
+  display: flex;
+  margin: 0 -24px;
+  padding: 0 18px 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.weather-strip::-webkit-scrollbar {
+  display: none;
+}
+
+@media (hover: hover) {
+  .weather-strip {
+    scrollbar-width: thin;
+  }
+
+  .weather-strip::-webkit-scrollbar {
+    display: block;
+    height: 8px;
+  }
 }
 
 .weather-hour {
-  display: grid;
-  grid-template-columns: 44px 34px 1fr auto 48px;
+  display: flex;
+  flex: 0 0 56px;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 7px 0;
-  border-top: 1px solid var(--border-hairline);
+  gap: 4px;
 }
 
-.weather-hour:first-child {
-  border-top: none;
-}
-
-.weather-hour .weather-art {
-  width: 34px;
-  height: 34px;
-}
-
-.weather-words {
-  font-size: 14px;
+.weather-hour-time {
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text-secondary);
+}
+
+.weather-hour .weather-art,
+.weather-day .weather-art {
+  width: 36px;
+  height: 36px;
+}
+
+.weather-hour-temp {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .weather-rain {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 13px;
+  font-size: 12px;
   color: var(--text-tertiary);
 }
 
@@ -8109,11 +8138,120 @@ body:not([data-view="budget"]) #budgetToolsBtn {
   color: var(--cat-transit);
 }
 
-.weather-hour-temp {
+.weather-day {
+  border-top: 1px solid var(--border-hairline);
+}
+
+.weather-day[open] {
+  padding-bottom: 12px;
+}
+
+.weather-day.is-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 8px 0;
+}
+
+.is-empty .weather-date {
+  flex: 0 0 82px;
+}
+
+.is-empty .weather-words {
+  color: var(--text-tertiary);
+}
+
+.weather-from {
+  font-size: 12px;
+}
+
+.weather-day summary {
+  display: grid;
+  grid-template-columns: 82px 36px 1fr auto 8px;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 8px 0;
+  list-style: none;
+  cursor: pointer;
+}
+
+.weather-day summary::-webkit-details-marker {
+  display: none;
+}
+
+.weather-day summary::after {
+  content: "›";
+  font-size: 17px;
+  line-height: 1;
+  color: var(--text-tertiary);
+  transition: transform 0.2s var(--ease-apple);
+}
+
+.weather-day[open] summary::after {
+  transform: rotate(90deg);
+}
+
+.weather-date {
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.weather-day-tag {
+  font-size: 11px;
+  color: var(--accent-text);
+}
+
+.weather-words {
+  white-space: nowrap;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.weather-range {
+  display: grid;
+  grid-template-columns: 34px 34px;
   font-size: 16px;
   font-weight: 600;
   text-align: right;
   color: var(--text-primary);
+}
+
+@media (max-width: 360px) {
+  .weather-day summary {
+    grid-template-columns: 72px 32px 1fr auto 8px;
+    gap: 8px;
+  }
+
+  .weather-day .weather-art {
+    width: 32px;
+    height: 32px;
+  }
+
+  .weather-range {
+    grid-template-columns: 30px 30px;
+    font-size: 15px;
+  }
+}
+
+.weather-low {
+  font-weight: 500;
+  color: var(--text-tertiary);
+}
+
+.weather-note {
+  padding-top: 12px;
+  font-size: 12px;
+  color: var(--text-tertiary);
 }
 
 /* ---------- Overview title: Fuji + Tokyo Tower line drawing on the right ---------- */
